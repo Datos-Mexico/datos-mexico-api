@@ -7,7 +7,7 @@
     "doc": "docs"
   },
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1",
+    "test": "node --experimental-transform-types --disable-warning=ExperimentalWarning --import ./pruebas/registro.mjs --test \"pruebas/*.test.mjs\"",
     "dev": "wrangler dev",
     "deploy": "wrangler deploy",
     "check": "tsc --noEmit"
