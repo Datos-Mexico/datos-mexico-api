@@ -19,16 +19,18 @@ export async function montar(inicio) {
   const { sha256hex } = await import("../src/dpm/comun.ts");
   const { FUENTES } = await import("../src/fuentes/catalogo.ts");
   const molde = await import("../src/fuentes/molde.ts");
-  const env = { DB_DPM: d1(sql("dpm/schema.sql"), sql("dpm/schema_0_5.sql")), DB_PLATAFORMA: d1(sql("fuentes/schema.sql")), DPM_LLAVE_DATOS_MEXICO: LLAVE, DPM_PULSO_URL: PULSO, API_URL_PUBLICA: API };
+  const env = { DB_DPM: d1(sql("dpm/schema.sql"), sql("dpm/schema_0_5.sql")), DB_PLATAFORMA: d1(sql("fuentes/schema.sql"), sql("aeronaves/schema.sql")), DPM_LLAVE_DATOS_MEXICO: LLAVE, DPM_PULSO_URL: PULSO, API_URL_PUBLICA: API };
   await env.DB_DPM.batch([
     env.DB_DPM.prepare("INSERT INTO sistemas (sistema, nombre, operador, url, estado, adhesion_declarada, llave_hash, creado_en) VALUES ('datos-mexico', 'Datos México', 'Observatorio Datos México', NULL, 'declarada', ?, ?, ?)").bind(inicio.slice(0, 10), await sha256hex(LLAVE), inicio),
     env.DB_DPM.prepare("INSERT INTO estados (sistema, desde, estado) VALUES ('datos-mexico', ?, 'declarada')").bind(inicio),
   ]);
   const ctx = { waitUntil() {}, passThroughOnException() {} };
-  const pedidos = [];
-  /** Todo pedido se atiende dentro del proceso; uno a cualquier otro sitio es un error de la prueba: nada sale a la red. */
+  const pedidos = [], externos = [];
+  /** Todo pedido se atiende dentro del proceso: el Worker, o una fuente de mentira que la prueba haya puesto con `externo`.
+   *  Uno a cualquier otro sitio es un error de la prueba: nada sale a la red. */
   const interno = async (url, init = {}) => {
     const u = String(url);
+    for (const [prefijo, atiende] of externos) if (u.startsWith(prefijo)) return atiende(u, init);
     if (!u.startsWith(PULSO) && !u.startsWith(API)) throw new Error(`la prueba intentó salir a la red: ${u}`);
     const r = await worker.fetch(new Request(u, init), env, ctx);
     pedidos.push({ metodo: init.method ?? "GET", ruta: new URL(u).pathname, estado: r.status, cuerpo: init.body ? JSON.parse(init.body) : null });
@@ -43,6 +45,10 @@ export async function montar(inicio) {
     avanzar: (ms) => mock.timers.setTime(Date.now() + ms),
     /** Pone la fuente en el catálogo, como lo hace una fuente real, para que la API sirva su cara pública. */
     registrar(fuente) { FUENTES.push(fuente); registradas.push(fuente); return fuente; },
+    /** Pone una fuente externa de mentira: los pedidos a direcciones que empiecen con `prefijo` los atiende `atiende(url, init)`. */
+    externo(prefijo, atiende) { externos.push([prefijo, atiende]); },
+    /** Lee una ruta de la API (no del pulso). */
+    async api(ruta) { const r = await interno(`${API}${ruta}`); if (!r.ok) throw new Error(`HTTP ${r.status} en ${ruta}: ${await r.text()}`); return r.json(); },
     async leer(ruta) { const r = await interno(`${PULSO}${ruta}`); if (!r.ok) throw new Error(`HTTP ${r.status} en ${ruta}: ${await r.text()}`); return r.json(); },
     /** Corre `n` minutos como en producción: en cada minuto el pulso hace su ciclo y cada fuente el suyo. */
     async correr(n, fuentes, cadaMinuto) {

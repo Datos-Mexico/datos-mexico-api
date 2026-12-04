@@ -1,7 +1,8 @@
 // El catálogo de las fuentes en vivo que usan el molde. Una fuente entra aquí con su ficha y su lector, y con eso queda en
 // el disparador de cada minuto, en /api/v1/fuentes y en la comprobación del pulso DPM.
 import type { Fuente } from "./molde";
+import { AERONAVES } from "../aeronaves/fuente";
 
-export const FUENTES: Fuente[] = [];
+export const FUENTES: Fuente[] = [AERONAVES];
 
 export const fuentePorDato = (dato: string): Fuente | undefined => FUENTES.find((f) => f.ficha.dato === dato);

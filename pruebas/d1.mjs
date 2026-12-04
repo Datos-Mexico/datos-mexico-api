@@ -11,7 +11,7 @@ export function d1(...esquemas) {
     run: async () => { const r = db.prepare(sql).run(...params); return { success: true, results: [], meta: { changes: Number(r.changes) } }; },
     all: async () => ({ success: true, results: db.prepare(sql).all(...params).map((f) => ({ ...f })) }),
     first: async (col) => { const f = db.prepare(sql).get(...params); return f === undefined ? null : col ? f[col] : { ...f }; },
-    ejecutar: () => { const s = db.prepare(sql); if (/^\s*(select|with)\b/i.test(sql)) return { success: true, results: s.all(...params).map((f) => ({ ...f })) }; s.run(...params); return { success: true, results: [] }; },
+    ejecutar: () => { const s = db.prepare(sql); if (/^\s*(select|with)\b/i.test(sql)) return { success: true, results: s.all(...params).map((f) => ({ ...f })) }; const r = s.run(...params); return { success: true, results: [], meta: { changes: Number(r.changes) } }; },
   });
   return {
     prepare: (sql) => sentencia(sql),
