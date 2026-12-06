@@ -17,7 +17,8 @@
 // Cómo se lee. Cada 5 minutos se pregunta por la versión de los tres archivos (un pedido de cabeceras a cada uno) y solo se
 // baja el que cambió: el servidor no atiende pedidos condicionales, así que la pregunta por cabeceras es la forma de no bajar
 // 300 KB cada vez. Preguntar también es un refresco (PROTOCOLO.md §2). De cada archivo que cambió se guardan los focos que
-// caen en alguna de las 32 entidades (src/focos/territorio.ts); los demás, otros países y el mar, se cuentan y no se guardan.
+// caen en alguna de las 32 entidades, cada uno con su entidad y su municipio (src/focos/territorio.ts); los demás, otros países
+// y el mar, se cuentan y no se guardan.
 //
 // La latencia se mide, no se supone. Cada foco nuevo queda con el instante en que el observatorio lo vio, y la diferencia con
 // el paso del satélite es la latencia de entrega que se reporta al pulso. La primera vez que se lee un archivo no hay con qué
@@ -25,7 +26,7 @@
 import type { Env } from "../index";
 import type { Contexto, Fuente, Lectura } from "../fuentes/molde";
 import { fila, filas } from "../lib/db";
-import { territorio, type Asignada } from "./territorio";
+import { territorio, type Asignada, type Territorio } from "./territorio";
 
 export const FIRMS_BASE = "https://firms.modaps.eosdis.nasa.gov/data/active_fire/";
 export type Archivo = { archivo: string; plataforma: string; instrumento: "VIIRS" | "MODIS"; resolucion_m: number; satelites: string[]; brillo: string; ruta: string };
@@ -39,11 +40,16 @@ export const ARCHIVOS: Archivo[] = [
 export const ATRIBUCION = "Focos de calor: NASA FIRMS (LANCE, parte de ESDIS de la NASA), https://earthdata.nasa.gov/firms";
 export const AVISO = "Un foco de calor es una anomalía térmica que un satélite detectó en un píxel: puede ser un incendio, una quema agrícola, un quemador industrial o un volcán. La posición es el centro del píxel (375 m en VIIRS, 1 km en MODIS), no el lugar exacto del fuego. La fuente entrega los datos «tal cual».";
 const CABECERAS = { "user-agent": "observatorio datosmexico.org (focos de calor; pregunta cada 5 min)" };
+// Los archivos terminan en .csv, y la red de Cloudflare guarda copia de esa extensión hasta dos horas cuando el servidor no
+// dice otra cosa: sin esto, el Worker puede recibir una versión vieja del archivo en vez de la que la fuente publica ahora.
+// Así pasó el primer día en producción (6 de diciembre de 2026, 21:00 UTC). `no-store` pide siempre a la fuente.
+const SIN_COPIA = { cache: "no-store" } as const;
 const FUTURO_TOLERADO_MS = 10 * 60_000;      // un paso fechado más de diez minutos adelante del observatorio no se entiende
 const PASADO_TOLERADO_MS = 10 * 86_400_000;  // un archivo de «24 horas» no trae pasos de hace más de diez días
 const FILAS_POR_SENTENCIA = 400;
+const RELLENO_POR_LECTURA = 1_000;           // focos guardados sin municipio que se completan en cada lectura
 
-export type Foco = { satelite: string; adquirido_en: string; lat: number; lon: number; entidad: string; borde: boolean; confianza: string | null; frp_mw: number | null; brillo_k: number | null; barrido_km: number | null; trayecto_km: number | null; dia_noche: string | null; version: string | null };
+export type Foco = { satelite: string; adquirido_en: string; lat: number; lon: number; entidad: string; borde: boolean; municipio: string | null; municipio_borde: boolean; confianza: string | null; frp_mw: number | null; brillo_k: number | null; barrido_km: number | null; trayecto_km: number | null; dia_noche: string | null; version: string | null };
 export type Interpretado = { filas: number; focos: Foco[]; fuera: number; ilegibles: number; adquirido_min: string | null; adquirido_max: string | null };
 
 const numero = (v: string | undefined): number | null => { if (v === undefined || v.trim() === "") return null; const n = Number(v); return Number.isFinite(n) ? n : null; };
@@ -72,13 +78,31 @@ export function interpretar(csv: string, archivo: Archivo, ahoraMs: number, enti
     const e = entidadDe(lon, lat);
     if (!e) { fuera++; continue; }
     focos.set(`${sat}|${adquirido}|${lat}|${lon}`, {
-      satelite: sat, adquirido_en: adquirido, lat, lon, entidad: e.clave, borde: e.borde, confianza: iConf >= 0 ? texto(c[iConf]) : null, frp_mw: iFrp >= 0 ? numero(c[iFrp]) : null, brillo_k: iBrillo >= 0 ? numero(c[iBrillo]) : null,
+      satelite: sat, adquirido_en: adquirido, lat, lon, entidad: e.clave, borde: e.borde, municipio: null, municipio_borde: false, confianza: iConf >= 0 ? texto(c[iConf]) : null, frp_mw: iFrp >= 0 ? numero(c[iFrp]) : null, brillo_k: iBrillo >= 0 ? numero(c[iBrillo]) : null,
       barrido_km: iBarrido >= 0 ? numero(c[iBarrido]) : null, trayecto_km: iTray >= 0 ? numero(c[iTray]) : null, dia_noche: iDia >= 0 ? texto(c[iDia]) : null, version: iVer >= 0 ? texto(c[iVer]) : null,
     });
   }
   const filasArchivo = lineas.length - 1;
   if (filasArchivo > 0 && ilegibles === filasArchivo) throw new Error(`FIRMS: no se entendió ninguna de las ${filasArchivo} filas del archivo ${archivo.archivo}`);
   return { filas: filasArchivo, focos: [...focos.values()], fuera, ilegibles, adquirido_min: min, adquirido_max: max };
+}
+
+/** Le pone a cada foco su municipio (clave geoestadística de cinco dígitos), buscándolo entre los de su entidad. */
+export async function ponerMunicipios(focos: Foco[], T: Pick<Territorio, "municipiosDe">): Promise<void> {
+  for (const f of focos) {
+    const h = (await T.municipiosDe(f.entidad))(f.lon, f.lat);
+    f.municipio = h?.clave ?? null; f.municipio_borde = h?.borde ?? false;
+  }
+}
+
+/** Los focos que se guardaron antes de que existiera el cruce con municipios lo reciben aquí, hasta mil por lectura. */
+async function rellenarMunicipios(db: D1Database): Promise<number> {
+  const sin = await filas<{ id: number; lat: number; lon: number; entidad: string }>(db, "SELECT rowid AS id, lat, lon, entidad FROM focos_calor WHERE municipio IS NULL LIMIT ?", [RELLENO_POR_LECTURA]);
+  if (sin.length === 0) return 0;
+  const T = await territorio(), puestos: [number, string, number][] = [];
+  for (const f of sin) { const h = (await T.municipiosDe(f.entidad))(f.lon, f.lat); if (h) puestos.push([f.id, h.clave, h.borde ? 1 : 0]); }
+  if (puestos.length) await db.prepare("UPDATE focos_calor SET municipio = json_extract(j.value, '$[1]'), municipio_borde = json_extract(j.value, '$[2]') FROM json_each(?) AS j WHERE focos_calor.rowid = json_extract(j.value, '$[0]')").bind(JSON.stringify(puestos)).run();
+  return puestos.length;
 }
 
 /** La versión de un archivo según sus cabeceras: su etiqueta y, si no la trae, su fecha de modificación. */
@@ -96,38 +120,45 @@ export async function leerFocos(env: Env, instante: Date, ctx: Contexto): Promis
   const db = env.DB_PLATAFORMA, visto = instante.toISOString();
   const previos = new Map((await filas<{ archivo: string; version: string; modificado: string | null; en_mexico: number }>(db, "SELECT archivo, version, modificado, en_mexico FROM focos_archivos")).map((r) => [r.archivo, r]));
   const versiones = await Promise.all(ARCHIVOS.map(async (a) => {
-    const r = await ctx.fetch(FIRMS_BASE + a.ruta, { method: "HEAD", signal: ctx.signal, headers: CABECERAS });
+    const r = await ctx.fetch(FIRMS_BASE + a.ruta, { method: "HEAD", signal: ctx.signal, headers: CABECERAS, ...SIN_COPIA });
     if (!r.ok) throw new Error(`FIRMS respondió ${r.status} al preguntar por ${a.archivo}`);
     const v = versionDe(r);
     if (!v) throw new Error(`FIRMS: ${a.archivo} no trae etiqueta ni fecha de modificación`);
     return v;
   }));
-  const cambiados = ARCHIVOS.filter((a, i) => previos.get(a.archivo)?.version !== versiones[i].version);
+  // No se retrocede: una versión distinta con fecha anterior a la que ya se tiene es una copia atrasada, no un cambio.
+  const atrasada = (a: Archivo, v: { version: string; modificado: string | null }) => { const p = previos.get(a.archivo); return !!p && p.version !== v.version && v.modificado !== null && p.modificado !== null && v.modificado < p.modificado; };
+  const atrasados = ARCHIVOS.filter((a, i) => atrasada(a, versiones[i]));
+  const cambiados = ARCHIVOS.filter((a, i) => previos.get(a.archivo)?.version !== versiones[i].version && !atrasados.includes(a));
   const enMexico = (extra: Map<string, number> = new Map()) => ARCHIVOS.reduce((n, a) => n + (extra.get(a.archivo) ?? previos.get(a.archivo)?.en_mexico ?? 0), 0);
   // La fuente vuelve a publicar cada hora aunque el contenido sea el mismo: la etiqueta no cambia y la fecha sí. Se anota la fecha.
-  const republicados = ARCHIVOS.map((a, i) => ({ a, v: versiones[i] })).filter(({ a, v }) => !cambiados.includes(a) && v.modificado !== null && previos.get(a.archivo)?.modificado !== v.modificado);
+  const republicados = ARCHIVOS.map((a, i) => ({ a, v: versiones[i] })).filter(({ a, v }) => previos.get(a.archivo)?.version === v.version && v.modificado !== null && previos.get(a.archivo)?.modificado !== v.modificado);
   const anotarFechas = republicados.map(({ a, v }) => db.prepare("UPDATE focos_archivos SET modificado = ? WHERE archivo = ?").bind(v.modificado, a.archivo));
+  const rellenados = await rellenarMunicipios(db);
+  const relleno = `${atrasados.length ? `; llegó una versión anterior de ${atrasados.map((a) => a.archivo).join(", ")} y no se retrocede` : ""}${rellenados ? `; ${rellenados} focos de antes recibieron su municipio` : ""}`;
   if (cambiados.length === 0) {
     if (anotarFechas.length) await db.batch(anotarFechas);
-    return { items: enMexico(), nuevos: 0, detalle: `sin cambios en los ${ARCHIVOS.length} archivos${republicados.length ? `; la fuente volvió a publicar ${republicados.map((r) => r.a.archivo).join(", ")} con el mismo contenido` : ""}` };
+    return { items: enMexico(), nuevos: 0, detalle: `sin cambios en los ${ARCHIVOS.length} archivos${republicados.length ? `; la fuente volvió a publicar ${republicados.map((r) => r.a.archivo).join(", ")} con el mismo contenido` : ""}${relleno}` };
   }
 
-  const { entidadDe } = await territorio();
+  const T = await territorio(), { entidadDe } = T;
   const bajados = await Promise.all(cambiados.map(async (a) => {
-    const r = await ctx.fetch(FIRMS_BASE + a.ruta, { signal: ctx.signal, headers: CABECERAS });
+    const r = await ctx.fetch(FIRMS_BASE + a.ruta, { signal: ctx.signal, headers: CABECERAS, ...SIN_COPIA });
     if (!r.ok) throw new Error(`FIRMS respondió ${r.status} al bajar ${a.archivo}`);
     const v = versionDe(r);
     if (!v) throw new Error(`FIRMS: ${a.archivo} llegó sin etiqueta ni fecha de modificación`);
+    if (atrasada(a, v)) throw new Error(`FIRMS: al bajar ${a.archivo} llegó una versión anterior a la que ya se tiene`);
     return { a, v, inicial: !previos.has(a.archivo), i: interpretar(await r.text(), a, instante.getTime(), entidadDe) };
   }));
+  for (const b of bajados) await ponerMunicipios(b.i.focos, T);
 
   // Todo o nada: los focos de los archivos que cambiaron y su nueva versión se guardan en una sola transacción.
   const sentencias: D1PreparedStatement[] = [...anotarFechas];
   for (const { a, v, inicial, i } of bajados) {
     const filasJson = i.focos.map((f) => [f.satelite, f.adquirido_en, f.lat, f.lon, f.entidad, f.borde ? 1 : 0, f.confianza, f.frp_mw, f.brillo_k, f.barrido_km, f.trayecto_km, f.dia_noche, f.version,
-      inicial ? null : Math.max(0, Math.round((instante.getTime() - Date.parse(f.adquirido_en)) / 1000))]);
+      inicial ? null : Math.max(0, Math.round((instante.getTime() - Date.parse(f.adquirido_en)) / 1000)), f.municipio, f.municipio_borde ? 1 : 0]);
     for (let k = 0; k < filasJson.length; k += FILAS_POR_SENTENCIA) {
-      sentencias.push(db.prepare("INSERT OR IGNORE INTO focos_calor (satelite, adquirido_en, lat, lon, entidad, borde, confianza, frp_mw, brillo_k, barrido_km, trayecto_km, dia_noche, version, visto_en, latencia_s) SELECT json_extract(value, '$[0]'), json_extract(value, '$[1]'), json_extract(value, '$[2]'), json_extract(value, '$[3]'), json_extract(value, '$[4]'), json_extract(value, '$[5]'), json_extract(value, '$[6]'), json_extract(value, '$[7]'), json_extract(value, '$[8]'), json_extract(value, '$[9]'), json_extract(value, '$[10]'), json_extract(value, '$[11]'), json_extract(value, '$[12]'), ?, json_extract(value, '$[13]') FROM json_each(?)")
+      sentencias.push(db.prepare("INSERT OR IGNORE INTO focos_calor (satelite, adquirido_en, lat, lon, entidad, borde, confianza, frp_mw, brillo_k, barrido_km, trayecto_km, dia_noche, version, visto_en, latencia_s, municipio, municipio_borde) SELECT json_extract(value, '$[0]'), json_extract(value, '$[1]'), json_extract(value, '$[2]'), json_extract(value, '$[3]'), json_extract(value, '$[4]'), json_extract(value, '$[5]'), json_extract(value, '$[6]'), json_extract(value, '$[7]'), json_extract(value, '$[8]'), json_extract(value, '$[9]'), json_extract(value, '$[10]'), json_extract(value, '$[11]'), json_extract(value, '$[12]'), ?, json_extract(value, '$[13]'), json_extract(value, '$[14]'), json_extract(value, '$[15]') FROM json_each(?)")
         .bind(visto, JSON.stringify(filasJson.slice(k, k + FILAS_POR_SENTENCIA))));
     }
     sentencias.push(db.prepare("INSERT OR REPLACE INTO focos_archivos (archivo, version, modificado, leido_en, filas, en_mexico, fuera, ilegibles, adquirido_min, adquirido_max) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
@@ -143,7 +174,7 @@ export async function leerFocos(env: Env, instante: Date, ctx: Contexto): Promis
   return {
     items, nuevos,
     ...(medidos > 0 && peor !== null ? { evento: { n: medidos, latencia_max_ms: peor * 1000 } } : {}),
-    detalle: `cambiaron ${bajados.map((b) => b.a.archivo).join(", ")}; ${items} focos en México en los archivos, ${nuevos} nuevos${medidos > 0 && peor !== null ? `, latencia máxima ${duracion(peor)}` : nuevos > 0 ? ", carga inicial sin latencia" : ""}${ilegibles ? `, ${ilegibles} filas ilegibles` : ""}`,
+    detalle: `cambiaron ${bajados.map((b) => b.a.archivo).join(", ")}; ${items} focos en México en los archivos, ${nuevos} nuevos${medidos > 0 && peor !== null ? `, latencia máxima ${duracion(peor)}` : nuevos > 0 ? ", carga inicial sin latencia" : ""}${ilegibles ? `, ${ilegibles} filas ilegibles` : ""}${relleno}`,
   };
 }
 

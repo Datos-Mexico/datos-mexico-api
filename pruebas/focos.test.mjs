@@ -1,13 +1,16 @@
 // Pruebas de la fuente de focos de calor (src/focos/). Los archivos de NASA FIRMS son de mentira y tienen la forma de los
 // reales (las columnas y los valores de los archivos «Central America 24h» leídos el 6 de diciembre de 2026); nada sale a la
-// red. Los puntos de control del cruce con las entidades salen de los contornos íntegros del INEGI (scripts/focos_entidades.py).
+// red. Los puntos de control del cruce con entidades y municipios salen de los contornos íntegros del INEGI
+// (scripts/focos_territorio.py).
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { afterEach, describe, test } from "node:test";
 import { montar } from "./pulso.mjs";
-import { ARCHIVOS, FIRMS_BASE, FOCOS, interpretar, leerFocos } from "../src/focos/fuente.ts";
+import { ARCHIVOS, FIRMS_BASE, FOCOS, interpretar, leerFocos, ponerMunicipios } from "../src/focos/fuente.ts";
+import { d1 } from "./d1.mjs";
 import { territorio } from "../src/focos/territorio.ts";
 import { ENTIDADES } from "../src/focos/entidades-nombres.ts";
+import { MUNICIPIOS } from "../src/focos/municipios-nombres.ts";
 import { CAPITALES } from "../src/clima/capitales.ts";
 
 const T = await territorio();
@@ -51,6 +54,41 @@ describe("en qué entidad cae un punto", () => {
     assert.deepEqual(porCercania.filter(([, , , m]) => m > margen), []);
     assert.deepEqual(T.entidadDe(BORDE_JALISCO[1], BORDE_JALISCO[0]), { clave: "14", nombre: "Jalisco", borde: true });
   });
+  test("son los 2,478 municipios, con su clave de cinco dígitos y el nombre que les da el INEGI", () => {
+    const nombre = new Map(MUNICIPIOS);
+    assert.deepEqual([MUNICIPIOS.length, nombre.size, MUNICIPIOS.every(([c]) => /^\d{5}$/.test(c))], [2478, 2478, true]);
+    assert.deepEqual([nombre.get("09015"), nombre.get("14039"), nombre.get("19039"), nombre.get("31050"), nombre.get("27004")], ["Cuauhtémoc", "Guadalajara", "Monterrey", "Mérida", "Centro"]);
+  });
+  test("el centro de cinco ciudades cae en su municipio", async () => {
+    for (const [lat, lon, clave] of [[19.4326, -99.1332, "09015"], [20.6767, -103.3475, "14039"], [25.6866, -100.3161, "19039"], [20.9674, -89.5926, "31050"], [17.9869, -92.9303, "27004"]]) {
+      assert.deepEqual((await T.municipiosDe(clave.slice(0, 2)))(lon, lat), { clave, borde: false });
+    }
+  });
+  test("a más de 200 m de todo borde, el municipio es el mismo que con los contornos íntegros del INEGI", async () => {
+    let lejos = 0; const mal = [];
+    for (const [lon, lat, , mEntidad, exacto, mMunicipio] of puntos) {
+      const e = T.entidadDe(lon, lat);
+      if (!e || mEntidad <= margen || mMunicipio <= margen) continue;
+      lejos++;
+      const h = (await T.municipiosDe(e.clave))(lon, lat);
+      if (h?.clave !== exacto || h.borde) mal.push([lon, lat, exacto, h]);
+    }
+    assert.ok(lejos > 1_800, `solo ${lejos} puntos de control lejos de un borde municipal`);
+    assert.deepEqual(mal, []);
+  });
+  test("todo punto con entidad recibe un municipio de esa misma entidad, también junto a un borde", async () => {
+    let con = 0, distintos = 0, cerca = 0;
+    for (const [lon, lat, , , exacto, mMunicipio] of puntos) {
+      const e = T.entidadDe(lon, lat);
+      if (!e) continue;
+      const h = (await T.municipiosDe(e.clave))(lon, lat);
+      assert.ok(h && h.clave.slice(0, 2) === e.clave, `sin municipio de su entidad en ${lon}, ${lat}`);
+      con++;
+      if (mMunicipio <= margen) { cerca++; if (h.clave !== exacto) distintos++; }
+    }
+    assert.ok(con > 3_800 && cerca > 1_500 && distintos / cerca < 0.12, `${distintos} de ${cerca} junto a un borde`);
+    assert.equal((await T.municipiosDe("99"))(-99.1, 19.4), null);
+  });
   test("otros países y el mar quedan fuera; las islas, en su estado", () => {
     for (const [lat, lon] of [TEXAS, GUATEMALA, GOLFO, [32.7157, -117.1611], [17.1899, -88.4976]]) assert.equal(T.entidadDe(lon, lat), null);
     assert.deepEqual([T.entidadDe(-86.93, 20.43)?.clave, T.entidadDe(-118.29, 29.03)?.clave, T.entidadDe(NaN, 20)], ["23", "02", null]);
@@ -61,7 +99,7 @@ describe("lo que se entiende de un archivo de FIRMS", () => {
   test("un foco de VIIRS entra con su entidad, su paso de satélite y sus medidas", () => {
     const i = interpretar(csv(CAB_VIIRS, viirs(...JALISCO, "2026-12-06", "0711", "N20", "high", 12.75)), N20, AHORA, T.entidadDe);
     assert.deepEqual(i, { filas: 1, fuera: 0, ilegibles: 0, adquirido_min: "2026-12-06T07:11:00.000Z", adquirido_max: "2026-12-06T07:11:00.000Z", focos: [
-      { satelite: "N20", adquirido_en: "2026-12-06T07:11:00.000Z", lat: 20.51234, lon: -103.50321, entidad: "14", borde: false, confianza: "high", frp_mw: 12.75, brillo_k: 330.5, barrido_km: 0.41, trayecto_km: 0.61, dia_noche: "N", version: "2.0NRT" },
+      { satelite: "N20", adquirido_en: "2026-12-06T07:11:00.000Z", lat: 20.51234, lon: -103.50321, entidad: "14", borde: false, municipio: null, municipio_borde: false, confianza: "high", frp_mw: 12.75, brillo_k: 330.5, barrido_km: 0.41, trayecto_km: 0.61, dia_noche: "N", version: "2.0NRT" },
     ] });
   });
   test("un foco de MODIS trae su confianza de 0 a 100 y su propia columna de brillo", () => {
@@ -81,6 +119,11 @@ describe("lo que se entiende de un archivo de FIRMS", () => {
       viirs(...JALISCO, "2026-12-06", "0711"), viirs(120.5, -103.5, "2026-12-06", "0711"), viirs("", -103.5, "2026-12-06", "0711"), viirs(...JALISCO, "06/12/2026", "0711"), viirs(...JALISCO, "2026-12-06", "2460"),
       viirs(...JALISCO, "2026-12-06", "0711", "N21"), viirs(...JALISCO, "2026-12-06", "1211"), viirs(...JALISCO, "2026-11-20", "0711"), "20.5,-103.5", viirs(...JALISCO_2, "2026-12-06", "1205")), N20, AHORA, T.entidadDe);
     assert.deepEqual([i.filas, i.focos.length, i.ilegibles, i.adquirido_max], [10, 2, 8, "2026-12-06T12:05:00.000Z"]);
+  });
+  test("a cada foco se le pone su municipio, buscado dentro de su entidad", async () => {
+    const { focos } = interpretar(csv(CAB_VIIRS, viirs(...JALISCO, "2026-12-06", "0711"), viirs(...CHIAPAS, "2026-12-06", "0711"), viirs(...BORDE_JALISCO, "2026-12-06", "0711")), N20, AHORA, T.entidadDe);
+    await ponerMunicipios(focos, T);
+    assert.deepEqual(focos.map((f) => [f.entidad, f.municipio, f.municipio_borde]), [["14", "14097", false], ["07", "07094", false], ["14", "14043", true]]);
   });
   test("un archivo sin focos es una lectura válida (así está el de Suomi NPP desde noviembre de 2026)", () => {
     assert.deepEqual(interpretar(CAB_VIIRS + "\n", N20, AHORA, T.entidadDe), { filas: 0, focos: [], fuera: 0, ilegibles: 0, adquirido_min: null, adquirido_max: null });
@@ -108,6 +151,7 @@ describe("la fuente completa: lectura, custodia, pulso y cara pública", () => {
       const metodo = init.method ?? "GET", ruta = url.slice(FIRMS_BASE.length), a = ARCHIVOS.find((x) => x.ruta === ruta);
       f.pedidos.push(`${metodo} ${a?.archivo ?? ruta}`);
       assert.match(init.headers["user-agent"], /datosmexico\.org/);
+      assert.equal(init.cache, "no-store", "todo pedido a la fuente evita la copia de la red de Cloudflare");
       m.avanzar(metodo === "HEAD" ? 150 : 450);
       const estado = f.falla?.(metodo, a?.archivo) ?? (f.archivos.has(ruta) ? 200 : 404);
       if (estado !== 200) return new Response(metodo === "HEAD" ? null : "error", { status: estado });
@@ -139,8 +183,9 @@ describe("la fuente completa: lectura, custodia, pulso y cara pública", () => {
     const uno = await leerFocos(mundo.env, new Date(mundo.ahora()), ctx());
     assert.deepEqual([uno.items, uno.nuevos, uno.evento, uno.detalle], [6, 6, undefined, "cambiaron viirs-noaa20, viirs-noaa21, modis; 6 focos en México en los archivos, 6 nuevos, carga inicial sin latencia, 1 filas ilegibles"]);
     assert.deepEqual([f.cuenta("HEAD"), f.cuenta("GET")], [3, 3]);
-    const filas = (await db().prepare("SELECT satelite, entidad, borde, confianza, frp_mw, latencia_s, visto_en FROM focos_calor ORDER BY satelite, adquirido_en, lat").all()).results;
+    const filas = (await db().prepare("SELECT satelite, entidad, borde, municipio, municipio_borde, confianza, frp_mw, latencia_s, visto_en FROM focos_calor ORDER BY satelite, adquirido_en, lat").all()).results;
     assert.deepEqual(filas.map((r) => [r.satelite, r.entidad, r.borde, r.latencia_s]), [["A", "04", 0, null], ["N20", "14", 1, null], ["N20", "14", 0, null], ["N20", "14", 0, null], ["N20", "07", 0, null], ["N21", "31", 0, null]]);
+    assert.deepEqual(filas.map((r) => [r.municipio, r.municipio_borde]), [["04004", 0], ["14043", 1], ["14097", 0], ["14097", 0], ["07094", 0], ["31042", 0]]);
     assert.deepEqual([...new Set(filas.map((r) => r.visto_en))], ["2026-12-06T12:00:00.000Z"]);
     const archivos = (await db().prepare("SELECT archivo, version, filas, en_mexico, fuera, ilegibles, adquirido_max FROM focos_archivos ORDER BY archivo").all()).results;
     assert.deepEqual(archivos, [
@@ -183,6 +228,55 @@ describe("la fuente completa: lectura, custodia, pulso y cara pública", () => {
     assert.equal(await focos(), 8, "lo que salió del archivo sigue en custodia");
   });
 
+  test("si llega una versión anterior a la que ya se tiene (una copia atrasada), no se baja ni se retrocede", async () => {
+    mundo = await montar("2026-12-06T12:00:00.000Z"); const f = firms(mundo); mediodia(f);
+    await leerFocos(mundo.env, new Date(mundo.ahora()), ctx());
+    const vieja = { ...f.archivos.get(N21.ruta) };
+    mundo.poner(Date.parse("2026-12-06T12:45:00.250Z"));
+    f.poner(N21, csv(CAB_VIIRS, viirs(...YUCATAN, "2026-12-06", "0752", "N21"), viirs(...OAXACA, "2026-12-06", "1034", "N21")));
+    assert.equal((await leerFocos(mundo.env, new Date(mundo.ahora()), ctx())).nuevos, 1);
+    // Así pasó en producción el 6 de diciembre: quince minutos después de leer la versión nueva, volvió la anterior.
+    const nueva = f.archivos.get(N21.ruta); f.archivos.set(N21.ruta, vieja);
+    mundo.poner(Date.parse("2026-12-06T13:00:00.250Z")); f.pedidos.length = 0;
+    const r = await leerFocos(mundo.env, new Date(mundo.ahora()), ctx());
+    assert.deepEqual([r.items, r.nuevos, r.detalle, f.cuenta("GET")], [7, 0, "sin cambios en los 3 archivos; llegó una versión anterior de viirs-noaa21 y no se retrocede", 0]);
+    const a = await db().prepare("SELECT version, modificado, en_mexico FROM focos_archivos WHERE archivo = 'viirs-noaa21'").first();
+    assert.deepEqual([a.version, a.modificado.slice(11, 19), a.en_mexico, await focos()], [nueva.etag, "12:45:00", 2, 7]);
+    // Y si la copia atrasada aparece al bajar (la pregunta por cabeceras sí vio la nueva), la lectura falla y no guarda nada.
+    f.archivos.set(N21.ruta, nueva); mundo.poner(Date.parse("2026-12-06T13:05:00.250Z"));
+    f.poner(N21, csv(CAB_VIIRS, viirs(...MICHOACAN, "2026-12-06", "1036", "N21")));
+    const reciente = f.archivos.get(N21.ruta); let n = 0;
+    Object.defineProperty(f.archivos, "get", { configurable: true, value: (ruta) => (ruta === N21.ruta && ++n > 1 ? vieja : Map.prototype.get.call(f.archivos, ruta)) });
+    await assert.rejects(leerFocos(mundo.env, new Date(mundo.ahora()), ctx()), /llegó una versión anterior a la que ya se tiene/);
+    delete f.archivos.get; assert.equal(await focos(), 7);
+    assert.equal((await leerFocos(mundo.env, new Date(mundo.ahora()), ctx())).nuevos, 1);
+    assert.equal((await db().prepare("SELECT version FROM focos_archivos WHERE archivo = 'viirs-noaa21'").first()).version, reciente.etag);
+  });
+
+  test("los focos guardados antes del cruce con municipios lo reciben en la siguiente lectura", async () => {
+    mundo = await montar("2026-12-06T12:00:00.000Z"); const f = firms(mundo); mediodia(f);
+    await leerFocos(mundo.env, new Date(mundo.ahora()), ctx());
+    await db().prepare("UPDATE focos_calor SET municipio = NULL, municipio_borde = NULL").run();   // como quedaron los del 6 de diciembre
+    mundo.avanzar(300_000);
+    const r = await leerFocos(mundo.env, new Date(mundo.ahora()), ctx());
+    assert.deepEqual([r.nuevos, r.detalle, f.cuenta("GET")], [0, "sin cambios en los 3 archivos; 6 focos de antes recibieron su municipio", 3]);
+    const filas = (await db().prepare("SELECT municipio, municipio_borde FROM focos_calor ORDER BY satelite, adquirido_en, lat").all()).results;
+    assert.deepEqual(filas.map((x) => [x.municipio, x.municipio_borde]), [["04004", 0], ["14043", 1], ["14097", 0], ["14097", 0], ["07094", 0], ["31042", 0]]);
+    mundo.avanzar(300_000);
+    assert.equal((await leerFocos(mundo.env, new Date(mundo.ahora()), ctx())).detalle, "sin cambios en los 3 archivos");
+  });
+
+  test("la migración deja una base anterior con las mismas columnas e índices que una nueva", () => {
+    const leer = (ruta) => readFileSync(new URL(`../src/focos/${ruta}`, import.meta.url), "utf8");
+    const nueva = d1(leer("schema.sql")).sqlite;
+    // La tabla como se creó en producción el 6 de diciembre de 2026, antes del cruce con municipios.
+    const anterior = d1("CREATE TABLE focos_calor (satelite TEXT NOT NULL, adquirido_en TEXT NOT NULL, lat REAL NOT NULL, lon REAL NOT NULL, entidad TEXT NOT NULL, borde INTEGER NOT NULL, confianza TEXT, frp_mw REAL, brillo_k REAL, barrido_km REAL, trayecto_km REAL, dia_noche TEXT, version TEXT, visto_en TEXT NOT NULL, latencia_s INTEGER, PRIMARY KEY (satelite, adquirido_en, lat, lon)); CREATE INDEX focos_calor_adquirido ON focos_calor (adquirido_en); CREATE INDEX focos_calor_visto ON focos_calor (visto_en); INSERT INTO focos_calor (satelite, adquirido_en, lat, lon, entidad, borde, visto_en) VALUES ('N20', '2026-12-06T07:11:00.000Z', 20.5, -103.5, '14', 0, '2026-12-06T20:20:14.883Z');").sqlite;
+    anterior.exec(leer("migracion-municipios.sql"));
+    const forma = (b) => [b.prepare("SELECT name, type, \"notnull\", pk FROM pragma_table_info('focos_calor') ORDER BY cid").all().map((c) => ({ ...c })), b.prepare("SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'focos_calor' AND name NOT LIKE 'sqlite_%' ORDER BY name").all().map((i) => i.name)];
+    assert.deepEqual(forma(anterior), forma(nueva));
+    assert.deepEqual({ ...anterior.prepare("SELECT entidad, municipio, municipio_borde FROM focos_calor").get() }, { entidad: "14", municipio: null, municipio_borde: null });
+  });
+
   test("si la fuente falla, la lectura falla y no se guarda nada a medias", async () => {
     mundo = await montar("2026-12-06T12:00:00.000Z"); const f = firms(mundo); mediodia(f);
     f.falla = (metodo) => (metodo === "HEAD" ? 503 : null);
@@ -221,7 +315,12 @@ describe("la fuente completa: lectura, custodia, pulso y cara pública", () => {
     assert.deepEqual(ahora.por_entidad, [{ clave: "14", nombre: "Jalisco", focos: 3 }, { clave: "31", nombre: "Yucatán", focos: 2 }, { clave: "04", nombre: "Campeche", focos: 1 }, { clave: "07", nombre: "Chiapas", focos: 1 }, { clave: "16", nombre: "Michoacán de Ocampo", focos: 1 }, { clave: "20", nombre: "Oaxaca", focos: 1 }]);
     assert.deepEqual(ahora.por_satelite, [{ satelite: "A", focos: 1 }, { satelite: "N20", focos: 6 }, { satelite: "N21", focos: 2 }]);
     assert.deepEqual(ahora.archivos.map((a) => [a.archivo, a.plataforma, a.resolucion_m, a.en_mexico, a.fuera, a.leido_en?.slice(11, 19)]), [["viirs-noaa20", "NOAA-20", 375, 4, 0, "12:45:00"], ["viirs-noaa21", "NOAA-21", 375, 2, 0, "13:45:00"], ["modis", "Aqua", 1000, 1, 0, "12:00:00"]]);
-    assert.deepEqual(ahora.focos[0], { lat: 18.90123, lon: -90.40456, adquirido_en: "2026-12-06T10:42:00.000Z", satelite: "A", entidad: "04", borde: false, confianza: "31", frp_mw: 8.47, dia_noche: "D", visto_en: "2026-12-06T12:00:00.250Z", latencia_s: null });
+    assert.deepEqual(ahora.por_municipio.slice(0, 3), [{ clave: "14097", nombre: "Tlajomulco de Zúñiga", entidad: "14", entidad_nombre: "Jalisco", focos: 2 }, { clave: "04004", nombre: "Champotón", entidad: "04", entidad_nombre: "Campeche", focos: 1 }, { clave: "07094", nombre: "Teopisca", entidad: "07", entidad_nombre: "Chiapas", focos: 1 }]);
+    assert.deepEqual(ahora.por_municipio.map((m) => m.clave), ["14097", "04004", "07094", "14043", "16087", "20084", "31040", "31042"]);
+    const tlajomulco = await mundo.api("/api/v1/focos/ahora?municipio=14097");
+    assert.deepEqual([tlajomulco.total, tlajomulco.ventana.municipio, tlajomulco.por_entidad, tlajomulco.focos.map((x) => x.municipio)], [2, "14097", [{ clave: "14", nombre: "Jalisco", focos: 2 }], ["14097", "14097"]]);
+    assert.deepEqual((await mundo.api("/api/v1/focos/serie?dias=2&municipio=14097")).dias.map((x) => [x.dia, x.focos]), [["2026-12-06", 2]]);
+    assert.deepEqual(ahora.focos[0], { lat: 18.90123, lon: -90.40456, adquirido_en: "2026-12-06T10:42:00.000Z", satelite: "A", entidad: "04", borde: false, municipio: "04004", confianza: "31", frp_mw: 8.47, dia_noche: "D", visto_en: "2026-12-06T12:00:00.250Z", latencia_s: null });
     assert.deepEqual([ahora.procedencia.escalon.numero, ahora.dpm.dato, /no necesariamente|no el lugar exacto/.test(ahora.procedencia.aviso)], [2, "focos-calor", true]);
     const jalisco = await mundo.api("/api/v1/focos/ahora?entidad=14&horas=8");
     assert.deepEqual([jalisco.total, jalisco.ventana.entidad, jalisco.por_entidad, jalisco.focos.filter((x) => x.borde).length], [3, "14", [{ clave: "14", nombre: "Jalisco", focos: 3 }], 1]);
