@@ -95,7 +95,7 @@ molde y no pide llave.
 
 | | |
 |---|---|
-| Escalón | 2. La NASA procesa las observaciones de los instrumentos y publica las detecciones: es quien produce el dato. El escalón 1 sería recibir la señal de los satélites con una antena del observatorio, que todavía no existe. La CONABIO tiene un sistema de alerta de incendios (incendios.conabio.gob.mx respondía el 6 de diciembre de 2026); no se ha evaluado como fuente. |
+| Escalón | 2. La NASA procesa las observaciones de los instrumentos y publica las detecciones: es quien produce el dato. El escalón 1 sería recibir la señal de los satélites con una antena del observatorio, que todavía no existe. La CONABIO tiene un sistema de alerta de incendios; se evaluó el 6 de diciembre de 2026 y ese día no servía como fuente (ver abajo). |
 | Condiciones | La NASA promueve el intercambio pleno y abierto de sus datos y pide citarlos como «NASA FIRMS». Se entregan «tal cual»: quien los usa asume la responsabilidad (FAQ de FIRMS y aviso de LANCE, leídos el 6 de diciembre de 2026). |
 | Qué es un foco | Un píxel en el que el satélite midió una temperatura anómala al pasar: un incendio, una quema agrícola, un quemador industrial o un volcán. No todo foco es un incendio. La posición es el centro del píxel (375 m en VIIRS, 1 km en MODIS), no el lugar exacto del fuego. |
 | Reloj de la fuente | Por evento. La fuente declara que los satélites pasan en general dos veces al día, que las detecciones quedan disponibles a más tardar 3 horas después del paso «en la medida de lo posible» y que estos archivos se actualizan cada 60 minutos. Se declaran 4 horas. El observatorio mide la latencia de cada foco que ve llegar (paso del satélite → lectura en que apareció) y la reporta; si la realidad supera lo declarado, el pulso lo corrige al alza. |
@@ -110,12 +110,29 @@ Se evaluó y se descartó EONET, el catálogo de eventos naturales de la NASA: e
 caja de México devolvió 474 eventos abiertos, 471 de ellos incendios (459 de IRWIN, el sistema de Estados Unidos) y 3
 volcanes; el más reciente tenía cuatro días.
 
-## Para ponerlas en producción
+### La CONABIO, evaluada el 6 de diciembre de 2026
 
-Nada de esto se ha hecho. Cada paso pide autorización.
+El Sistema de Alerta Temprana de Incendios Forestales de la CONABIO (<https://incendios.conabio.gob.mx/>) sería una fuente
+oficial y mexicana del mismo fenómeno. Lo que dice su propia página y lo que se midió:
 
-1. Aplicar `src/fuentes/schema.sql`, `src/aeronaves/schema.sql` y `src/focos/schema.sql` a la base
-   `datosmexico-api-plataforma`.
-2. Aeronaves: pedir la llave gratuita en <https://www.adsb.lol/mmb> y guardarla con `wrangler secret put ADSB_LOL_LLAVE`.
-   Focos de calor no pide llave: empieza a leer en cuanto se despliega.
-3. Desplegar.
+- **Qué publica.** Puntos de calor de AVHRR, MODIS y VIIRS que recibe con su propio sistema de recepción de imágenes, y
+  puntos de calor de GOES-ABI de la última hora, estos del Laboratorio de Observación de la Tierra del Instituto de
+  Geografía de la UNAM. Cada punto va con municipio, tipo de vegetación, área natural protegida y pendiente.
+- **Condiciones.** Creative Commons Reconocimiento – No comercial 2.5, con una forma de citar para cada producto.
+- **Cómo se obtiene.** La consulta por fechas pasa por un captcha. Hay además un archivo público con las últimas 24 horas
+  (`http://terra2.conabio.gob.mx/prueba_dom1/conabio_puntos_calor.zip`, solo por http), que se regenera cada hora.
+- **Lo medido.** A las 20:28 UTC ese archivo tenía la fecha de las 20:02 y **cero puntos** en sus 24 horas; FIRMS tenía 910
+  sobre las 32 entidades. Es una sola medición: no dice por qué estaba vacío ni si es lo habitual.
+
+Con eso, ese día no era alcanzable como fuente. Queda por volver a medir, y por decidir si el observatorio sirve datos con
+licencia no comercial. Lo que sí deja es el modelo: municipio, vegetación y área natural protegida son los cruces que
+vuelven útil un foco.
+
+## Producción
+
+Desplegado el 6 de diciembre de 2026 con autorización del CEO: las tablas de `src/fuentes/schema.sql`,
+`src/aeronaves/schema.sql` y `src/focos/schema.sql` en la base `datosmexico-api-plataforma`, y el Worker desde `main`.
+
+- **Focos de calor** lee desde ese día: no pide llave.
+- **Aeronaves** sigue apagada. Falta pedir la llave gratuita en <https://www.adsb.lol/mmb> y guardarla con
+  `wrangler secret put ADSB_LOL_LLAVE`; sin ella la fuente no se consulta.
