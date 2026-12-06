@@ -77,4 +77,5 @@ nada referenciado puede faltar y nada sin referencia debe quedar.
 ## Licencia y uso
 
 Los datos pertenecen a sus fuentes (INEGI, CONSAR, Gobierno de la Ciudad de México, ANUIES, UNAM) bajo sus términos de uso; el dataset del Concurso de Selección de la UNAM es del observatorio (CC BY 4.0). El código de
-este repositorio se publica como contribución académica del observatorio; términos en `https://datosmexico.org/privacidad`.
+este repositorio se publica como contribución académica del observatorio bajo licencia MIT ([`LICENSE`](LICENSE)), la que
+ya declara el documento OpenAPI de la API; términos de uso del servicio en `https://datosmexico.org/privacidad`.
