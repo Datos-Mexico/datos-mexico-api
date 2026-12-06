@@ -32,11 +32,12 @@ const Foco = z.object({
   lat: z.number(), lon: z.number(), adquirido_en: z.string().describe("Instante del paso del satélite (UTC, al minuto)."), satelite: z.string().describe("N20 o N21 (VIIRS, 375 m) o A (MODIS en Aqua, 1 km)."),
   entidad: z.string().describe("Clave INEGI de la entidad."), borde: z.boolean().describe("`true` si la entidad se asignó por cercanía: a 100 m o menos del contorno simplificado."),
   municipio: z.string().nullable().describe("Clave geoestadística del municipio (entidad + municipio, cinco dígitos); `null` mientras un foco anterior al cruce no se completa."),
+  municipio_nombre: z.string().nullable().describe("Nombre del municipio, como lo da el INEGI."),
   confianza: z.string().nullable().describe("VIIRS: `low`, `nominal` o `high`. MODIS: de 0 a 100."), frp_mw: z.number().nullable().describe("Potencia radiativa del fuego en el píxel, en megawatts."),
   dia_noche: z.string().nullable().describe("`D` o `N`."), visto_en: z.string().describe("Lectura en que el observatorio lo vio por primera vez."), latencia_s: z.number().int().nullable().describe("Segundos entre el paso del satélite y esa lectura; `null` en la carga inicial."),
 });
 type FilaArchivo = { archivo: string; modificado: string | null; leido_en: string; filas: number; en_mexico: number; fuera: number; ilegibles: number; adquirido_max: string | null };
-type FilaFoco = Omit<z.infer<typeof Foco>, "borde"> & { borde: number };
+type FilaFoco = Omit<z.infer<typeof Foco>, "borde" | "municipio_nombre"> & { borde: number };
 
 async function archivosLeidos(db: D1Database) {
   const leidos = new Map((await filas<FilaArchivo>(db, "SELECT archivo, modificado, leido_en, filas, en_mexico, fuera, ilegibles, adquirido_max FROM focos_archivos")).map((r) => [r.archivo, r]));
@@ -82,7 +83,7 @@ export class FocosAhora extends OpenAPIRoute {
       por_entidad: porEntidad.map((e) => ({ clave: e.entidad, nombre: nombreDe.get(e.entidad) ?? e.entidad, focos: e.focos })),
       por_municipio: porMunicipio.map((m) => ({ clave: m.municipio, nombre: nombres.get(m.municipio) ?? m.municipio, entidad: m.municipio.slice(0, 2), entidad_nombre: nombreDe.get(m.municipio.slice(0, 2)) ?? m.municipio.slice(0, 2), focos: m.focos })),
       por_satelite: porSatelite,
-      refresco_ms: ficha.cadencia_ms, dpm, truncado: total > lista.length, focos: lista.map((f) => ({ ...f, borde: f.borde === 1 })),
+      refresco_ms: ficha.cadencia_ms, dpm, truncado: total > lista.length, focos: lista.map((f) => ({ ...f, borde: f.borde === 1, municipio_nombre: f.municipio ? nombres.get(f.municipio) ?? null : null })),
     };
   }
 }

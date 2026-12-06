@@ -320,7 +320,7 @@ describe("la fuente completa: lectura, custodia, pulso y cara pública", () => {
     const tlajomulco = await mundo.api("/api/v1/focos/ahora?municipio=14097");
     assert.deepEqual([tlajomulco.total, tlajomulco.ventana.municipio, tlajomulco.por_entidad, tlajomulco.focos.map((x) => x.municipio)], [2, "14097", [{ clave: "14", nombre: "Jalisco", focos: 2 }], ["14097", "14097"]]);
     assert.deepEqual((await mundo.api("/api/v1/focos/serie?dias=2&municipio=14097")).dias.map((x) => [x.dia, x.focos]), [["2026-12-06", 2]]);
-    assert.deepEqual(ahora.focos[0], { lat: 18.90123, lon: -90.40456, adquirido_en: "2026-12-06T10:42:00.000Z", satelite: "A", entidad: "04", borde: false, municipio: "04004", confianza: "31", frp_mw: 8.47, dia_noche: "D", visto_en: "2026-12-06T12:00:00.250Z", latencia_s: null });
+    assert.deepEqual(ahora.focos[0], { lat: 18.90123, lon: -90.40456, adquirido_en: "2026-12-06T10:42:00.000Z", satelite: "A", entidad: "04", borde: false, municipio: "04004", confianza: "31", frp_mw: 8.47, dia_noche: "D", visto_en: "2026-12-06T12:00:00.250Z", latencia_s: null, municipio_nombre: "Champotón" });
     assert.deepEqual([ahora.procedencia.escalon.numero, ahora.dpm.dato, /no necesariamente|no el lugar exacto/.test(ahora.procedencia.aviso)], [2, "focos-calor", true]);
     const jalisco = await mundo.api("/api/v1/focos/ahora?entidad=14&horas=8");
     assert.deepEqual([jalisco.total, jalisco.ventana.entidad, jalisco.por_entidad, jalisco.focos.filter((x) => x.borde).length], [3, "14", [{ clave: "14", nombre: "Jalisco", focos: 3 }], 1]);
