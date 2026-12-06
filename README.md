@@ -49,7 +49,7 @@ administrativas o de la tabla de demostración del curso.
 ```
 src/            worker (TypeScript): un módulo por dominio, cubos/ (capa declarativa del explorador), dpm/ (pulso del Protocolo DPM: esquema, evaluación, rutas, insignia), fuentes/ (el molde de las fuentes en vivo), más lib/ (auth, límites, caché, errores)
 pruebas/        pruebas con Node, sin dependencias: cargan el Worker completo con SQLite en memoria y ponen a las fuentes en vivo a reportar al pulso de producción
-scripts/        ingesta y verificación (Python: pyarrow, boto3; zsh para cargas a D1); `focos_entidades.py` genera los contornos de las entidades para los focos de calor
+scripts/        ingesta y verificación (Python: pyarrow, boto3; zsh para cargas a D1); `focos_territorio.py` genera los contornos de entidades y municipios para los focos de calor
 data/           (no versionado) exportes, manifiestos, secretos locales
 docs/           BITACORA.md, PLAN.md, FUENTES-EN-VIVO.md, INEGI-UNIVERSO.md, paridad/ (comparación con el legacy), legacy/ (contratos originales)
 wrangler.jsonc  bindings: bases D1, bucket R2, límites por ruta

@@ -55,6 +55,8 @@ El molde pone lo demás:
 3. Escribir `src/<fuente>/fuente.ts` (ficha y lector), su `schema.sql` y sus rutas.
 4. Agregarla a `src/fuentes/catalogo.ts`. Con eso entra al disparador de cada minuto, al catálogo y a la comprobación.
 5. Escribir sus pruebas en `pruebas/`, con la fuente de mentira y el pulso de verdad.
+6. Hacer una lectura de verdad dentro de workerd (`wrangler dev --local --test-scheduled`, con sus tablas en la base local)
+   antes de darla por probada: dos errores de las primeras fuentes solo se vieron ahí o ya en producción.
 
 ## Las pruebas
 
@@ -101,7 +103,7 @@ molde y no pide llave.
 | Reloj de la fuente | Por evento. La fuente declara que los satélites pasan en general dos veces al día, que las detecciones quedan disponibles a más tardar 3 horas después del paso «en la medida de lo posible» y que estos archivos se actualizan cada 60 minutos. Se declaran 4 horas. El observatorio mide la latencia de cada foco que ve llegar (paso del satélite → lectura en que apareció) y la reporta; si la realidad supera lo declarado, el pulso lo corrige al alza. |
 | Reloj del refresco | 5 minutos. Se pregunta por la versión de los tres archivos (cabeceras) y solo se baja el que cambió: el servidor no atiende pedidos condicionales. Preguntar es un refresco (`PROTOCOLO.md` §2). |
 | Clase | Fuera de clase, por su fuente (`PROTOCOLO.md` §4, cota de la fuente). Ninguna cadencia de refresco vuelve por minuto un dato que nace dos veces al día. |
-| Territorio | Cada foco se asigna a su entidad con los contornos del Marco Geoestadístico 2025 del INEGI, simplificados a 100 m (`scripts/focos_entidades.py`). A más de 200 m de todo borde la entidad es la misma que con los contornos íntegros: las pruebas lo comprueban con 5,500 puntos de control. Lo asignado por cercanía a un borde va marcado. |
+| Territorio | Cada foco se asigna a su entidad y a su municipio con los contornos del Marco Geoestadístico 2025 del INEGI, simplificados a 100 m (`scripts/focos_territorio.py`). El municipio se busca solo entre los de su entidad. A más de 200 m de todo borde, entidad y municipio son los mismos que con los contornos íntegros: las pruebas lo comprueban con 7,000 puntos de control. Lo asignado por cercanía a un borde va marcado. Los contornos municipales (1.3 MB) viajan en el Worker, un archivo por entidad, y se cargan solo cuando cae un foco en ella. |
 | Lo que no se guarda | Los focos fuera de las 32 entidades: otros países y el mar. Se cuentan. Eso deja fuera los quemadores de las plataformas marinas. |
 | Lo que no se lee | El archivo de Suomi NPP: está vacío desde el 12 de noviembre de 2026 y la página de descargas ya no lo lista. Tampoco los datos en tiempo real (RT y URT): no vienen en estos archivos, FIRMS los da por servicios que piden llave y dice que el URT cubre gran parte de Estados Unidos y Canadá. Falta medir si alcanzan a México. |
 | Custodia | Los focos no se borran: son la serie del observatorio. |
@@ -134,5 +136,13 @@ Desplegado el 6 de diciembre de 2026 con autorización del CEO: las tablas de `s
 `src/aeronaves/schema.sql` y `src/focos/schema.sql` en la base `datosmexico-api-plataforma`, y el Worker desde `main`.
 
 - **Focos de calor** lee desde ese día: no pide llave.
+- **El municipio de cada foco** llegó después de ese despliegue. Antes de desplegar el Worker que lo escribe hay que aplicar
+  una vez `src/focos/migracion-municipios.sql` a la base; los focos ya guardados reciben su municipio solos, hasta mil por
+  lectura.
+- **La copia de Cloudflare.** Los archivos de la fuente terminan en `.csv`, y la red de Cloudflare guarda copia de esa
+  extensión hasta dos horas cuando el servidor no dice otra cosa. El primer día el Worker recibió así una versión vieja de un
+  archivo quince minutos después de haber leído la nueva. Desde entonces pide siempre a la fuente (`cache: "no-store"`) y no
+  retrocede a una versión con fecha anterior a la que ya tiene. Vale para toda fuente cuyo archivo tenga una extensión de
+  las que Cloudflare guarda por omisión.
 - **Aeronaves** sigue apagada. Falta pedir la llave gratuita en <https://www.adsb.lol/mmb> y guardarla con
   `wrangler secret put ADSB_LOL_LLAVE`; sin ella la fuente no se consulta.
