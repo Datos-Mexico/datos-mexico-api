@@ -2202,3 +2202,31 @@ diciembre todavía no había visto llegar ninguno al cierre de esta entrada.
 de #28) a `datosmexico-api-plataforma` y desplegar; focos de calor no pide llave y empieza a leer en cuanto se despliega.
 Evaluar el sistema de alerta de incendios de la CONABIO (incendios.conabio.gob.mx) como fuente oficial mexicana. Medir si los
 datos en tiempo real de FIRMS, que piden llave, alcanzan a México.
+
+## 2026-12-06 — Focos de calor en producción, y la CONABIO evaluada
+
+**Qué se hizo.** Con autorización del CEO se crearon en `datosmexico-api-plataforma` las tablas de los tres esquemas
+(`fuentes_lecturas`; `aeronaves_posiciones` y `aeronaves_lecturas`; `focos_calor` y `focos_archivos`) y se desplegó el Worker
+desde `main` (`dd24fba`, versión `c06f7775-b7ae-4a38-b035-efd878fb8683`, 20:16:55 UTC). Antes del despliegue ninguna de esas
+tablas existía y el último despliegue era el del 11 de noviembre. Con este entran a producción #27, #28 y #29.
+
+**Evidencia.** Las rutas que ya existían (`/dpm/v1/estado`, `/api/v1/clima/actual`, `/api/v1/sismos/recientes`,
+`/api/v1/consar/afores`, `/openapi.json`) respondieron 200 antes y después. La primera lectura de focos desde la red de
+Cloudflare fue a las 20:20:14.883 UTC y terminó 366 ms después: los tres archivos, 3,875 filas, 910 focos en las 32
+entidades (NOAA-20 458, NOAA-21 420, Aqua 32), 0 ilegibles; los mismos números que la lectura hecha desde fuera una hora
+antes. El pulso declaró `datos-mexico/focos-calor` a las 20:20:15 («sin ventana», fuente por evento con 4 horas) y su primera
+comprobación de cara pública coincidió (1 visto, 1 reportado). A las 20:29, dos lecturas correctas y ninguna fallida.
+Aeronaves quedó inactiva, como se esperaba: falta su llave.
+
+**La CONABIO.** Se evaluó su Sistema de Alerta Temprana de Incendios Forestales como fuente oficial mexicana
+(`docs/FUENTES-EN-VIVO.md`). Publica puntos de calor de recepción propia (AVHRR, MODIS, VIIRS) y de GOES-ABI (estos, del
+Instituto de Geografía de la UNAM), bajo Creative Commons Reconocimiento – No comercial 2.5; la consulta por fechas pasa por
+un captcha y hay un archivo público de las últimas 24 horas que se regenera cada hora. A las 20:28 UTC ese archivo tenía
+fecha de las 20:02 y cero puntos, mientras FIRMS tenía 910. Una sola medición: no explica por qué. Ese día no era alcanzable
+como fuente.
+
+**Sin probar.** La latencia real de un paso sobre México: todavía no llegaba ninguno al cierre de esta entrada.
+
+**Pendiente inmediato.** Volver a medir el archivo de la CONABIO en otros días y horas. Decidir si el observatorio sirve
+datos con licencia no comercial. La sección de la portada del sitio con estos focos está en Datos-Mexico/datos-mexico-site#191,
+sin fusionar. Aeronaves: la llave de adsb.lol.
