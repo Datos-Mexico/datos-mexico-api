@@ -2272,3 +2272,25 @@ de arranque del Worker con el megabyte de contornos.
 
 **Pendiente inmediato.** Con autorización: aplicar `src/focos/migracion-municipios.sql` a `datosmexico-api-plataforma` y
 después desplegar, en ese orden; y comprobar en las lecturas siguientes que ya no vuelve una versión vieja.
+
+## 2026-12-06 — Municipios y la corrección de la copia de Cloudflare, en producción
+
+**Qué se hizo.** Con autorización del CEO se fusionó #31, se aplicó `src/focos/migracion-municipios.sql` a
+`datosmexico-api-plataforma` y se desplegó el Worker desde `main` (`1516b55`, versión
+`3aa80009-6ae5-4404-a660-ee0e9cf61c89`, 21:46:08 UTC), en ese orden.
+
+**Evidencia.** Antes de la migración la tabla tenía 15 columnas, 2 índices y 1,039 focos; después, 17 columnas, 4 índices
+y los mismos 1,039 focos, todos sin municipio. El tiempo de arranque del Worker fue de 76 ms con el megabyte de contornos
+(antes, 93 ms): no lo empeoró. Las rutas que ya existían respondieron 200 antes y después. La lectura de las 21:50:17 dio
+municipio a 1,000 focos y la de las 21:55:15 a los 39 restantes: 1,039 con municipio, 251 municipios distintos, 3 asignados
+por cercanía. Los primeros: Huimanguillo 81, Centro 42 y Paraíso 36 (Tabasco), Reforma 41 (Chiapas), José María Morelos 37
+(Quintana Roo), Salamanca 27 (Guanajuato).
+
+**La copia de Cloudflare, vista otra vez y corregida.** La última lectura con el código anterior (21:45:15) volvió a recibir
+la versión vieja del archivo de NOAA-21: contó 910 focos donde ya había 1,039. Con el código nuevo, la de las 21:50:17
+leyó las versiones vigentes de los dos archivos de VIIRS (fechadas 21:40:50 y 21:44:11) y la de las 21:55:15 no vio cambios.
+
+**Sin probar.** Que la corrección aguante varios días: son dos lecturas.
+
+**Pendiente inmediato.** Vigilar un día completo que no vuelva una versión vieja. La portada del sitio y la página `/focos`
+están en Datos-Mexico/datos-mexico-site#191, sin fusionar.

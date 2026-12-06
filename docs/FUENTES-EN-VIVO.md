@@ -136,9 +136,9 @@ Desplegado el 6 de diciembre de 2026 con autorización del CEO: las tablas de `s
 `src/aeronaves/schema.sql` y `src/focos/schema.sql` en la base `datosmexico-api-plataforma`, y el Worker desde `main`.
 
 - **Focos de calor** lee desde ese día: no pide llave.
-- **El municipio de cada foco** llegó después de ese despliegue. Antes de desplegar el Worker que lo escribe hay que aplicar
-  una vez `src/focos/migracion-municipios.sql` a la base; los focos ya guardados reciben su municipio solos, hasta mil por
-  lectura.
+- **El municipio de cada foco** está en producción desde las 21:46 UTC de ese mismo día: se aplicó
+  `src/focos/migracion-municipios.sql` a la base y después se desplegó el Worker que lo escribe. Los focos ya guardados
+  recibieron su municipio solos, en dos lecturas.
 - **La copia de Cloudflare.** Los archivos de la fuente terminan en `.csv`, y la red de Cloudflare guarda copia de esa
   extensión hasta dos horas cuando el servidor no dice otra cosa. El primer día el Worker recibió así una versión vieja de un
   archivo quince minutos después de haber leído la nueva. Desde entonces pide siempre a la fuente (`cache: "no-store"`) y no
