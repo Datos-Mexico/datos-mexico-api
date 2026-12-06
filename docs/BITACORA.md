@@ -2230,3 +2230,45 @@ como fuente.
 **Pendiente inmediato.** Volver a medir el archivo de la CONABIO en otros días y horas. Decidir si el observatorio sirve
 datos con licencia no comercial. La sección de la portada del sitio con estos focos está en Datos-Mexico/datos-mexico-site#191,
 sin fusionar. Aeronaves: la llave de adsb.lol.
+
+## 2026-12-06 — Focos de calor: el municipio de cada foco, la latencia medida y la copia de Cloudflare
+
+**Qué se hizo.** Cada foco lleva ahora su municipio. `scripts/focos_territorio.py` (antes `focos_entidades.py`) saca de la
+capa municipal del Marco Geoestadístico 2025 los contornos de los 2,478 municipios, simplificados a 100 m igual que los de
+entidad, y los escribe en un formato compacto: los vértices como diferencias, en enteros de longitud variable y en base64.
+Los de entidad bajan así de 459 a 217 KB y los municipales pesan 1.3 MB en 32 archivos, uno por entidad, que el Worker carga
+solo cuando cae un foco en esa entidad. El municipio se busca entre los de la entidad ya asignada, con la misma regla de
+borde, para que entidad y municipio nunca se contradigan. `focos_calor` gana `municipio` (clave geoestadística de cinco
+dígitos) y `municipio_borde`; una base que ya tenía la tabla se pone al día con `src/focos/migracion-municipios.sql`, y los
+focos ya guardados reciben su municipio solos, hasta mil por lectura. `/api/v1/focos/ahora` trae el municipio de cada foco y
+los 20 municipios con más focos (`por_municipio`), y las dos rutas aceptan `municipio=`.
+
+**Pruebas.** `npm test` pasa de 61 a 69. De 7,000 puntos de control con la entidad y el municipio que les dan los contornos
+íntegros del INEGI: los 5,798 que están a más de 215 m de un borde de entidad coinciden en entidad, y los 2,033 que además
+están a más de 215 m de un borde municipal coinciden en municipio; de los 1,862 que quedan junto a un borde municipal
+difieren 97. El centro de cinco ciudades cae en su municipio (Cuauhtémoc, Guadalajara, Monterrey, Mérida, Centro). La
+migración deja una base anterior con las mismas columnas e índices que una nueva.
+
+**Medido en producción: la primera latencia.** El paso de NOAA-21 de las 19:04 a 19:10 UTC fue el primero sobre México que
+el observatorio vio llegar. La fuente lo publicó en la versión de su archivo de las 20:42:52 y la lectura de las 20:45:15
+lo recogió: 129 focos, con una latencia de 95 a 101 minutos. Dentro de las 3 horas que la fuente declara.
+
+**Hallazgo en producción: la copia de Cloudflare.** A las 21:00:14 UTC el lector recibió una versión anterior del archivo de
+NOAA-21 (fecha 19:42:51) quince minutos después de haber leído la nueva. Ocho preguntas seguidas desde fuera de Cloudflare
+dieron todas la nueva. La causa está en la documentación de Cloudflare: el `fetch` de un Worker pasa por la caché de su
+zona, `.csv` es de las extensiones que guarda por omisión y, sin cabeceras del servidor, una respuesta 200 dura ahí 120
+minutos. No se perdió ni se duplicó nada, porque un foco ya guardado no se vuelve a guardar; pero un paso nuevo podía tardar
+de más en verse. Corregido: todo pedido a la fuente va con `cache: "no-store"` y el lector no retrocede a una versión con
+fecha anterior a la que ya tiene. La prueba reproduce lo ocurrido.
+
+**Dentro de workerd local.** Sobre la base local, que tenía 910 focos sin municipio como la de producción: migración
+aplicada, disparo de las 21:00:02 UTC, los 910 recibieron su municipio y entraron 129 nuevos; 251 municipios distintos;
+Huimanguillo 81, Centro 42 (los dos de Tabasco), Reforma (Chiapas) 41. El disparo de las 21:05:02, ya con `no-store`,
+leyó sin fallas. `tsc` y `wrangler deploy --dry-run`, sin errores; el paquete pasa de 3,145 a 4,101 KiB (1,641 KiB
+comprimido).
+
+**Sin probar.** En producción no está nada de esto: ni la migración ni el despliegue. No se midió cuánto cambia el tiempo
+de arranque del Worker con el megabyte de contornos.
+
+**Pendiente inmediato.** Con autorización: aplicar `src/focos/migracion-municipios.sql` a `datosmexico-api-plataforma` y
+después desplegar, en ese orden; y comprobar en las lecturas siguientes que ya no vuelve una versión vieja.
