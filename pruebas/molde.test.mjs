@@ -149,6 +149,18 @@ describe("el ciclo de un minuto, contra el pulso de producción en memoria", () 
     assert.deepEqual([r.intentos, r.pulso, (await registro("prueba-molde")).length], [0, "inactiva: falta su llave", 0]);
   });
 
+  test("sin `fetchImpl` usa el fetch del entorno sin atarlo a otro objeto, como exige Workers", async () => {
+    mundo = await montar("2026-12-01T12:00:00.000Z");
+    // En Workers, `fetch` llamado como método de otro objeto falla con «Illegal invocation». Aquí se imita esa regla: así
+    // falló la primera lectura de verdad dentro de workerd (6 de diciembre de 2026), y en Node no se notaba.
+    const interno = globalThis.fetch;
+    globalThis.fetch = function (...a) { if (this !== undefined && this !== globalThis) throw new TypeError("Illegal invocation: function called with incorrect `this` reference"); return interno(...a); };
+    mundo.externo("https://fuente.prueba/", async () => new Response("{}"));
+    const f = mundo.registrar({ ...fuenteDePrueba(mundo, { cadencia_ms: 60_000 }), lector: async (_env, _instante, ctx) => { await ctx.fetch("https://fuente.prueba/dato", { signal: ctx.signal }); return { items: 1, nuevos: 1 }; } });
+    const r = await mundo.molde.cicloDelMinuto(mundo.env, f, new Date(mundo.ahora()), { esperar: async (ms) => mundo.avanzar(ms) });
+    assert.deepEqual([r.intentos, r.refrescos, r.fallas, r.pulso], [1, 1, [], "200"]);
+  });
+
   test("si la base no deja anotar el intento, el refresco no se reporta", async () => {
     mundo = await montar("2026-12-01T12:00:00.000Z");
     await mundo.env.DB_PLATAFORMA.exec("DROP TABLE fuentes_lecturas");

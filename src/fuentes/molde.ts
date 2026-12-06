@@ -149,7 +149,10 @@ export type ResultadoCiclo = { dato: string; minuto: string; intentos: number; r
  *  los refrescos que ocurrieron. Nunca lanza: una fuente caída no detiene a las demás. */
 export async function cicloDelMinuto(env: Env, fuente: Fuente, ahora: Date, o: Opciones = {}): Promise<ResultadoCiclo> {
   const { ficha, lector } = fuente;
-  const fetchImpl = o.fetchImpl ?? fetch, reloj = o.reloj ?? Date.now, esperar = o.esperar ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
+  // El `fetch` global no se entrega tal cual: el lector lo llama como `ctx.fetch(…)`, y en Workers eso lo invoca con otro `this`
+  // y falla («Illegal invocation»). Envuelto en una función, da igual cómo lo llamen.
+  const fetchImpl: typeof fetch = o.fetchImpl ?? ((entrada, init) => fetch(entrada, init));
+  const reloj = o.reloj ?? Date.now, esperar = o.esperar ?? ((ms: number) => new Promise<void>((r) => setTimeout(r, ms)));
   const minuto = pisoMinuto(ahora.getTime()), fin = minuto + MINUTO_MS;
   const res: ResultadoCiclo = { dato: ficha.dato, minuto: iso(minuto), intentos: 0, refrescos: 0, observaciones: 0, fallas: [], pulso: "" };
   const motivo = fuente.inactiva?.(env) ?? null;
