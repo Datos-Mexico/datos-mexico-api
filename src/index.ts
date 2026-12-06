@@ -55,6 +55,10 @@ import { reportarClimaOficial } from "./clima/pulso";
 import { ClimaEnVivo, conectarEnVivo } from "./clima/envivo";
 import { SismosComprobacion, SismosRecientes } from "./sismos/endpoints";
 import { leerSismos } from "./sismos/sonda";
+import { FuentesCatalogo, FuentesComprobacion } from "./fuentes/endpoints";
+import { FUENTES } from "./fuentes/catalogo";
+import { AeronavesAhora, AeronavesSerie } from "./aeronaves/endpoints";
+import { cicloDelMinuto } from "./fuentes/molde";
 import { refrescarClima, CLIMA_CADA_MIN } from "./clima/refresco";
 import { ErrorHttp, respuestaError } from "./lib/errores";
 import { limitarPeticiones } from "./lib/limites";
@@ -81,6 +85,10 @@ export type Env = {
   /** Protocolo DPM: llave con la que el observatorio reporta su propio dato (clima) al pulso. */
   DPM_LLAVE_DATOS_MEXICO?: string;
   DPM_PULSO_URL?: string;
+  /** Fuentes en vivo: dirección pública de esta API en la declaración de cada dato. Solo se define fuera de producción. */
+  API_URL_PUBLICA?: string;
+  /** Aeronaves: llave de adsb.lol (gratuita, por formulario). Sin ella la fuente no se consulta. */
+  ADSB_LOL_LLAVE?: string;
   /** Entrega en vivo del clima (Durable Object con WebSockets en hibernación). */
   CLIMA_EN_VIVO: DurableObjectNamespace<ClimaEnVivo>;
   DATOS: R2Bucket;
@@ -154,6 +162,8 @@ const openapi = fromHono(app, {
       { name: "catalogo", description: "Qué bases tenemos, hasta cuándo llegan, con qué se verificaron y su esquema. Lo que no está aquí, no lo tenemos." },
       { name: "clima", description: "Clima actual de las 32 capitales estatales, custodiado por el observatorio desde Open-Meteo (fuente de 15 minutos; refresco cada 5) y reportado al pulso del Protocolo DPM como el dato datos-mexico/clima-capitales." },
       { name: "sismos", description: "Sismos recientes del Servicio Sismológico Nacional (UNAM), leídos del canal RSS una vez por minuto con la latencia medida entre el origen y su publicación: la sonda del Protocolo DPM para saber si México tiene un dato público que llegue en segundos." },
+      { name: "fuentes", description: "Las fuentes en vivo que el observatorio va a buscar, custodia y reporta al pulso del Protocolo DPM: quién produce cada dato, en qué escalón de la jerarquía de fuentes cae, bajo qué condiciones se usa y sus tres relojes. Y la cara pública con la que el pulso comprueba lo reportado." },
+      { name: "aeronaves", description: "Aeronaves en vuelo a 250 millas náuticas de la Ciudad de México, leídas cada 90 segundos de adsb.lol, una red de receptores ADS-B de voluntarios (ODbL 1.0). Escalón 3 de la jerarquía de fuentes: no se encontró una publicación oficial mexicana de estas posiciones en tiempo real. No se publican matrículas ni aeronaves militares o con petición de privacidad." },
       { name: "dpm", description: "El pulso del Protocolo DPM · Datos Por Minuto (github.com/Datos-Mexico/datos-mexico-dpm): los sistemas adheridos reportan resúmenes por minuto, ingestas y usuarios por día; el pulso calcula por reloj la clase de cada dato (DPM, DPS, DPMS o fuera de clase), el caudal y los usuarios DPM diarios, y sirve la insignia viva. Ninguna cifra del protocolo se enuncia en público si no la produjo el pulso." },
       { name: "erratas", description: "Registro público de posibles errores en datos oficiales: quién lo reportó, qué se observó, qué se propone, revisión y edición en que se corrigió. El dato publicado nunca cambia por esta vía." },
       { name: "auth", description: "Autenticación OAuth2 (password flow → JWT). Las cuentas las provisiona el observatorio; el registro público está deshabilitado." },
@@ -396,6 +406,10 @@ app.get("/api/v1/clima/en-vivo", async (c) => {
 });
 openapi.get("/api/v1/sismos/recientes", SismosRecientes);
 openapi.get("/api/v1/sismos/comprobacion", SismosComprobacion);
+openapi.get("/api/v1/fuentes", FuentesCatalogo);
+openapi.get("/api/v1/fuentes/:dato/comprobacion", FuentesComprobacion);
+openapi.get("/api/v1/aeronaves/ahora", AeronavesAhora);
+openapi.get("/api/v1/aeronaves/serie", AeronavesSerie);
 
 // Pulso del Protocolo DPM (ruta propia /dpm/v1, contrato en datos-mexico-dpm/PULSO.md)
 openapi.get("/dpm/v1/estado", DpmEstado);
@@ -495,6 +509,9 @@ export default {
     // Mallas de pronóstico del mapa animado (GFS de la NOAA, México y mundo): unas horas por minuto mientras haya corrida nueva.
     const malla = actualizarMallas(env, ahora).then((r) => { if (r !== "nada") console.log("clima malla", r); });
     ctx.waitUntil(Promise.allSettled([clima.catch((e) => console.error("clima", e)), sismos.catch((e) => console.error("sismos", e)), oficial.catch((e) => console.error("clima oficial", e)), aeropuertos.catch((e) => console.error("clima aeropuertos", e)), emas.catch((e) => console.error("clima EMAs", e))]).then(() => cicloPulso(env, ahora)).catch((e) => console.error("pulso DPM", e)));
+    // Fuentes en vivo del molde: cada una en su propio hilo, porque una cadencia de menos de un minuto espera dentro del
+    // disparo y no debe atrasar la evaluación del pulso. El ciclo nunca lanza.
+    for (const f of FUENTES) ctx.waitUntil(cicloDelMinuto(env, f, ahora).then((r) => { if (r.intentos || r.pulso.startsWith("declarado")) console.log("fuente", JSON.stringify(r)); }).catch((e) => console.error("fuente", f.ficha.dato, e)));
     // La malla va aparte: sus pedidos a la NOAA tardan segundos y no deben atrasar la evaluación del pulso.
     ctx.waitUntil(malla.catch((e) => console.error("clima malla", e)));
     // Cuadros del satélite (NASA GIBS) cada 5 minutos, también aparte: cada imagen tarda de 3 a 5 segundos en armarse.

@@ -2108,3 +2108,39 @@ enlaza. No cambia nada del worker: no hay despliegue.
 
 **Evidencia.** `diff` del texto contra `datos-mexico-py/LICENSE` desde «Permission is hereby granted»: idéntico.
 
+## 2026-12-03 — Fuentes en vivo: el molde y la primera fuente, aeronaves
+
+**Qué se hizo.** Clima y sismos repiten cada uno las mismas piezas: la ficha del dato, el registro de lecturas, el reporte al
+pulso, la declaración en el catálogo y la comprobación. `src/fuentes/molde.ts` las reúne para las fuentes que lleguen; las dos
+de producción no se tocaron. Una fuente aporta su ficha (productor, escalón de la jerarquía de fuentes, condiciones de uso, los
+tres relojes y el cupo diario) y su lector. El molde pone la cadencia (refresca en los múltiplos de la cadencia, varias veces
+por minuto si hace falta), el registro de cada intento (`fuentes_lecturas`), el resumen por minuto, la declaración y la cara
+pública (`/api/v1/fuentes`, `/api/v1/fuentes/{dato}/comprobacion`). Receta y reglas: `docs/FUENTES-EN-VIVO.md`.
+
+La primera fuente es `src/aeronaves/`: aeronaves en vuelo a 250 millas náuticas del Zócalo, de adsb.lol (red de receptores
+ADS-B de voluntarios, ODbL 1.0), una lectura cada 90 segundos. Escalón 3: no se encontró una publicación oficial mexicana de
+posiciones en tiempo real (datos.gob.mx, consultado el 4 de diciembre UTC con «aeronaves», «ADS-B», «tráfico aéreo», «posición
+de aeronaves», «SENEAM» y «vuelos tiempo real»: lo más cercano es el monitor mensual del IMT y el movimiento operacional del
+AICM). OpenSky se descartó: sus condiciones no permiten usarla en un servicio en vivo sin licencia escrita. No se guardan la
+matrícula ni las aeronaves que la fuente marca como militares o con petición de privacidad; se cuentan. Rutas:
+`/api/v1/aeronaves/ahora` y `/api/v1/aeronaves/serie`.
+
+**Pruebas.** El repositorio no tenía. `npm test` corre 40, con Node y sin dependencias nuevas: `pruebas/pulso.mjs` carga el
+Worker completo con SQLite en memoria y el reloj de la prueba, y las fuentes reportan al pulso de producción, no a una
+imitación. Con el reloj corriendo: una fuente de 20 segundos queda «sin ventana» la primera hora y recibe DPM al evaluarse
+`T` = 13:01 (declarada a las 12:00), con `W` = 20,250 ms; una de 90 segundos queda fuera de clase con `W` = 90,250 ms; una de
+un refresco por minuto no sostiene DPM (`W` = 60,500 ms cuando una lectura tarda medio segundo más que la anterior); si la
+fuente se cae tres minutos, la clase se cae y regresa una hora después, y todas las comprobaciones de cara pública coinciden.
+
+**Medido en la fuente real.** Seis lecturas de adsb.lol el 4 de diciembre a las 01:20 UTC: la respuesta llegó con 328 a 688 ms
+de antigüedad; 50 aeronaves; la posición mediana tenía 0.3 s y la más vieja, 54 s. Una lectura real por el lector
+(`pruebas/en-vivo-aeronaves.mjs`, 01:24:55 UTC): 46 aeronaves guardadas, 2 omitidas, 0 ilegibles, 640 ms. El Worker arrancó en
+workerd local con las tablas nuevas y respondió las cuatro rutas; `tsc` y `wrangler deploy --dry-run`, sin errores.
+
+**Hallazgo en lo que ya corre.** La comprobación de sismos (`/api/v1/sismos/comprobacion`) cuenta todas las lecturas de la
+última hora, también las fallidas, que no se reportan como refrescos. La tolerancia del pulso lo absorbe; no se tocó.
+
+**Pendiente inmediato.** Nada está en producción. Faltan, con autorización: aplicar `src/fuentes/schema.sql` y
+`src/aeronaves/schema.sql` a `datosmexico-api-plataforma`, la llave de adsb.lol (`ADSB_LOL_LLAVE`; sin ella la fuente no se
+consulta) y el despliegue. Con la llave gratuita (1,000 pedidos al día) el dato queda fuera de clase por su cadencia; para
+aspirar a DPM hacen falta al menos dos refrescos por minuto, que la fuente solo concede con patrocinio.
