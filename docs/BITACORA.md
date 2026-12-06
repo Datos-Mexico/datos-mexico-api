@@ -2096,3 +2096,15 @@ con otra hora en la cabecera gzip, y la revisión por tamaño lo trata, con raz�
 
 **Para revisar:** `SELECT instante, detalle FROM clima_consultas WHERE fuente IN ('pronostico_smn', 'avisos_falla') ORDER BY
 instante DESC` — si las fallas traen `cf-ray` y «error code», se escala con Cloudflare; si traen página del SMN, con el SMN.
+
+## 2026-12-03 — Licencia: el archivo que faltaba
+
+**Qué pasó.** El repositorio es público y su documento OpenAPI declara licencia MIT desde el primer commit, el 19 de septiembre de 2026
+(F1; `src/index.ts`, `info.license`), pero no tenía archivo `LICENSE`: quien clonaba el código no encontraba los términos. Se notó al armar el pulso
+local del Protocolo DPM (`datos-mexico-dpm/pulso-local/`), que descarga este repositorio por commit para correr el pulso tal cual.
+
+**Corrección.** `LICENSE` con el texto MIT, mismo titular y año que el cliente de Python (`datos-mexico-py`). El README lo
+enlaza. No cambia nada del worker: no hay despliegue.
+
+**Evidencia.** `diff` del texto contra `datos-mexico-py/LICENSE` desde «Permission is hereby granted»: idéntico.
+
