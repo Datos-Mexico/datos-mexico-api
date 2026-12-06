@@ -2144,3 +2144,61 @@ workerd local con las tablas nuevas y respondió las cuatro rutas; `tsc` y `wran
 `src/aeronaves/schema.sql` a `datosmexico-api-plataforma`, la llave de adsb.lol (`ADSB_LOL_LLAVE`; sin ella la fuente no se
 consulta) y el despliegue. Con la llave gratuita (1,000 pedidos al día) el dato queda fuera de clase por su cadencia; para
 aspirar a DPM hacen falta al menos dos refrescos por minuto, que la fuente solo concede con patrocinio.
+
+## 2026-12-06 — Fuentes en vivo: focos de calor de NASA FIRMS, y un error del molde que solo se ve en Workers
+
+**Qué se hizo.** Segunda fuente del molde y la primera por evento: `src/focos/`, los focos de calor que NASA FIRMS publica de
+VIIRS (satélites NOAA-20 y NOAA-21, píxel de 375 m) y de MODIS (Aqua, 1 km). Escalón 2: lo publica quien lo produce. No pide
+llave: FIRMS deja un CSV por instrumento y región con las detecciones de las últimas 24 horas, y México viene en «Central
+America». Cada 5 minutos se pregunta por la versión de los tres archivos (cabeceras) y solo se baja el que cambió; el servidor
+no atiende pedidos condicionales, y preguntar es un refresco (`PROTOCOLO.md` §2). Se guardan los focos que caen en alguna de
+las 32 entidades; los de otros países y el mar se cuentan. Cada foco nuevo queda con el instante en que el observatorio lo
+vio, y la diferencia con el paso del satélite es la latencia que se reporta al pulso; la primera lectura de cada archivo
+entra sin latencia, porque no hay con qué compararla. Rutas: `/api/v1/focos/ahora` y `/api/v1/focos/serie`.
+
+El cruce con las entidades (`src/focos/territorio.ts`) usa los contornos del Marco Geoestadístico 2025 que la API ya
+custodia, simplificados a 100 m sobre su proyección original y pasados a longitud y latitud por `scripts/focos_entidades.py`
+(398 polígonos, 65,464 vértices, 459 KB; se cargan solo cuando un archivo cambió). La regla: dentro de un contorno, esa
+entidad; a 100 m o menos de alguno sin caer dentro, la más cercana y marcado `borde`; si no, fuera.
+
+**Leído en la fuente el 6 de diciembre.** FAQ de FIRMS: los satélites pasan en general dos veces al día; las detecciones
+quedan disponibles a más tardar 3 horas después del paso, «en la medida de lo posible»; los mapas se actualizan cada 5
+minutos y los archivos CSV cada 60; la NASA promueve el intercambio pleno y abierto y pide citar «NASA FIRMS». Página de
+descargas: ya no lista a Suomi NPP (su archivo sigue en el servidor, vacío desde el 12 de noviembre) y dice que los datos en
+tiempo real (RT, URT) no vienen en estos archivos. Aviso de Earthdata: Terra dejó de observar el 1 de diciembre. Con eso se
+declara fuente por evento con 4 horas de latencia (3 de la fuente más 1 del archivo), y queda fuera de clase por su fuente.
+Se descartó EONET, el catálogo de eventos naturales de la NASA: su consulta para la caja de México devolvió 474 eventos
+abiertos, 471 incendios (459 de IRWIN, de Estados Unidos) y 3 volcanes; el más reciente, del 2 de diciembre.
+
+**Pruebas.** `npm test` pasa de 40 a 61. Del cruce: las 32 capitales caen en su estado, y de 5,500 puntos de control con la
+entidad que les dan los contornos íntegros del INEGI, los 4,501 que están a más de 215 m de un borde coinciden todos; de los
+999 restantes difieren 201, todos junto a un borde. Del lector: columnas de VIIRS y de MODIS, filas ilegibles, archivo vacío,
+archivo que no es el esperado, falla a medias (no se guarda nada). Con el pulso de producción en memoria, 130 minutos: 26
+lecturas, 78 preguntas por cabeceras y 5 bajadas; el dato queda fuera de clase con `W` = 300,450 ms; un paso que llega 4 h 11
+min después supera las 4 horas declaradas y el pulso sube la latencia a 15,060,000 ms; la comprobación de las 14:00 coincide
+(12 vistos, 12 reportados).
+
+**Medido en la fuente real.** `pruebas/en-vivo-focos.mjs`, 19:49:21 UTC: 3,875 filas en los tres archivos; 910 en México
+(NOAA-20 458, NOAA-21 420, Aqua 32) en 29 entidades; 2,965 fuera; 0 ilegibles; 2 asignados por cercanía a un borde. Tabasco
+230, Veracruz 84, Oaxaca 59. La primera lectura tardó 1,996 ms; la segunda, sin cambios, 748 ms y ninguna bajada. Los archivos
+se republicaron a las 19:40:49, 19:42:51 y 19:44:42 UTC, una hora después de las 18:41:25, 18:43:27 y 18:45:19; los de NOAA-20
+y Aqua, con el mismo contenido y la misma etiqueta. Un paso de NOAA-21 de las 17:24 UTC, sin focos en México, no estaba en la
+versión de las 18:43 y sí en la de las 19:42: llegó entre 1 h 19 min y 2 h 18 min después. Dentro de workerd local
+(`wrangler dev`, base local con las tablas nuevas), el disparo de las 20:00:02 UTC leyó los tres archivos en 1,090 ms, guardó
+los mismos 910 focos y las dos rutas, el catálogo y la comprobación respondieron con ellos. `tsc` y
+`wrangler deploy --dry-run`, sin errores.
+
+**Hallazgo: un error del molde que ya estaba en `main`.** El primer disparo dentro de workerd (19:55:02 UTC) falló: «Illegal
+invocation: function called with incorrect `this` reference». El molde entregaba al lector el `fetch` global como propiedad
+de un objeto y el lector lo llamaba como `ctx.fetch(…)`: Workers lo rechaza y Node no. Venía así desde #28 y habría hecho
+fallar la primera lectura de aeronaves en producción; no se notó porque, sin llave, esa fuente nunca llegó a leer.
+Corregido en `cicloDelMinuto` (el `fetch` global va envuelto en una función), con una prueba que imita la regla de Workers:
+sin la corrección falla y con ella pasa. Una fuente no se da por probada hasta que lee de verdad dentro de workerd.
+
+**Sin probar.** Una lectura desde la red de Cloudflare. La latencia real de un paso sobre México: la medición del 6 de
+diciembre todavía no había visto llegar ninguno al cierre de esta entrada.
+
+**Pendiente inmediato.** Nada está en producción. Faltan, con autorización: aplicar `src/focos/schema.sql` (y los dos esquemas
+de #28) a `datosmexico-api-plataforma` y desplegar; focos de calor no pide llave y empieza a leer en cuanto se despliega.
+Evaluar el sistema de alerta de incendios de la CONABIO (incendios.conabio.gob.mx) como fuente oficial mexicana. Medir si los
+datos en tiempo real de FIRMS, que piden llave, alcanzan a México.

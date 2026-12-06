@@ -31,9 +31,9 @@ El molde pone lo demás:
 
 | Pieza | Qué hace |
 |---|---|
-| Cadencia | Refresca en los múltiplos de la cadencia contados desde la época Unix. Con 20 s son tres refrescos por minuto, dentro del mismo disparo; con 90 s, dos de cada tres minutos. |
+| Cadencia | Refresca en los múltiplos de la cadencia contados desde la época Unix. Con 20 s son tres refrescos por minuto, dentro del mismo disparo; con 90 s, dos de cada tres minutos; con 5 min, uno cada cinco minutos. |
 | Registro | Una fila por intento en `fuentes_lecturas`, haya salido bien o mal. |
-| Reporte | El resumen por minuto que pide el pulso (`PROTOCOLO.md` §4). Si el pulso no conoce el dato, lo declara y reintenta. Una vez por hora lo redeclara con su última verificación. |
+| Reporte | El resumen por minuto que pide el pulso (`PROTOCOLO.md` §4). Si el pulso no conoce el dato, lo declara y reintenta. Una vez por hora lo redeclara con su última verificación. En una fuente por evento, el resumen lleva cuántos eventos llegaron y la peor latencia entre el evento y su llegada. |
 | Cara pública | `/api/v1/fuentes/{dato}/comprobacion`: lo que el pulso consulta cada diez minutos para cotejar lo reportado. |
 | Catálogo | `/api/v1/fuentes`: todas las fuentes con su escalón, sus condiciones y sus relojes. |
 
@@ -66,7 +66,8 @@ Corren con Node 24 o posterior, sin dependencias nuevas, y no salen a la red. `p
 con bases SQLite en memoria que llevan el esquema del repositorio, y el reloj es el de la prueba. Las fuentes reportan al
 pulso de producción, no a una imitación: una hora del protocolo pasa en milisegundos sin acortar ningún plazo de la regla.
 
-`pruebas/en-vivo-aeronaves.mjs` hace una lectura de verdad de adsb.lol (un pedido). No forma parte de `npm test`.
+`pruebas/en-vivo-aeronaves.mjs` hace una lectura de verdad de adsb.lol (un pedido) y `pruebas/en-vivo-focos.mjs`, una de
+NASA FIRMS (los tres archivos, unos 300 KB). No forman parte de `npm test`.
 
 ## La primera fuente: aeronaves
 
@@ -86,10 +87,35 @@ pulso de producción, no a una imitación: una hora del protocolo pasa en milise
 Sin la llave (`ADSB_LOL_LLAVE`) la fuente no se consulta: sin llave adsb.lol cuenta los pedidos por dirección IP, y las de
 salida de Cloudflare son compartidas.
 
-## Para ponerla en producción
+## La segunda fuente: focos de calor
+
+`src/focos/`. Las anomalías térmicas que detectan sobre México los instrumentos VIIRS (en los satélites NOAA-20 y NOAA-21)
+y MODIS (en Aqua), de [NASA FIRMS](https://firms.modaps.eosdis.nasa.gov/active_fire/). Es la primera fuente por evento del
+molde y no pide llave.
+
+| | |
+|---|---|
+| Escalón | 2. La NASA procesa las observaciones de los instrumentos y publica las detecciones: es quien produce el dato. El escalón 1 sería recibir la señal de los satélites con una antena del observatorio, que todavía no existe. La CONABIO tiene un sistema de alerta de incendios (incendios.conabio.gob.mx respondía el 6 de diciembre de 2026); no se ha evaluado como fuente. |
+| Condiciones | La NASA promueve el intercambio pleno y abierto de sus datos y pide citarlos como «NASA FIRMS». Se entregan «tal cual»: quien los usa asume la responsabilidad (FAQ de FIRMS y aviso de LANCE, leídos el 6 de diciembre de 2026). |
+| Qué es un foco | Un píxel en el que el satélite midió una temperatura anómala al pasar: un incendio, una quema agrícola, un quemador industrial o un volcán. No todo foco es un incendio. La posición es el centro del píxel (375 m en VIIRS, 1 km en MODIS), no el lugar exacto del fuego. |
+| Reloj de la fuente | Por evento. La fuente declara que los satélites pasan en general dos veces al día, que las detecciones quedan disponibles a más tardar 3 horas después del paso «en la medida de lo posible» y que estos archivos se actualizan cada 60 minutos. Se declaran 4 horas. El observatorio mide la latencia de cada foco que ve llegar (paso del satélite → lectura en que apareció) y la reporta; si la realidad supera lo declarado, el pulso lo corrige al alza. |
+| Reloj del refresco | 5 minutos. Se pregunta por la versión de los tres archivos (cabeceras) y solo se baja el que cambió: el servidor no atiende pedidos condicionales. Preguntar es un refresco (`PROTOCOLO.md` §2). |
+| Clase | Fuera de clase, por su fuente (`PROTOCOLO.md` §4, cota de la fuente). Ninguna cadencia de refresco vuelve por minuto un dato que nace dos veces al día. |
+| Territorio | Cada foco se asigna a su entidad con los contornos del Marco Geoestadístico 2025 del INEGI, simplificados a 100 m (`scripts/focos_entidades.py`). A más de 200 m de todo borde la entidad es la misma que con los contornos íntegros: las pruebas lo comprueban con 5,500 puntos de control. Lo asignado por cercanía a un borde va marcado. |
+| Lo que no se guarda | Los focos fuera de las 32 entidades: otros países y el mar. Se cuentan. Eso deja fuera los quemadores de las plataformas marinas. |
+| Lo que no se lee | El archivo de Suomi NPP: está vacío desde el 12 de noviembre de 2026 y la página de descargas ya no lo lista. Tampoco los datos en tiempo real (RT y URT): no vienen en estos archivos, FIRMS los da por servicios que piden llave y dice que el URT cubre gran parte de Estados Unidos y Canadá. Falta medir si alcanzan a México. |
+| Custodia | Los focos no se borran: son la serie del observatorio. |
+
+Se evaluó y se descartó EONET, el catálogo de eventos naturales de la NASA: el 6 de diciembre de 2026 su consulta para la
+caja de México devolvió 474 eventos abiertos, 471 de ellos incendios (459 de IRWIN, el sistema de Estados Unidos) y 3
+volcanes; el más reciente tenía cuatro días.
+
+## Para ponerlas en producción
 
 Nada de esto se ha hecho. Cada paso pide autorización.
 
-1. Aplicar `src/fuentes/schema.sql` y `src/aeronaves/schema.sql` a la base `datosmexico-api-plataforma`.
-2. Pedir la llave gratuita en <https://www.adsb.lol/mmb> y guardarla con `wrangler secret put ADSB_LOL_LLAVE`.
+1. Aplicar `src/fuentes/schema.sql`, `src/aeronaves/schema.sql` y `src/focos/schema.sql` a la base
+   `datosmexico-api-plataforma`.
+2. Aeronaves: pedir la llave gratuita en <https://www.adsb.lol/mmb> y guardarla con `wrangler secret put ADSB_LOL_LLAVE`.
+   Focos de calor no pide llave: empieza a leer en cuanto se despliega.
 3. Desplegar.
