@@ -24,6 +24,7 @@ Documentación interactiva en [`/docs`](https://api.datosmexico.org/docs) (Swagg
 | Clima | Clima actual de las 32 capitales estatales custodiado desde Open-Meteo (fuente de 15 minutos, refresco cada 5, verificado 32 de 32) y reportado al pulso como el dato `datos-mexico/clima-capitales` | `/api/v1/clima/*` |
 | Sismos | Sismos recientes del SSN (UNAM) leídos del canal RSS una vez por minuto, con la latencia medida entre el origen y su publicación: la sonda del Protocolo DPM | `/api/v1/sismos/*` |
 | Aeronaves | Aeronaves en vuelo a 250 millas náuticas de la Ciudad de México, leídas cada 90 segundos de adsb.lol, una red de receptores ADS-B de voluntarios (ODbL 1.0). Escalón 3 de la jerarquía de fuentes: no se encontró una publicación oficial mexicana de estas posiciones en tiempo real. Sin matrículas ni aeronaves militares o con petición de privacidad | `/api/v1/aeronaves/*` |
+| Focos de calor | Las anomalías térmicas que detectan sobre México los instrumentos VIIRS (NOAA-20 y NOAA-21) y MODIS (Aqua), de NASA FIRMS. Escalón 2 de la jerarquía de fuentes: lo publica quien lo produce. Un foco no es necesariamente un incendio. Fuente por evento y fuera de clase: los satélites pasan en general dos veces al día; el observatorio pregunta cada 5 minutos y mide cuánto tarda la fuente en entregar cada paso. Cada foco va con su entidad según el Marco Geoestadístico 2025 del INEGI | `/api/v1/focos/*` |
 | Fuentes en vivo | El catálogo de las fuentes que usan el molde ([`docs/FUENTES-EN-VIVO.md`](docs/FUENTES-EN-VIVO.md)): quién produce cada dato, en qué escalón cae, bajo qué condiciones se usa y sus tres relojes; y la cara pública con la que el pulso comprueba lo reportado | `/api/v1/fuentes/*` |
 | Pulso DPM | El pulso del [Protocolo DPM · Datos Por Minuto](https://github.com/Datos-Mexico/datos-mexico-dpm): los sistemas adheridos reportan resúmenes por minuto, ingestas y usuarios por día; el pulso calcula por reloj la clase de cada dato (DPM, DPS, DPMS o fuera de clase), el caudal y los usuarios DPM diarios, y sirve la insignia viva. Corre cada minuto con un disparador programado | `/dpm/v1/*` |
 | Catálogo | Qué bases hay, su origen, su esquema y su fecha de corte | `/api/v1/catalogo/*` |
@@ -48,7 +49,7 @@ administrativas o de la tabla de demostración del curso.
 ```
 src/            worker (TypeScript): un módulo por dominio, cubos/ (capa declarativa del explorador), dpm/ (pulso del Protocolo DPM: esquema, evaluación, rutas, insignia), fuentes/ (el molde de las fuentes en vivo), más lib/ (auth, límites, caché, errores)
 pruebas/        pruebas con Node, sin dependencias: cargan el Worker completo con SQLite en memoria y ponen a las fuentes en vivo a reportar al pulso de producción
-scripts/        ingesta y verificación (Python: pyarrow, boto3; zsh para cargas a D1)
+scripts/        ingesta y verificación (Python: pyarrow, boto3; zsh para cargas a D1); `focos_entidades.py` genera los contornos de las entidades para los focos de calor
 data/           (no versionado) exportes, manifiestos, secretos locales
 docs/           BITACORA.md, PLAN.md, FUENTES-EN-VIVO.md, INEGI-UNIVERSO.md, paridad/ (comparación con el legacy), legacy/ (contratos originales)
 wrangler.jsonc  bindings: bases D1, bucket R2, límites por ruta

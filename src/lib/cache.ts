@@ -9,6 +9,8 @@ function valor(path: string, metodo: string): string | null {
   if (/^\/api\/v1\/clima\/satelite\/[a-z]+\/\d{12}$/.test(path)) return "public, max-age=604800, immutable";
   // Aeronaves: el dato cambia cada 90 s; una caché corta para que quien lo mira no lo vea más viejo de lo que es.
   if (path.startsWith("/api/v1/aeronaves")) return "public, max-age=15";
+  // Focos de calor: la fuente cambia cada hora y el observatorio pregunta cada 5 minutos.
+  if (path.startsWith("/api/v1/focos")) return "public, max-age=60";
   // Pulso DPM (§9): lecturas públicas con caché de 60 s; los reportes y la administración nunca se guardan.
   if (path.startsWith("/api/v1/clima") || path.startsWith("/api/v1/sismos") || path.startsWith("/api/v1/fuentes")) return "public, max-age=60";
   if (path.startsWith("/dpm/v1")) return metodo === "GET" && !path.startsWith("/dpm/v1/admin") ? "public, max-age=60" : "no-store";

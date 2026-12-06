@@ -2,7 +2,8 @@
 // el disparador de cada minuto, en /api/v1/fuentes y en la comprobación del pulso DPM.
 import type { Fuente } from "./molde";
 import { AERONAVES } from "../aeronaves/fuente";
+import { FOCOS } from "../focos/fuente";
 
-export const FUENTES: Fuente[] = [AERONAVES];
+export const FUENTES: Fuente[] = [AERONAVES, FOCOS];
 
 export const fuentePorDato = (dato: string): Fuente | undefined => FUENTES.find((f) => f.ficha.dato === dato);
