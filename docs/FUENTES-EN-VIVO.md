@@ -190,8 +190,10 @@ Desplegado el 6 de diciembre de 2026 con autorización del CEO: las tablas de `s
   archivo quince minutos después de haber leído la nueva. Desde entonces pide siempre a la fuente (`cache: "no-store"`) y no
   retrocede a una versión con fecha anterior a la que ya tiene. Vale para toda fuente cuyo archivo tenga una extensión de
   las que Cloudflare guarda por omisión.
-- **ECOBICI** todavía no está en producción: falta crear sus tablas (`src/ecobici/schema.sql`) en
-  `datosmexico-api-plataforma` y desplegar el Worker. No pide llave.
+- **ECOBICI** lee desde el 7 de diciembre de 2026 a las 04:41 UTC, sin llave. El disparador de cada minuto llega a
+  Cloudflare unos 16 segundos tarde, así que las tres lecturas del minuto caen en los segundos 16, 20 y 40 y no cada 20: el
+  peor intervalo entre refrescos es de unos 36 segundos, no de 20. Sigue dentro del minuto, pero una lectura fallida en el
+  segundo 40 deja 56 segundos entre refrescos. Falta decidir si el molde reparte las lecturas desde que llega el disparador.
 - **Aeronaves, día por día** todavía no está en producción: falta crear la tabla de `src/aeronaves/schema_dia.sql`,
   desplegar el Worker y que el guion publique su primer día.
 - **Aeronaves** sigue apagada. Falta pedir la llave gratuita en <https://www.adsb.lol/mmb> y guardarla con
