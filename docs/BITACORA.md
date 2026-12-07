@@ -2504,3 +2504,25 @@ disparador real de Cloudflare.
 
 **Pendiente inmediato.** Fusionar y desplegar, con autorización del CEO: no hay tablas que crear. Después, leer en el pulso
 el peor intervalo (debe bajar de 37 a unos 22 segundos) y, a las 00:30, que `servicio.abierto` pase a `false`.
+
+## 2026-12-07 — ECOBICI: el sistema cerrado y el reparto de lecturas, en producción
+
+**Qué se hizo.** Con autorización del CEO se fusionó #37 (`a61756b`) a las 16:36:19 UTC y se desplegó a las 16:36:36 UTC
+desde el checkout de `main`, con las 114 pruebas pasando ahí mismo. Versión del Worker: `c346c577`; la anterior era
+`1bb2ae44`. No hubo tablas que crear.
+
+**Evidencia en producción**, de 16:37:16 a 16:55:15 UTC.
+- 55 lecturas de ECOBICI, ninguna fallida. Arrancan en los segundos 15 o 16, 34 o 35 y 54 o 55 de cada minuto. Entre una y
+  la siguiente: 19.0 segundos la que menos, 19.5 la mediana y 22.1 la que más. Antes del despliegue el peor intervalo de
+  cada minuto era de unos 37 segundos.
+- `/api/v1/ecobici/ahora` trae `servicio` (`abierto: true`, 659 de 677 estaciones rentando, abierto desde las 11:00:14 UTC)
+  y los totales con los nombres nuevos: 5,951 bicicletas disponibles, 1,078 no disponibles, 7,029 ancladas.
+- `/api/v1/ecobici/serie` marca cerrados los tramos de las 06 a las 10 UTC de esa madrugada, leídos todavía con el código
+  anterior: lo decide lo que quedó guardado de cada lectura, no la versión que lo leyó.
+- Las demás rutas responden igual que antes: `/api/v1/focos/ahora`, `/api/v1/aeronaves/dias/ultimo`, `/api/v1/fuentes` y
+  `/dpm/v1/estado`, todas con 200.
+
+**Sin probar.** El peor intervalo que publica el pulso se mide sobre 60 minutos: baja cuando la ventana deja atrás las
+lecturas de antes del despliegue (a partir de las 17:37 UTC). El cierre de las 00:30 con este código: hace falta la noche.
+
+**Pendiente inmediato.** Leer el pulso después de las 17:37 UTC y, a las 00:30, que `servicio.abierto` pase a `false`.

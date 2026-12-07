@@ -192,9 +192,10 @@ Desplegado el 6 de diciembre de 2026 con autorización del CEO: las tablas de `s
   retrocede a una versión con fecha anterior a la que ya tiene. Vale para toda fuente cuyo archivo tenga una extensión de
   las que Cloudflare guarda por omisión.
 - **ECOBICI** lee desde el 7 de diciembre de 2026 a las 04:41 UTC, sin llave, y está en clase DPM desde las 05:42 UTC de ese
-  día. El disparador de cada minuto llega a Cloudflare unos 16 segundos tarde: con el código de ese día las tres lecturas
-  caen en los segundos 16, 20 y 40, el peor intervalo es de unos 37 segundos y una lectura fallida en el segundo 40 deja
-  56. El reparto de las lecturas desde que llega el disparador y el aviso de sistema cerrado todavía no están desplegados.
+  día. El disparador de cada minuto llega a Cloudflare unos 16 segundos tarde. Desde las 16:36 UTC de ese día las lecturas
+  se reparten desde que llega: caen en los segundos 16, 35 y 54, con 19 a 22 segundos entre una y otra (antes caían en 16,
+  20 y 40, con un peor intervalo de unos 37 segundos), y la API dice cuándo el sistema está cerrado. Falta ver el cierre
+  de las 00:30 con este código.
 - **Aeronaves, día por día** está en producción desde el 7 de diciembre de 2026. La receta de GitHub publicó a mano los días
   5 y 6 de diciembre (2 minutos cada corrida) y la fuente recogió el del 6 a las 05:30 UTC, 5.5 horas después de cerrar el
   día. La primera corrida programada es la del 8 de diciembre a las 04:40 UTC.
