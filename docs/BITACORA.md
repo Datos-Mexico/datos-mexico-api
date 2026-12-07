@@ -2427,3 +2427,34 @@ Cloudflare. Varios días seguidos.
 
 **Pendiente inmediato.** Con autorización del CEO: fusionar, crear la tabla de `src/aeronaves/schema_dia.sql`, desplegar y
 lanzar la receta a mano para el primer día. La tarjeta de la portada y la página `/aviones` van en el repositorio del sitio.
+
+## 2026-12-06 — Aeronaves, día por día, en producción
+
+**Qué se hizo.** Con autorización del CEO se fusionaron #34 y #35 (`main` = `d1eb2f5`, 7 de diciembre 05:22 UTC) y, con una
+segunda autorización, se creó la tabla de `src/aeronaves/schema_dia.sql` en `datosmexico-api-plataforma` (05:23:37 UTC), se
+desplegó el Worker desde `main` (versión `1bb2ae44-6d24-4dcd-bd36-4856f4647fad`, 05:23:45 UTC) y se lanzó a mano la receta de
+GitHub para el 5 y el 6 de diciembre, en ese orden. El repositorio no tiene verificación automática: antes de desplegar
+corrieron las 107 pruebas en el checkout de despliegue y después se revisó producción.
+
+**La receta, por primera vez.** Corrida `47755993553` (5 de diciembre): de 05:24:03 a 05:26:15. Bajó las dos partes del
+archivo (2.00 y 1.05 GB) con la huella comprobada, procesó 56,928 trazas en 114 segundos y dio lo mismo que en la laptop:
+1,404 aeronaves sobre México, 771 omitidas, máximo de 162 a la vez a las 18:31 UTC. Corrida `47756328526` (6 de diciembre):
+de 05:26:44 a 05:28:39; 54,089 trazas, 1,340 aeronaves sobre México, 821 omitidas, máximo de 157 a las 19:36 UTC, ninguna
+sobre Sinaloa. Las dos crearon y llenaron el «release» `aeronaves-2026-12` de este repositorio, público, con tres archivos
+por día.
+
+**Evidencia en producción.** Antes: `/api/v1/aeronaves/dias` respondía 404 y no había tabla. Después del despliegue: 200 con
+cero días, y `/dias/ultimo`, 404 con su mensaje. A las 05:30:16 UTC la fuente, desde la red de Cloudflare, encontró el 6 de
+diciembre y lo recogió: «entró el 2026-12-06: 1340 aeronaves sobre México, hasta 157 a la vez; llegó 5.5 h después de cerrar
+el día». `/dias/ultimo` trae sus 1,440 minutos y 31 entidades; la imagen pesa 933,608 bytes, llega como `image/png` con
+`Cache-Control: public, max-age=604800, immutable` y su huella es la que declara la cabecera (`e3eb8f42…`); el instante trae
+173 aeronaves, 139 con nombre de vuelo de aerolínea, y ningún campo de matrícula ni de dirección ICAO. Un día que no existe
+responde 404. ECOBICI (22 de 22 lecturas desde el despliegue), focos, el catálogo y el pulso siguen igual. El Worker pesa
+4,144 KiB (1,651 comprimido) y arranca en 76 ms.
+
+**Sin probar.** La corrida programada: la primera es la del 8 de diciembre a las 04:40 UTC. Que la fuente recoja el 5 de
+diciembre, que ya está publicado: con el día de ayer en custodia pregunta por un día atrasado en cada lectura, y le toca en
+la próxima hora. La clase en el pulso, que a las 05:31 estaba «sin ventana».
+
+**Pendiente inmediato.** Revisar la corrida programada del 8 de diciembre. La portada del sitio y la página `/aviones` están
+en Datos-Mexico/datos-mexico-site#194, sin fusionar.
