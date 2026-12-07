@@ -2601,7 +2601,20 @@ pruebas pasando ahí mismo (22:45:51 UTC). Versión `777f63e6`; la anterior era 
   día, una de una. `/api/v1/ecobici/ahora`, `/api/v1/focos/ahora`, `/api/v1/aeronaves/dias/ultimo`, `/api/v1/fuentes` y
   `/dpm/v1/estado`, todas con 200.
 
-**Sin probar.** Un movimiento visto aparecer en producción: hace falta que el puerto anote uno. La lectura de cada hora.
+**Lo que falló en la primera media hora, y el arreglo** (en este mismo cambio, sin desplegar todavía).
+- De las cinco primeras lecturas, la de las 23:00 UTC falló: «el puerto de Veracruz respondió 525 al pedir los atracados».
+  El 525 lo pone la red de Cloudflare cuando no completa el saludo cifrado con el servidor de origen: es el mismo servidor
+  que solo acepta cifrados antiguos. Las otras cuatro entraron. Como esa era la primera lectura de la hora, tampoco se leyó
+  el histórico de las 23:00; la regla de «una hora sin leerse» lo recoge a las 23:50.
+- Medido enseguida con la sonda de diagnóstico, desde la red de Cloudflare: doce pedidos de la lista, uno cada 3 segundos,
+  los doce con 200 (de 0.2 a 1 segundo). El corte es pasajero.
+- Arreglo: `pagina()` reintenta una vez, en la misma lectura, cuando la respuesta es un código del 520 al 527 o el pedido se
+  cae sin respuesta; cualquier otro error no se reintenta. El detalle de la lectura lo dice («los atracados: al segundo
+  intento (el primero, 525)»). Una prueba nueva lo cubre: un corte, dos cortes seguidos, un error que no es corte y el
+  histórico. `npm test`: 137 pruebas, todas pasan; `tsc --noEmit` sin errores.
+
+**Sin probar.** Un movimiento visto aparecer en producción: hace falta que el puerto anote uno. La lectura de cada hora. El
+reintento en producción: falta desplegarlo y que ocurra otro corte.
 
 **Pendiente inmediato.** Con uno o dos días de lecturas, decir cuánto tarda el puerto en capturar cada movimiento, y con
 ese número decidir qué latencia se declara. Confirmar la ubicación de los muelles de la bahía nueva con un plano oficial.

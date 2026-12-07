@@ -199,6 +199,7 @@ primera cuyo retraso no declara nadie: lo mide el observatorio.
 | Los muelles | El puerto no publica sus coordenadas. `src/barcos/muelles.ts` da la cara de atraque de 51 muelles. En la bahía vieja se identificaron comparando la costa de OpenStreetMap con el largo y el ancho oficiales de cada muelle (el Muelle 4 mide 315 y 380 m por banda; la tabla oficial dice 315.15 y 381.30). En la bahía nueva y en el astillero son estimados. **Falta confirmarlo con un plano oficial que traiga los números de muelle**; cada respuesta dice cuál es cuál. |
 | La carga | El puerto la describe con sus palabras y a veces la deja vacía. `categoria` la agrupa en siete: es una clasificación del observatorio, por la descripción y, si falta, por quién opera y en qué muelle. |
 | Probarla en local | El workerd local no puede conectarse al servidor del puerto: este solo acepta TLS 1.2 con cifrados antiguos, y corta la conexión («Network connection lost»). Desde la red de Cloudflare sí conecta (probado con una sonda en vista previa). Para correr la lectura completa en local se le da una copia de las páginas: `wrangler dev --local --test-scheduled --var BARCOS_URL:http://127.0.0.1:PUERTO/`, con un servidor que mantenga la conexión abierta. |
+| Reintento | Un corte pasajero con el servidor del puerto se reintenta una vez en la misma lectura: cuando la red de Cloudflare responde con un código del 520 al 527 (no logró hablar con el servidor) o el pedido se cae sin respuesta. Cualquier otro error no se reintenta. El detalle de la lectura dice cuándo hizo falta. |
 | Custodia | Nada se borra salvo los programados, que se reemplazan en cada lectura. La primera lectura guarda unas 2,100 escalas y 8,700 movimientos, todos como iniciales: de lo que ya estaba no se sabe cuánto tardó en aparecer. |
 
 Lo que ya dice el histórico (leído el 7 de diciembre de 2026): 2,109 escalas en doce meses; una mediana de 6 atraques por
@@ -226,7 +227,9 @@ Desplegado el 6 de diciembre de 2026 con autorización del CEO: las tablas de `s
   de las 00:30 con este código.
 - **Barcos en el puerto de Veracruz** lee desde el 7 de diciembre de 2026 a las 22:50 UTC, sin llave. La primera lectura
   guardó 22 buques, 2,095 escalas y 8,694 movimientos en 8 segundos, y el Worker se conecta sin problema al servidor del
-  puerto desde la red de Cloudflare. Falta medir, con días de lecturas, cuánto tarda el puerto en capturar cada movimiento.
+  puerto desde la red de Cloudflare. En los primeros 25 minutos una lectura de cinco falló con un 525 (el saludo cifrado con
+  el servidor del puerto no se completó); de ahí el reintento. Falta medir, con días de lecturas, cuánto tarda el puerto en
+  capturar cada movimiento.
 - **Aeronaves, día por día** está en producción desde el 7 de diciembre de 2026. La receta de GitHub publicó a mano los días
   5 y 6 de diciembre (2 minutos cada corrida) y la fuente recogió el del 6 a las 05:30 UTC, 5.5 horas después de cerrar el
   día. La primera corrida programada es la del 8 de diciembre a las 04:40 UTC.

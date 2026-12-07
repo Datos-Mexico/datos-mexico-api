@@ -229,6 +229,29 @@ describe("la fuente completa: lectura, custodia, retraso medido y cara pública"
     assert.deepEqual([urls(pto), await cuenta("barcos_escalas"), await cuenta("barcos_movimientos", "inicial = 1")], [["BuquesAtracados", "HistoricoBuques"], 5, 14]);
   });
 
+  test("un corte pasajero con el servidor del puerto (525) se reintenta una vez en la misma lectura, y se dice", async () => {
+    mundo = await montar(INICIO); const pto = fuente(mundo, puerto());
+    await leer();
+    // La conexión falla una vez al pedir la lista: el segundo pedido entra y la lectura vale.
+    mundo.poner(T0 + 5 * MIN); pto.pedidos.length = 0;
+    let cortes = 1; pto.falla = (url) => (url === URL_ATRACADOS && cortes-- > 0 ? 525 : null);
+    assert.equal((await leer()).detalle, "5 buques en la lista de atracados, 0 entraron y 0 salieron; los atracados: al segundo intento (el primero, 525)");
+    assert.deepEqual([urls(pto), await cuenta("barcos_lecturas")], [["BuquesAtracados", "BuquesAtracados"], 2]);
+    // Dos cortes seguidos: la lectura falla, con dos pedidos y no más.
+    mundo.poner(T0 + 10 * MIN); pto.pedidos.length = 0; pto.falla = () => 525;
+    await assert.rejects(leer(), /respondió 525 al pedir los atracados/);
+    assert.deepEqual([urls(pto), await cuenta("barcos_lecturas")], [["BuquesAtracados", "BuquesAtracados"], 2]);
+    // Un error que no es un corte (el reporte no existe) no se reintenta.
+    pto.pedidos.length = 0; pto.falla = () => 404;
+    await assert.rejects(leer(), /respondió 404 al pedir los atracados/);
+    assert.deepEqual(urls(pto), ["BuquesAtracados"]);
+    // El histórico también se reintenta, y la lectura lo cuenta.
+    mundo.poner(T0 + 65 * MIN); pto.pedidos.length = 0; cortes = 1; pto.falla = (url) => (url === URL_HISTORICO && cortes-- > 0 ? 522 : null);
+    const hora = await leer();
+    assert.match(hora.detalle, /el histórico: al segundo intento \(el primero, 522\); histórico: 5 escalas/);
+    assert.deepEqual(urls(pto).filter((u) => u === "HistoricoBuques").length, 2);
+  });
+
   test("una lista vacía cuando había buques es una falla del reporte: no se da de baja a nadie", async () => {
     mundo = await montar(INICIO); const pto = fuente(mundo, puerto());
     await leer();
