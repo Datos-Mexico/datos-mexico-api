@@ -68,8 +68,9 @@ Corren con Node 24 o posterior, sin dependencias nuevas, y no salen a la red. `p
 con bases SQLite en memoria que llevan el esquema del repositorio, y el reloj es el de la prueba. Las fuentes reportan al
 pulso de producción, no a una imitación: una hora del protocolo pasa en milisegundos sin acortar ningún plazo de la regla.
 
-`pruebas/en-vivo-aeronaves.mjs` hace una lectura de verdad de adsb.lol (un pedido) y `pruebas/en-vivo-focos.mjs`, una de
-NASA FIRMS (los tres archivos, unos 300 KB). No forman parte de `npm test`.
+`pruebas/en-vivo-aeronaves.mjs` hace una lectura de verdad de adsb.lol (un pedido); `pruebas/en-vivo-focos.mjs`, una de
+NASA FIRMS (los tres archivos, unos 300 KB); y `pruebas/en-vivo-ecobici.mjs`, tres de ECOBICI separadas 20 segundos. No
+forman parte de `npm test`.
 
 ## La primera fuente: aeronaves
 
@@ -130,6 +131,26 @@ Con eso, ese día no era alcanzable como fuente. Queda por volver a medir, y por
 licencia no comercial. Lo que sí deja es el modelo: municipio, vegetación y área natural protegida son los cruces que
 vuelven útil un foco.
 
+## La tercera fuente: ECOBICI
+
+`src/ecobici/`. Cuántas bicicletas y cuántos anclajes libres hay en cada cicloestación de ECOBICI, el sistema de bicicletas
+públicas de la Ciudad de México, de la [fuente en tiempo real](https://ecobici.cdmx.gob.mx/datos-abiertos/) que el propio
+sistema publica con el estándar GBFS. Es la primera fuente del molde que entra en clase.
+
+| | |
+|---|---|
+| Escalón | 2. Lo publica el propio sistema, que es quien cuenta sus bicicletas. El archivo sale de los servidores de su operador (`gbfs.mex.lyftbikes.com`; el archivo declara «BKT» como operador). El escalón 1 sería contar las bicicletas de cada estación por cuenta propia. |
+| Condiciones | La página de datos abiertos de ECOBICI ofrece la fuente sin declarar una licencia: el campo `license_url` del archivo viene vacío y los términos del sitio tratan del servicio de renta, no de la reutilización de los datos (leídos el 7 de diciembre de 2026, UTC). Se usa con crédito a la fuente, y la ficha lo dice así. |
+| Qué es el dato | Por cada estación: bicicletas disponibles, bicicletas ancladas que la fuente marca como no disponibles, anclajes libres y anclajes descompuestos, y si la estación renta y recibe. Son los números que reporta la fuente, no un conteo propio. |
+| Reloj de la fuente | La fuente lo publica: cada respuesta dice cuándo se actualizó (`last_updated`) y cada cuánto vuelve a publicarse (`ttl`, 10 segundos). Medido el 7 de diciembre de 2026 (UTC), siete lecturas: se republicó cada 11 segundos, con un hueco de 22. Se declaran 30 segundos. Y se hace cumplir: una respuesta cuya actualización tiene más de 60 segundos no cuenta como refresco. |
+| Reloj del refresco | 20 segundos: tres lecturas por minuto, sin cupo declarado por la fuente. Si una de las tres falla, entre refrescos quedan 40 segundos y el dato sigue dentro del minuto. |
+| Clase | DPM, mientras la fuente y la lectura cumplan. La decide el pulso con su reloj (`PROTOCOLO.md` §4): un minuto entero sin leer saca al dato de la clase, y las pruebas lo comprueban. |
+| Lo que se guarda | Solo lo que cambia. El estado vigente de cada estación (una fila por estación), una fila por cada cambio de estado con el instante en que el observatorio lo vio y el último reporte de la estación según la fuente, y el resumen de cada lectura con los totales del sistema. |
+| Alcaldía | Cada estación se asigna a su alcaldía con los contornos del Marco Geoestadístico 2025 del INEGI, los mismos de los focos de calor (`src/focos/territorio.ts`). El 7 de diciembre de 2026 las 677 estaciones cayeron en seis alcaldías, ninguna por cercanía a un borde. |
+| Lo que no es | No es un conteo de viajes ni de usuarios. Una bicicleta «disponible» puede no estar en condiciones de uso aunque la fuente no la marque. La fuente no da historia: la serie existe desde que el observatorio la guarda. |
+| Guardas | Una respuesta con menos de la mitad de las estaciones conocidas es una falla de la fuente, no la baja de las demás. Una estación que deja de venir queda anotada como ausente y conserva sus últimos números. La ficha de las estaciones (nombre, posición, capacidad) se lee una vez al día y cuando aparece una estación nueva; si esa lectura falla, no tumba la del estado. |
+| Custodia | Nada se borra. Medido en tres lecturas reales: de 9 a 15 estaciones cambian cada 20 segundos un domingo a las 22:27. Falta medir cuánto crece la tabla de cambios en un día completo antes de decidir si hace falta un resumen por hora. |
+
 ## Producción
 
 Desplegado el 6 de diciembre de 2026 con autorización del CEO: las tablas de `src/fuentes/schema.sql`,
@@ -144,5 +165,7 @@ Desplegado el 6 de diciembre de 2026 con autorización del CEO: las tablas de `s
   archivo quince minutos después de haber leído la nueva. Desde entonces pide siempre a la fuente (`cache: "no-store"`) y no
   retrocede a una versión con fecha anterior a la que ya tiene. Vale para toda fuente cuyo archivo tenga una extensión de
   las que Cloudflare guarda por omisión.
+- **ECOBICI** todavía no está en producción: falta crear sus tablas (`src/ecobici/schema.sql`) en
+  `datosmexico-api-plataforma` y desplegar el Worker. No pide llave.
 - **Aeronaves** sigue apagada. Falta pedir la llave gratuita en <https://www.adsb.lol/mmb> y guardarla con
   `wrangler secret put ADSB_LOL_LLAVE`; sin ella la fuente no se consulta.
