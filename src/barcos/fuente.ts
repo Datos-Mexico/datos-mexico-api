@@ -161,16 +161,30 @@ const lotes = <T>(xs: T[]) => Array.from({ length: Math.ceil(xs.length / FILAS_P
 const columnasJson = (n: number) => Array.from({ length: n }, (_, i) => `json_extract(value, '$[${i}]')`).join(", ");
 // Fuera de producción los reportes pueden pedirse a otra dirección (`BARCOS_URL`): el servidor del puerto solo acepta cifrados
 // que el workerd local no ofrece, así que la lectura completa se prueba en local contra una copia de sus páginas.
-async function pagina(env: Env, ctx: Contexto, url: string, que: string): Promise<string> {
-  const r = await ctx.fetch(env.BARCOS_URL ? url.replace(BASE, env.BARCOS_URL) : url, { signal: ctx.signal, headers: CABECERAS, ...SIN_COPIA });
+//
+// Un corte pasajero se reintenta una vez, en la misma lectura. El servidor del puerto solo acepta cifrados antiguos y de vez
+// en cuando el saludo con la red de Cloudflare falla: esta avisa con un código del 520 al 527, y al repetir, entra (visto en
+// producción el 7 de diciembre de 2026: un 525 en la tercera lectura; doce pedidos seguidos después, los doce bien). Cualquier
+// otra respuesta de error no se reintenta. El reintento queda dicho en el detalle de la lectura.
+const PASAJERO = (estado: number) => estado >= 520 && estado <= 527;
+async function pagina(env: Env, ctx: Contexto, url: string, que: string, notas: string[] = []): Promise<string> {
+  const pedir = () => ctx.fetch(env.BARCOS_URL ? url.replace(BASE, env.BARCOS_URL) : url, { signal: ctx.signal, headers: CABECERAS, ...SIN_COPIA });
+  const intento = async (): Promise<Response | string> => { try { return await pedir(); } catch (e) { if (ctx.signal.aborted) throw e; return "sin conexión"; } };
+  let r = await intento();
+  if (typeof r === "string" || PASAJERO(r.status)) {
+    const primero = typeof r === "string" ? r : String(r.status);
+    if (typeof r !== "string") await r.body?.cancel();
+    r = await pedir();
+    notas.push(`${que}: al segundo intento (el primero, ${primero})`);
+  }
   if (!r.ok) throw new Error(`el puerto de Veracruz respondió ${r.status} al pedir ${que}`);
   return r.text();
 }
 
 /** Lee el histórico y guarda las escalas nuevas o cambiadas y los movimientos que no se conocían, cada uno con la hora en que
  *  se vio. La primera vez se guarda todo como inicial: de lo que ya estaba no se puede saber cuánto tardó en aparecer. */
-async function leerHistorico(env: Env, instante: Date, ctx: Contexto): Promise<{ escalas: number; movimientos: number; medidos: number; retrasoMaxMs: number }> {
-  const escalas = interpretarHistorico(await pagina(env, ctx, URL_HISTORICO, "el histórico"));
+async function leerHistorico(env: Env, instante: Date, ctx: Contexto, notas: string[]): Promise<{ escalas: number; movimientos: number; medidos: number; retrasoMaxMs: number }> {
+  const escalas = interpretarHistorico(await pagina(env, ctx, URL_HISTORICO, "el histórico", notas));
   const db = env.DB_PLATAFORMA, leido = instante.toISOString(), ahora = instante.getTime();
   if (escalas.length === 0) throw new Error("el histórico del puerto vino sin escalas");
   const primera = ((await fila<{ n: number }>(db, "SELECT COUNT(*) AS n FROM barcos_escalas"))?.n ?? 0) === 0;
@@ -209,8 +223,8 @@ const guardarBuques = (db: D1Database, leido: string, lote: string) =>
   db.prepare(`INSERT INTO barcos_buques (buque, eslora_m, manga_m, calado_m, trb, pais, actualizado_en) SELECT ${columnasJson(6)}, ? FROM json_each(?) WHERE true ON CONFLICT (buque) DO UPDATE SET eslora_m = COALESCE(excluded.eslora_m, eslora_m), manga_m = COALESCE(excluded.manga_m, manga_m), calado_m = COALESCE(excluded.calado_m, calado_m), trb = COALESCE(excluded.trb, trb), pais = COALESCE(excluded.pais, pais), actualizado_en = excluded.actualizado_en`).bind(leido, lote);
 
 /** Lee los buques programados y reemplaza los que había. */
-async function leerProgramados(env: Env, instante: Date, ctx: Contexto): Promise<number> {
-  const programados = interpretarProgramados(await pagina(env, ctx, URL_PROGRAMADOS, "los programados"));
+async function leerProgramados(env: Env, instante: Date, ctx: Contexto, notas: string[]): Promise<number> {
+  const programados = interpretarProgramados(await pagina(env, ctx, URL_PROGRAMADOS, "los programados", notas));
   if (programados.length === 0) throw new Error("los programados del puerto vinieron vacíos");
   const db = env.DB_PLATAFORMA, leido = instante.toISOString();
   const sentencias: D1PreparedStatement[] = [db.prepare("DELETE FROM barcos_programados")];
@@ -226,7 +240,8 @@ async function leerProgramados(env: Env, instante: Date, ctx: Contexto): Promise
  *  fallan, la lectura de la lista ya quedó guardada y sigue siendo un refresco: se vuelve a intentar en la siguiente. */
 export async function leerBarcos(env: Env, instante: Date, ctx: Contexto): Promise<Lectura> {
   const db = env.DB_PLATAFORMA, leido = instante.toISOString(), ahora = instante.getTime();
-  const { reporte_en, buques } = interpretarAtracados(await pagina(env, ctx, URL_ATRACADOS, "los atracados"));
+  const notas: string[] = [];
+  const { reporte_en, buques } = interpretarAtracados(await pagina(env, ctx, URL_ATRACADOS, "los atracados", notas));
   const previos = await filas<{ viaje: string; muelle: string; buque: string; atraque: string | null; inicio_fondeo: string | null; fin_fondeo: string | null; carga: string | null; en_lista: number }>(db, "SELECT viaje, muelle, buque, atraque, inicio_fondeo, fin_fondeo, carga, en_lista FROM barcos_atracados");
   const enLista = new Map(previos.filter((p) => p.en_lista === 1).map((p) => [`${p.viaje}|${p.muelle}`, p]));
   // Una lista vacía cuando había varios buques es una falla del reporte, no un puerto que se vació de golpe.
@@ -252,15 +267,14 @@ export async function leerBarcos(env: Env, instante: Date, ctx: Contexto): Promi
   const ultima = await fila<{ h: string | null; p: string | null }>(db, "SELECT MAX(CASE WHEN historico = 1 THEN leido_en END) AS h, MAX(CASE WHEN programados IS NOT NULL THEN leido_en END) AS p FROM barcos_lecturas");
   const hace = (cuando: string | null | undefined) => (cuando ? ahora - Date.parse(cuando) : Infinity);
   let historico: Awaited<ReturnType<typeof leerHistorico>> | null = null, programados: number | null = null;
-  const notas: string[] = [];
   // El histórico: si la lista cambió, en la primera lectura de cada hora, o si lleva una hora sin leerse.
   const enPunto = instante.getUTCMinutes() < 5 && hace(ultima?.h) >= RECIEN_MS;
   if (entraron + salieron > 0 || enPunto || hace(ultima?.h) >= CADA_HORA_MS) {
-    try { historico = await leerHistorico(env, instante, ctx); notas.push(`histórico: ${historico.escalas} escalas, ${historico.movimientos} movimientos nuevos${historico.medidos ? `, el más tardío con ${Math.round(historico.retrasoMaxMs / 60_000)} min de retraso` : ""}`); }
+    try { historico = await leerHistorico(env, instante, ctx, notas); notas.push(`histórico: ${historico.escalas} escalas, ${historico.movimientos} movimientos nuevos${historico.medidos ? `, el más tardío con ${Math.round(historico.retrasoMaxMs / 60_000)} min de retraso` : ""}`); }
     catch (e) { notas.push(`no se pudo leer el histórico: ${String(e instanceof Error ? e.message : e).slice(0, 90)}`); }
   }
   if (hace(ultima?.p) >= CADA_HORA_MS) {
-    try { programados = await leerProgramados(env, instante, ctx); notas.push(`${programados} programados`); }
+    try { programados = await leerProgramados(env, instante, ctx, notas); notas.push(`${programados} programados`); }
     catch (e) { notas.push(`no se pudieron leer los programados: ${String(e instanceof Error ? e.message : e).slice(0, 90)}`); }
   }
   await db.prepare("INSERT OR REPLACE INTO barcos_lecturas (leido_en, reporte_en, atracados, entraron, salieron, historico, escalas, movimientos, programados) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)")
