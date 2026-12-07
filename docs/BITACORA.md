@@ -2346,3 +2346,30 @@ completo: cuántas filas de cambios se guardan y si la fuente sostiene su reloj 
 **Pendiente inmediato.** Crear las tablas de `src/ecobici/schema.sql` en `datosmexico-api-plataforma` y desplegar, con
 autorización del CEO. Después de un día en producción, medir el crecimiento de `ecobici_cambios` y decidir si hace falta un
 resumen por hora y estación.
+
+## 2026-12-06 — ECOBICI en producción, y el disparador que llega tarde
+
+**Qué se hizo.** Con autorización del CEO se fusionó #33 (`a4a21c1`, 7 de diciembre 04:39 UTC), se crearon las cuatro
+tablas de `src/ecobici/schema.sql` en `datosmexico-api-plataforma` (04:40:05 UTC) y se desplegó el Worker desde `main`
+(versión `f11a9e78-daa7-4608-bb9e-faac74de0717`, 04:40:11 UTC), en ese orden. El repositorio no tiene verificación
+automática: antes de fusionar corrieron las 85 pruebas y `tsc`, y después se revisó producción.
+
+**Evidencia.** Antes: `/api/v1/ecobici/ahora` respondía 404 y no había tablas `ecobici_*`. Después: la primera lectura fue a
+las 04:41:16 (677 estaciones, 6,168 bicicletas disponibles; leyó la ficha de las 677 y les puso alcaldía). En los primeros
+seis minutos, 18 lecturas, todas correctas, desde la red de Cloudflare. `/api/v1/ecobici/ahora` a las 04:42: 677 estaciones
+en seis alcaldías, 6,163 bicicletas, 1,194 ancladas no disponibles, `Cache-Control: public, max-age=10`. `/serie` y
+`/estaciones/1` responden 200, y una estación que no existe, 404. Focos, aeronaves, el catálogo de fuentes, el estado del
+pulso y `openapi.json` responden 200 como antes; focos leyó a las 04:45:16. El Worker pesa 4,126 KiB (1,647 comprimido) y
+arranca en 127 ms.
+
+**El disparador llega tarde.** Las lecturas cayeron en los segundos 16, 20 y 40 de cada minuto, no en 0, 20 y 40: el
+disparador de Cloudflare llega unos 16 segundos después del minuto (15.5 a 16.4 en lo visto; con focos ya se veía lo mismo).
+El molde lee de inmediato el instante que ya pasó y espera los otros dos. Los intervalos reales entre refrescos fueron de 4,
+20 y 36 segundos, no de 20 parejos. El dato sigue dentro del minuto, pero el margen es menor que el de las pruebas: si falla
+la lectura del segundo 40, quedan 56 segundos entre refrescos.
+
+**Sin probar.** La clase: el pulso ya registró el dato y a las 04:46 lo tenía «sin ventana»; la decide al cumplirse la
+primera hora de reportes. Un día completo, con horas pico.
+
+**Pendiente inmediato.** Leer la clase después de las 05:47 UTC. Decidir si el molde reparte las lecturas de menos de un
+minuto desde que llega el disparador, para que queden parejas. Medir en un día cuánto crece `ecobici_cambios`.
