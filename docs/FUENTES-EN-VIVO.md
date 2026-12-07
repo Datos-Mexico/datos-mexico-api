@@ -194,7 +194,8 @@ Desplegado el 6 de diciembre de 2026 con autorización del CEO: las tablas de `s
   Cloudflare unos 16 segundos tarde, así que las tres lecturas del minuto caen en los segundos 16, 20 y 40 y no cada 20: el
   peor intervalo entre refrescos es de unos 36 segundos, no de 20. Sigue dentro del minuto, pero una lectura fallida en el
   segundo 40 deja 56 segundos entre refrescos. Falta decidir si el molde reparte las lecturas desde que llega el disparador.
-- **Aeronaves, día por día** todavía no está en producción: falta crear la tabla de `src/aeronaves/schema_dia.sql`,
-  desplegar el Worker y que el guion publique su primer día.
+- **Aeronaves, día por día** está en producción desde el 7 de diciembre de 2026. La receta de GitHub publicó a mano los días
+  5 y 6 de diciembre (2 minutos cada corrida) y la fuente recogió el del 6 a las 05:30 UTC, 5.5 horas después de cerrar el
+  día. La primera corrida programada es la del 8 de diciembre a las 04:40 UTC.
 - **Aeronaves** sigue apagada. Falta pedir la llave gratuita en <https://www.adsb.lol/mmb> y guardarla con
   `wrangler secret put ADSB_LOL_LLAVE`; sin ella la fuente no se consulta.
