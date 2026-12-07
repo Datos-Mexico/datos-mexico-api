@@ -2581,3 +2581,28 @@ lo está midiendo. La ubicación de los muelles de la bahía nueva contra un pla
 **Pendiente inmediato.** Con autorización del CEO: crear las tablas de `src/barcos/schema.sql` en
 `datosmexico-api-plataforma`, fusionar y desplegar. Después, leer en `fuentes_lecturas` que la primera lectura entra completa
 y, con uno o dos días de datos, cuánto tarda el puerto en capturar cada movimiento.
+
+## 2026-12-07 — Barcos en el puerto de Veracruz, en producción
+
+**Qué se hizo.** Con autorización del CEO: se crearon las tablas de `src/barcos/schema.sql` en `datosmexico-api-plataforma`
+(22:45:24 UTC), se fusionó #39 (`3a38c01`, 22:45:40 UTC) y se desplegó el Worker desde el checkout de `main`, con las 136
+pruebas pasando ahí mismo (22:45:51 UTC). Versión `777f63e6`; la anterior era `c346c577`.
+
+**Evidencia en producción.**
+- Primera lectura, a las 22:50:14 UTC: 22 buques en la lista de atracados, 2,095 escalas, 8,694 movimientos (todos iniciales),
+  204 programados y 990 buques con medidas. Tardó 8 segundos, del disparo a la anotación, con los tres reportes del puerto.
+- **El Worker sí se conecta al servidor del puerto desde la red de Cloudflare**, como había mostrado la sonda.
+- `/api/v1/barcos/veracruz/ahora`: 22 en la lista, 9 de carga y 13 de servicio, ninguno con salida registrada; un atraque y
+  tres salidas en 24 horas; cinco programados para hoy. El último movimiento que registra el puerto es de las 07:34 UTC
+  (01:34 del lunes, hora del centro): quince horas sin anotar nada.
+- `/escalas`, `/resumen`, `/muelles` y la comprobación del pulso responden 200. El pulso ya conoce el dato
+  (`datos-mexico/barcos-veracruz`, por evento, custodiado; todavía sin ventana).
+- Las demás fuentes siguieron leyendo: ECOBICI, 17 lecturas de 17 en los primeros seis minutos; focos y aeronaves día por
+  día, una de una. `/api/v1/ecobici/ahora`, `/api/v1/focos/ahora`, `/api/v1/aeronaves/dias/ultimo`, `/api/v1/fuentes` y
+  `/dpm/v1/estado`, todas con 200.
+
+**Sin probar.** Un movimiento visto aparecer en producción: hace falta que el puerto anote uno. La lectura de cada hora.
+
+**Pendiente inmediato.** Con uno o dos días de lecturas, decir cuánto tarda el puerto en capturar cada movimiento, y con
+ese número decidir qué latencia se declara. Confirmar la ubicación de los muelles de la bahía nueva con un plano oficial.
+

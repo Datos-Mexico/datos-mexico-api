@@ -224,6 +224,9 @@ Desplegado el 6 de diciembre de 2026 con autorización del CEO: las tablas de `s
   se reparten desde que llega: caen en los segundos 16, 35 y 54, con 19 a 22 segundos entre una y otra (antes caían en 16,
   20 y 40, con un peor intervalo de unos 37 segundos), y la API dice cuándo el sistema está cerrado. Falta ver el cierre
   de las 00:30 con este código.
+- **Barcos en el puerto de Veracruz** lee desde el 7 de diciembre de 2026 a las 22:50 UTC, sin llave. La primera lectura
+  guardó 22 buques, 2,095 escalas y 8,694 movimientos en 8 segundos, y el Worker se conecta sin problema al servidor del
+  puerto desde la red de Cloudflare. Falta medir, con días de lecturas, cuánto tarda el puerto en capturar cada movimiento.
 - **Aeronaves, día por día** está en producción desde el 7 de diciembre de 2026. La receta de GitHub publicó a mano los días
   5 y 6 de diciembre (2 minutos cada corrida) y la fuente recogió el del 6 a las 05:30 UTC, 5.5 horas después de cerrar el
   día. La primera corrida programada es la del 8 de diciembre a las 04:40 UTC.
