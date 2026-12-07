@@ -18,7 +18,8 @@ CREATE TABLE IF NOT EXISTS ecobici_estaciones (
 CREATE TABLE IF NOT EXISTS ecobici_estado (
   estacion TEXT PRIMARY KEY,
   bicis INTEGER NOT NULL,            -- bicicletas disponibles para rentar
-  descompuestas INTEGER NOT NULL,    -- bicicletas ancladas que no se pueden rentar
+  descompuestas INTEGER NOT NULL,    -- bicicletas ancladas que la fuente no ofrece (`num_bikes_disabled`): descompuestas, todas
+                                     -- las de una estación que no renta, o todas cuando el sistema cierra. La API las llama `no_disponibles`
   anclajes INTEGER NOT NULL,         -- anclajes libres para devolver
   anclajes_descompuestos INTEGER NOT NULL,
   renta INTEGER NOT NULL,            -- 1 si la estación está rentando

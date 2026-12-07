@@ -5,7 +5,7 @@
 import assert from "node:assert/strict";
 import { afterEach, describe, test } from "node:test";
 import { MINUTO, fuenteDePrueba, montar } from "./pulso.mjs";
-import { instantesDelMinuto, pedidosPorDia, cabeEnElCupo, resumenDelMinuto, declaracion } from "../src/fuentes/molde.ts";
+import { instantesDelCiclo, instantesDelMinuto, pedidosPorDia, cabeEnElCupo, resumenDelMinuto, declaracion } from "../src/fuentes/molde.ts";
 
 const M0 = Date.parse("2026-12-01T12:00:00.000Z");
 const hora = (ms) => new Date(ms).toISOString().slice(11, 23);
@@ -35,6 +35,47 @@ describe("los instantes en que toca refrescar", () => {
     assert.throws(() => instantesDelMinuto(999, M0), RangeError);
     assert.throws(() => instantesDelMinuto(1500.5, M0), RangeError);
   });
+});
+
+describe("las lecturas de un minuto se reparten desde que llega el disparador", () => {
+  const seg = (xs) => xs.map((t) => (t - M0) / 1000);
+  test("si llega a tiempo, quedan a la distancia de la cadencia desde ese momento", () => {
+    assert.deepEqual(seg(instantesDelCiclo(20_000, M0, M0 + 250)), [0.25, 20.25, 40.25]);
+    assert.deepEqual(seg(instantesDelCiclo(20_000, M0, M0)), [0, 20, 40]);
+    assert.deepEqual(seg(instantesDelCiclo(20_000, M0, M0 - 300)), [0, 20, 40], "si el reloj va un poco atrás, empieza con el minuto");
+  });
+  test("si llega 16 segundos tarde, como en producción: 16, 35 y 54, y no 16, 20 y 40", () => {
+    const xs = seg(instantesDelCiclo(20_000, M0, M0 + 16_000));
+    assert.deepEqual(xs, [16, 35, 54]);
+    const huecos = [xs[1] - xs[0], xs[2] - xs[1], 60 + xs[0] - xs[2]];
+    assert.deepEqual(huecos, [19, 19, 22], "antes eran 4, 20 y 36");
+    assert.deepEqual(seg(instantesDelCiclo(30_000, M0, M0 + 16_000)), [16, 46]);
+    assert.deepEqual(seg(instantesDelCiclo(10_000, M0, M0 + 16_000)), [16, 23.6, 31.2, 38.8, 46.4, 54]);
+  });
+  test("la última lectura empieza al menos seis segundos antes del fin del minuto, llegue cuando llegue el disparador", () => {
+    for (const cadencia of [5_000, 10_000, 15_000, 20_000, 30_000]) for (let retraso = 0; retraso <= 54_000; retraso += 500) {
+      const xs = instantesDelCiclo(cadencia, M0, M0 + retraso);
+      assert.ok(xs.at(-1) <= M0 + 54_000, `cadencia ${cadencia}, retraso ${retraso}: la última empieza en ${hora(xs.at(-1))}`);
+      assert.equal(xs[0], M0 + retraso);
+      for (let i = 1; i < xs.length; i++) assert.ok(xs[i] - xs[i - 1] <= cadencia && xs[i] - xs[i - 1] >= cadencia / 2, `cadencia ${cadencia}, retraso ${retraso}: lecturas a ${xs[i] - xs[i - 1]} ms`);
+      assert.ok(xs.length <= MINUTO / cadencia, "nunca más lecturas que las de la cadencia");
+    }
+  });
+  test("si llega muy tarde hace menos lecturas, en vez de amontonarlas", () => {
+    assert.deepEqual(seg(instantesDelCiclo(20_000, M0, M0 + 34_000)), [34, 44, 54]);
+    assert.deepEqual(seg(instantesDelCiclo(20_000, M0, M0 + 35_000)), [35, 54]);
+    assert.deepEqual(seg(instantesDelCiclo(20_000, M0, M0 + 40_000)), [40, 54]);
+    assert.deepEqual(seg(instantesDelCiclo(20_000, M0, M0 + 45_000)), [45]);
+    assert.deepEqual(seg(instantesDelCiclo(20_000, M0, M0 + 57_000)), [57]);
+    assert.deepEqual(seg(instantesDelCiclo(20_000, M0, M0 + 75_000)), [60], "pasado el minuto, el ciclo ya no alcanza a leer");
+  });
+  test("las cadencias de un minuto o más, y las que no caben justas en el minuto, no cambian", () => {
+    for (const cadencia of [60_000, 90_000, 300_000, 600_000, 45_000, 7_000]) for (const minuto of [M0, M0 + MINUTO, M0 + 5 * MINUTO])
+      assert.deepEqual(instantesDelCiclo(cadencia, minuto, minuto + 16_000), instantesDelMinuto(cadencia, minuto), `cadencia ${cadencia}`);
+  });
+});
+
+describe("el cupo de la fuente", () => {
   test("la cadencia cabe o no cabe en el cupo de la fuente", () => {
     assert.equal(pedidosPorDia(90_000), 960);
     assert.equal(cabeEnElCupo({ cadencia_ms: 90_000, cupo_diario: 1_000 }), true);
@@ -89,8 +130,8 @@ describe("el ciclo de un minuto, contra el pulso de producción en memoria", () 
     assert.deepEqual(mundo.pedidos.map((p) => `${p.metodo} ${p.ruta} → ${p.estado}`), [
       "POST /dpm/v1/resumenes → 404", "PUT /dpm/v1/datos/datos-mexico/prueba-molde → 200", "POST /dpm/v1/resumenes → 200",
     ]);
-    assert.deepEqual(mundo.pedidos[2].cuerpo.resumenes, [{ dato: "prueba-molde", minuto: "2026-12-01T12:00:00.000Z", refrescos: 3, primero: "2026-12-01T12:00:00.650Z", ultimo: "2026-12-01T12:00:40.400Z", intervalo_max_ms: 20_000, observaciones: 6 }]);
-    assert.deepEqual((await registro("prueba-molde")).map((x) => [x.leido_en.slice(17), x.ok, x.detalle]), [["00.650Z", 1, "10 leídos, 2 nuevos"], ["20.400Z", 1, "10 leídos, 2 nuevos"], ["40.400Z", 1, "10 leídos, 2 nuevos"]]);
+    assert.deepEqual(mundo.pedidos[2].cuerpo.resumenes, [{ dato: "prueba-molde", minuto: "2026-12-01T12:00:00.000Z", refrescos: 3, primero: "2026-12-01T12:00:00.650Z", ultimo: "2026-12-01T12:00:40.650Z", intervalo_max_ms: 20_000, observaciones: 6 }]);
+    assert.deepEqual((await registro("prueba-molde")).map((x) => [x.leido_en.slice(17), x.ok, x.detalle]), [["00.650Z", 1, "10 leídos, 2 nuevos"], ["20.650Z", 1, "10 leídos, 2 nuevos"], ["40.650Z", 1, "10 leídos, 2 nuevos"]]);
     const guardado = await mundo.env.DB_DPM.prepare("SELECT refrescos, intervalo_max_ms, observaciones, puntual FROM resumenes WHERE dato = 'prueba-molde'").first();
     assert.deepEqual(guardado, { refrescos: 3, intervalo_max_ms: 20_000, observaciones: 6, puntual: 1 });
     const dato = await mundo.leer("/datos/datos-mexico/prueba-molde");
@@ -103,10 +144,10 @@ describe("el ciclo de un minuto, contra el pulso de producción en memoria", () 
     const [r] = await mundo.correr(1, [f]);
     assert.deepEqual([r.intentos, r.refrescos, r.fallas, r.pulso], [3, 2, ["la fuente no respondió"], "200"]);
     const s = mundo.pedidos.at(-1).cuerpo.resumenes[0];
-    assert.deepEqual([s.refrescos, s.intervalo_max_ms, s.observaciones], [2, 39_750, 4]);
+    assert.deepEqual([s.refrescos, s.intervalo_max_ms, s.observaciones], [2, 40_000, 4]);
     assert.deepEqual((await registro("prueba-molde")).map((x) => [x.ok, x.detalle]), [[1, "10 leídos, 2 nuevos"], [0, "error: la fuente no respondió"], [1, "10 leídos, 2 nuevos"]]);
     const cara = await (await mundo.interno("https://api.prueba/api/v1/fuentes/prueba-molde/comprobacion")).json();
-    assert.deepEqual(cara, { ultimo_refresco: "2026-12-01T12:00:40.400Z", refrescos_ultima_hora: 2 });
+    assert.deepEqual(cara, { ultimo_refresco: "2026-12-01T12:00:40.650Z", refrescos_ultima_hora: 2 });
   });
 
   test("si todo falla no se reporta nada, y el ciclo no lanza", async () => {
@@ -174,8 +215,8 @@ describe("el ciclo de un minuto, contra el pulso de producción en memoria", () 
     const f = mundo.registrar(fuenteDePrueba(mundo));
     await mundo.correr(3, [f]); // 12:05, 12:06 y 12:07; declara_minuto = 7
     const declaraciones = mundo.pedidos.filter((p) => p.metodo === "PUT");
-    assert.deepEqual(declaraciones.map((p) => p.cuerpo.ultima_verificacion), ["2026-12-01T12:05:40.400Z", "2026-12-01T12:07:40.400Z"]);
-    assert.equal((await mundo.leer("/datos/datos-mexico/prueba-molde")).relojes.verificacion, "2026-12-01T12:07:40.400Z");
+    assert.deepEqual(declaraciones.map((p) => p.cuerpo.ultima_verificacion), ["2026-12-01T12:05:40.650Z", "2026-12-01T12:07:40.650Z"]);
+    assert.equal((await mundo.leer("/datos/datos-mexico/prueba-molde")).relojes.verificacion, "2026-12-01T12:07:40.650Z");
   });
 });
 
@@ -186,15 +227,30 @@ describe("la clase la fija el pulso, por reloj", () => {
   const historial = async (dato = "prueba-molde") => (await mundo.leer(`/datos/datos-mexico/${dato}/historial`)).clases.map((k) => `${k.desde.slice(11, 16)} ${k.clase} ${k.w_ms}`);
   const comprobaciones = async (dato = "prueba-molde") => (await mundo.leer(`/datos/datos-mexico/${dato}/comprobaciones`)).comprobaciones.reverse().map((k) => `${k.instante.slice(11, 16)} ${k.resultado} ${k.refrescos_hora_vistos}/${k.refrescos_hora_reportados}`);
 
-  test("cada 20 segundos: sin ventana durante la primera hora y DPM a los 66 minutos, con W de 20 segundos y un cuarto", async () => {
+  test("cada 20 segundos: sin ventana durante la primera hora y DPM a los 66 minutos, con W de 20 segundos justos", async () => {
     mundo = await montar("2026-12-01T12:00:00.000Z");
     const f = mundo.registrar(fuenteDePrueba(mundo));
     await mundo.correr(65, [f]);                       // 12:00 a 13:04
     assert.deepEqual(await clase(), ["sin-ventana", null]);
     await mundo.correr(2, [f]);                        // 13:05 y 13:06: el pulso evalúa T = 13:00 y T = 13:01
-    assert.deepEqual(await clase(), ["DPM", 20_250]); // de :40.400 a :00.650 del minuto siguiente: el disparador llega un cuarto de segundo tarde
-    assert.deepEqual(await historial(), ["13:01 DPM 20250"]);
+    assert.deepEqual(await clase(), ["DPM", 20_000]); // las tres lecturas se reparten desde que llega el disparador: :00.650, :20.650 y :40.650
+    assert.deepEqual(await historial(), ["13:01 DPM 20000"]);
     assert.deepEqual(await comprobaciones(), ["12:10 coincide 30/30", "12:20 coincide 60/60", "12:30 coincide 90/90", "12:40 coincide 120/120", "12:50 coincide 150/150", "13:00 coincide 180/180"]);
+  });
+
+  test("con el disparador 16 segundos tarde, como en producción: DPM con W de 22 segundos, y de 41 si falla una lectura de cada tres", async () => {
+    mundo = await montar("2026-12-01T12:00:00.000Z");
+    const f = mundo.registrar(fuenteDePrueba(mundo));
+    await mundo.correr(67, [f], undefined, { retrasoMs: 16_000 });
+    assert.deepEqual(await clase(), ["DPM", 22_000]); // lecturas en :16, :35 y :54; con los múltiplos fijos eran 36 segundos
+    const registro = (await mundo.env.DB_PLATAFORMA.prepare("SELECT leido_en FROM fuentes_lecturas WHERE dato = 'prueba-molde' ORDER BY leido_en LIMIT 4").all()).results.map((x) => x.leido_en.slice(14, 23));
+    assert.deepEqual(registro, ["00:16.400", "00:35.400", "00:54.400", "01:16.400"]);
+    mundo.desmontar();
+    // La peor falla posible: la última lectura de cada minuto. Con los múltiplos fijos quedaban 56 segundos de 60.
+    mundo = await montar("2026-12-01T12:00:00.000Z");
+    const g = mundo.registrar(fuenteDePrueba(mundo, { falla: (_t, i) => i % 3 === 2 }));
+    const ciclos = await mundo.correr(67, [g], undefined, { retrasoMs: 16_000 });
+    assert.deepEqual([ciclos.every((r) => r.refrescos === 2 && r.fallas.length === 1), await clase()], [true, ["DPM", 41_000]]);
   });
 
   test("cada 90 segundos: fuera de clase, con W de 90 segundos y un cuarto", async () => {
@@ -216,7 +272,7 @@ describe("la clase la fija el pulso, por reloj", () => {
     const caida = (t) => t.toISOString() >= "2026-12-01T13:20:00.000Z" && t.toISOString() < "2026-12-01T13:23:00.000Z";
     const f = mundo.registrar(fuenteDePrueba(mundo, { falla: caida }));
     await mundo.correr(160, [f]);                      // 12:00 a 14:39
-    assert.deepEqual(await historial(), ["13:01 DPM 20250", "13:21 fuera-de-clase 79600", "14:24 DPM 20250"]);
+    assert.deepEqual(await historial(), ["13:01 DPM 20000", "13:21 fuera-de-clase 79350", "14:24 DPM 20000"]);
     const c = await comprobaciones();
     assert.equal(c.filter((x) => !x.includes(" coincide ")).length, 0, `todas las comprobaciones coinciden: ${c.join(" · ")}`);
     assert.equal(c.find((x) => x.startsWith("13:30")), "13:30 coincide 171/171");

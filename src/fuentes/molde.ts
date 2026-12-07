@@ -15,6 +15,9 @@
 //     en la cara pública.
 //   - Un refresco pertenece al minuto en que terminó. Si la lectura no termina dentro de su minuto, no se reporta.
 //   - La cadencia cabe en el cupo que la fuente concede (`pedidosPorDia`, `cabeEnElCupo`).
+//
+// Y una cosa que el molde hace por la fuente: repartir parejas las lecturas de un minuto aunque el disparador llegue tarde
+// (`instantesDelCiclo`). En producción llega unos 16 segundos después del segundo cero.
 import type { Env } from "../index";
 import { fila } from "../lib/db";
 
@@ -25,6 +28,7 @@ export const MINUTO_MS = 60_000;
 const DIA_MS = 86_400_000;
 const PLAZO_LECTURA_MS = 10_000;   // una lectura que tarda más se da por fallida
 const MARGEN_FIN_MS = 1_000;       // no se empieza una lectura a menos de un segundo del fin del minuto
+const RESERVA_FIN_MS = 6_000;      // al repartir las lecturas de un minuto, la última empieza al menos seis segundos antes del fin
 const CUSTODIA_REGISTRO_DIAS = 30; // el registro de intentos se conserva 30 días
 
 const iso = (d: Date | number) => new Date(d).toISOString();
@@ -96,6 +100,30 @@ export function instantesDelMinuto(cadenciaMs: number, minutoMs: number): number
   return out;
 }
 
+/** Los instantes en que lee un ciclo que arranca en `arranqueMs`.
+ *
+ *  El disparador de cada minuto no llega en el segundo cero: en producción llega unos 16 segundos tarde (medido el 7 de
+ *  diciembre de 2026). Con las lecturas fijas en los múltiplos de la cadencia, una fuente de 20 segundos leía en los segundos
+ *  16, 20 y 40: dos lecturas pegadas y un hueco de 36 segundos hasta la primera del minuto siguiente; si fallaba la del
+ *  segundo 40, el hueco era de 56.
+ *
+ *  Por eso, cuando la cadencia cabe un número entero de veces en el minuto, las lecturas de ese minuto se reparten desde el
+ *  arranque: las mismas, a la distancia de la cadencia, y más juntas solo lo necesario para que la última empiece al menos
+ *  seis segundos antes del fin del minuto. Con el disparador a los 16 segundos quedan en 16, 35 y 54: huecos de 19, 19 y 22.
+ *  Si el arranque llega tan tarde que tendrían que quedar a menos de media cadencia, se hacen menos lecturas.
+ *
+ *  Las cadencias de un minuto o más, y las que no caben justas en el minuto, siguen en los múltiplos de siempre. */
+export function instantesDelCiclo(cadenciaMs: number, minutoMs: number, arranqueMs: number): number[] {
+  const fijos = instantesDelMinuto(cadenciaMs, minutoMs);
+  if (fijos.length < 2 || MINUTO_MS % cadenciaMs !== 0) return fijos;
+  const inicio = Math.min(Math.max(arranqueMs, minutoMs), minutoMs + MINUTO_MS);
+  const disponible = minutoMs + MINUTO_MS - RESERVA_FIN_MS - inicio;
+  let n = fijos.length;
+  if (disponible / (n - 1) < cadenciaMs / 2) n = Math.max(1, Math.floor(disponible / (cadenciaMs / 2)) + 1);
+  const paso = n > 1 ? Math.min(cadenciaMs, disponible / (n - 1)) : 0;
+  return Array.from({ length: n }, (_, i) => Math.round(inicio + i * paso));
+}
+
 /** Pedidos que una cadencia hace en el peor día. */
 export const pedidosPorDia = (cadenciaMs: number) => Math.ceil(DIA_MS / cadenciaMs);
 export const cabeEnElCupo = (f: Pick<Ficha, "cadencia_ms" | "cupo_diario">) => f.cupo_diario === null || pedidosPorDia(f.cadencia_ms) <= f.cupo_diario;
@@ -145,7 +173,7 @@ export async function comprobacion(env: Env, dato: string, ahora: Date = new Dat
 export type Opciones = { fetchImpl?: typeof fetch; reloj?: () => number; esperar?: (ms: number) => Promise<void>; plazoMs?: number };
 export type ResultadoCiclo = { dato: string; minuto: string; intentos: number; refrescos: number; observaciones: number; fallas: string[]; pulso: string };
 
-/** El ciclo de una fuente en un minuto: espera cada instante que toca, lee, anota el intento y reporta al pulso el resumen de
+/** El ciclo de una fuente en un minuto: reparte sus lecturas desde que arranca, espera cada una, lee, anota el intento y reporta al pulso el resumen de
  *  los refrescos que ocurrieron. Nunca lanza: una fuente caída no detiene a las demás. */
 export async function cicloDelMinuto(env: Env, fuente: Fuente, ahora: Date, o: Opciones = {}): Promise<ResultadoCiclo> {
   const { ficha, lector } = fuente;
@@ -159,7 +187,7 @@ export async function cicloDelMinuto(env: Env, fuente: Fuente, ahora: Date, o: O
   if (motivo) { res.pulso = `inactiva: ${motivo}`; return res; }
 
   const hechos: Refresco[] = [];
-  for (const t of instantesDelMinuto(ficha.cadencia_ms, minuto)) {
+  for (const t of instantesDelCiclo(ficha.cadencia_ms, minuto, reloj())) {
     const falta = t - reloj();
     if (falta > 0) await esperar(falta);
     res.intentos++;

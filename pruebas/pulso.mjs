@@ -51,12 +51,13 @@ export async function montar(inicio) {
     /** Lee una ruta de la API (no del pulso). */
     async api(ruta) { const r = await interno(`${API}${ruta}`); if (!r.ok) throw new Error(`HTTP ${r.status} en ${ruta}: ${await r.text()}`); return r.json(); },
     async leer(ruta) { const r = await interno(`${PULSO}${ruta}`); if (!r.ok) throw new Error(`HTTP ${r.status} en ${ruta}: ${await r.text()}`); return r.json(); },
-    /** Corre `n` minutos como en producción: en cada minuto el pulso hace su ciclo y cada fuente el suyo. */
-    async correr(n, fuentes, cadaMinuto) {
+    /** Corre `n` minutos como en producción: en cada minuto el pulso hace su ciclo y cada fuente el suyo. `retrasoMs` es lo que
+     *  tarda en llegar el disparador de cada minuto: un cuarto de segundo, salvo que la prueba diga otra cosa. */
+    async correr(n, fuentes, cadaMinuto, { retrasoMs = 250 } = {}) {
       const resultados = [];
       for (let i = 0; i < n; i++) {
         const minuto = Math.floor(Date.now() / MINUTO) * MINUTO;
-        mock.timers.setTime(minuto + 250); // el disparador llega con un cuarto de segundo de retraso
+        mock.timers.setTime(minuto + retrasoMs);
         await cicloPulso(env, new Date(minuto));
         for (const f of fuentes) resultados.push(await molde.cicloDelMinuto(env, f, new Date(minuto), { fetchImpl: interno, esperar: async (ms) => mundo.avanzar(ms) }));
         if (cadaMinuto) await cadaMinuto(new Date(minuto));
