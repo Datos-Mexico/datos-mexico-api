@@ -2373,3 +2373,57 @@ primera hora de reportes. Un día completo, con horas pico.
 
 **Pendiente inmediato.** Leer la clase después de las 05:47 UTC. Decidir si el molde reparte las lecturas de menos de un
 minuto desde que llega el disparador, para que queden parejas. Medir en un día cuánto crece `ecobici_cambios`.
+
+## 2026-12-06 — Aeronaves, día por día: el archivo diario de adsb.lol, procesado fuera del Worker
+
+**Qué se hizo.** Cuarta fuente del molde, y la primera cuyo dato no cabe en un Worker. Tres piezas:
+- `scripts/aeronaves_dia.mjs`: baja el archivo de un día de adsb.lol (o lee las partes ya bajadas), se queda con lo que pasó
+  sobre México y deja `resumen.json`, `corredores.png` e `instante.json`. No instala nada: trae su propio lector del archivo
+  y su propio escritor de la imagen.
+- `.github/workflows/aeronaves-dia.yml`: lo corre cada madrugada en las máquinas de GitHub y publica los tres archivos en el
+  «release» del mes de este repositorio. No usa llaves ni secretos propios. Es la primera receta de GitHub de este repo.
+- `src/aeronaves/dia.ts`: la fuente. Pregunta cada 10 minutos por el día de ayer; cuando aparece, comprueba los archivos,
+  guarda la imagen y el instante en el almacén y el resumen en la base, y reporta al pulso la latencia desde el cierre del
+  día. Rutas: `/api/v1/aeronaves/dias`, `/dias/{fecha}`, `/dias/{fecha}/corredores` y `/dias/{fecha}/instante`.
+
+**Por qué el archivo.** La llave gratuita de adsb.lol da 1,000 consultas al día: una lectura cada 90 segundos de un solo
+círculo. El archivo diario no pide llave y trae cada aeronave con un punto cada 4.5 segundos (mediana). Con el día del 5 de
+diciembre de 2026 se simuló qué vería una lectura cada tantos segundos: en el AICM, cada 20 segundos se detecta el 97% de
+las llegadas y salidas que se ven con el detalle completo; cada 45, el 85%; cada 90, el 68%; cada 180, el 47%.
+
+**Lo medido con el día del 5 de diciembre de 2026** (archivo `v2026.12.05-planes-readsb-prod-0`, 3.05 GB en dos partes,
+huellas SHA-256 iguales a las que publica GitHub).
+- 56,928 trazas en el mundo; 9,211 aeronaves con alguna posición en la caja que se procesa; 771 omitidas por ser militares o
+  tener petición de privacidad; 1,404 distintas sobre las 32 entidades.
+- A la vez sobre México: mediana 95, máximo 162 a las 18:31 UTC (12:31, hora del centro).
+- Ninguna sobre Sinaloa; casi ninguna sobre Michoacán, Colima, Baja California Sur, Yucatán, Guerrero, Campeche y Chiapas.
+- Indicativos: 1,049 de aerolínea, 236 iguales a la matrícula, 101 de otro tipo, 18 sin indicativo.
+- El guion tardó 52 segundos en una laptop. La imagen mide 1,584 × 1,055 y pesa 922 KB; el instante, 47 KB; el resumen, 10 KB.
+- Con una regla propia se contaron 398 llegadas y 360 salidas en el AICM, y ninguna en el AIFA ni en Toluca, donde la red
+  no oye cerca de la pista. No se publican: faltan las coordenadas y elevaciones oficiales y el cotejo con la AFAC.
+
+**Decisiones.**
+- *Una imagen y no un millón de puntos.* Los corredores del día son 1.1 millones de puntos de dibujo. Se entregan como una
+  imagen transparente en la proyección del mapa, donde cada línea suma luz. El navegador recibe menos de un megabyte.
+- *Privacidad desde el guion.* Las matrículas y las direcciones ICAO no salen del guion; el indicativo, solo si es de
+  aerolínea; las aeronaves militares o con petición de privacidad no entran en las cuentas ni en el dibujo.
+- *Se cuenta con el INEGI y se dibuja con una frontera aproximada.* Las cuentas usan los contornos del Marco Geoestadístico
+  2025. El dibujo incluye además el mar que rodea al país y se corta al norte en una línea aproximada, que solo decide qué
+  se pinta.
+- *Publicar en los «releases» del propio repositorio.* Así el paso entre GitHub y la API no necesita ninguna llave: la
+  receta usa el permiso del repositorio y la fuente lee direcciones públicas.
+- *Día UTC.* Así viene el archivo. Va de las 18:00 del día anterior a las 18:00, hora del centro, y se dice en cada respuesta.
+
+**Evidencia.** `npm test`: 107 pruebas, todas pasan (85 de antes y 22 nuevas). Las de la fuente usan días hechos por el mismo
+guion de producción: si el guion y la fuente dejaran de entenderse, fallan. `tsc --noEmit` sin errores.
+
+**Lectura de verdad dentro de workerd** (`wrangler dev --local --test-scheduled`, 7 de diciembre 05:10 UTC), con el día real
+servido desde la misma máquina: preguntó por el 6 de diciembre (404), encontró el 5, bajó los tres archivos y los guardó. La
+imagen que devuelve la ruta tiene la misma huella que la que dejó el guion (`76f2fd09…`), con
+`Cache-Control: public, max-age=604800, immutable`; un día que no existe responde 404.
+
+**Sin probar.** La receta de GitHub: solo corre desde `main`. Que la fuente lea los «releases» de verdad desde la red de
+Cloudflare. Varios días seguidos.
+
+**Pendiente inmediato.** Con autorización del CEO: fusionar, crear la tabla de `src/aeronaves/schema_dia.sql`, desplegar y
+lanzar la receta a mano para el primer día. La tarjeta de la portada y la página `/aviones` van en el repositorio del sitio.

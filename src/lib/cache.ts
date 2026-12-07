@@ -7,6 +7,10 @@ function valor(path: string, metodo: string): string | null {
   if (/^\/api\/v1\/clima\/malla\/[a-z]+\/\d{10}\/[a-z]+$/.test(path)) return "public, max-age=604800, immutable";
   // Cuadros del satélite: una hora fija del pasado, la imagen no cambia.
   if (/^\/api\/v1\/clima\/satelite\/[a-z]+\/\d{12}$/.test(path)) return "public, max-age=604800, immutable";
+  // Aeronaves, día por día: la imagen y el instante de un día fijan su propia caché (su dirección lleva la huella); la lista
+  // de días y el resumen cambian una vez al día.
+  if (/^\/api\/v1\/aeronaves\/dias\/[^/]+\/(corredores|instante)$/.test(path)) return null;
+  if (path.startsWith("/api/v1/aeronaves/dias")) return "public, max-age=300";
   // Aeronaves: el dato cambia cada 90 s; una caché corta para que quien lo mira no lo vea más viejo de lo que es.
   if (path.startsWith("/api/v1/aeronaves")) return "public, max-age=15";
   // Focos de calor: la fuente cambia cada hora y el observatorio pregunta cada 5 minutos.

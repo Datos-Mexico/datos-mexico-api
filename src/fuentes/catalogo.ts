@@ -4,7 +4,8 @@ import type { Fuente } from "./molde";
 import { AERONAVES } from "../aeronaves/fuente";
 import { FOCOS } from "../focos/fuente";
 import { ECOBICI } from "../ecobici/fuente";
+import { AERONAVES_DIA } from "../aeronaves/dia";
 
-export const FUENTES: Fuente[] = [AERONAVES, FOCOS, ECOBICI];
+export const FUENTES: Fuente[] = [AERONAVES, FOCOS, ECOBICI, AERONAVES_DIA];
 
 export const fuentePorDato = (dato: string): Fuente | undefined => FUENTES.find((f) => f.ficha.dato === dato);

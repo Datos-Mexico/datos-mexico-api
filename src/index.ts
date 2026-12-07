@@ -58,6 +58,7 @@ import { leerSismos } from "./sismos/sonda";
 import { FuentesCatalogo, FuentesComprobacion } from "./fuentes/endpoints";
 import { FUENTES } from "./fuentes/catalogo";
 import { AeronavesAhora, AeronavesSerie } from "./aeronaves/endpoints";
+import { AeronavesDia, AeronavesDiaCorredores, AeronavesDiaInstante, AeronavesDias } from "./aeronaves/dia-endpoints";
 import { FocosAhora, FocosSerie } from "./focos/endpoints";
 import { EcobiciAhora, EcobiciEstacion, EcobiciSerie } from "./ecobici/endpoints";
 import { cicloDelMinuto } from "./fuentes/molde";
@@ -89,6 +90,8 @@ export type Env = {
   DPM_PULSO_URL?: string;
   /** Fuentes en vivo: dirección pública de esta API en la declaración de cada dato. Solo se define fuera de producción. */
   API_URL_PUBLICA?: string;
+  /** Aeronaves día por día: de dónde se recogen los días ya procesados. Solo se define fuera de producción. */
+  AERONAVES_PUBLICACION_URL?: string;
   /** Aeronaves: llave de adsb.lol (gratuita, por formulario). Sin ella la fuente no se consulta. */
   ADSB_LOL_LLAVE?: string;
   /** Entrega en vivo del clima (Durable Object con WebSockets en hibernación). */
@@ -165,7 +168,7 @@ const openapi = fromHono(app, {
       { name: "clima", description: "Clima actual de las 32 capitales estatales, custodiado por el observatorio desde Open-Meteo (fuente de 15 minutos; refresco cada 5) y reportado al pulso del Protocolo DPM como el dato datos-mexico/clima-capitales." },
       { name: "sismos", description: "Sismos recientes del Servicio Sismológico Nacional (UNAM), leídos del canal RSS una vez por minuto con la latencia medida entre el origen y su publicación: la sonda del Protocolo DPM para saber si México tiene un dato público que llegue en segundos." },
       { name: "fuentes", description: "Las fuentes en vivo que el observatorio va a buscar, custodia y reporta al pulso del Protocolo DPM: quién produce cada dato, en qué escalón de la jerarquía de fuentes cae, bajo qué condiciones se usa y sus tres relojes. Y la cara pública con la que el pulso comprueba lo reportado." },
-      { name: "aeronaves", description: "Aeronaves en vuelo a 250 millas náuticas de la Ciudad de México, leídas cada 90 segundos de adsb.lol, una red de receptores ADS-B de voluntarios (ODbL 1.0). Escalón 3 de la jerarquía de fuentes: no se encontró una publicación oficial mexicana de estas posiciones en tiempo real. No se publican matrículas ni aeronaves militares o con petición de privacidad." },
+      { name: "aeronaves", description: "Aeronaves en vuelo a 250 millas náuticas de la Ciudad de México, leídas cada 90 segundos de adsb.lol, una red de receptores ADS-B de voluntarios (ODbL 1.0). Escalón 3 de la jerarquía de fuentes: no se encontró una publicación oficial mexicana de estas posiciones en tiempo real. No se publican matrículas ni aeronaves militares o con petición de privacidad. Además, día por día: el archivo diario de la misma red, procesado por el observatorio (aeronaves distintas sobre México, cuántas a la vez en cada minuto, por entidad, y la imagen de los corredores del día)" },
       { name: "focos", description: "Focos de calor detectados por satélite sobre las 32 entidades, de NASA FIRMS (VIIRS en NOAA-20 y NOAA-21, MODIS en Aqua). Escalón 2 de la jerarquía de fuentes: lo publica quien lo produce. Un foco es una anomalía térmica en un píxel, no necesariamente un incendio. Fuente por evento y fuera de clase: los satélites pasan en general dos veces al día y la fuente publica cada paso a más tardar unas horas después; el observatorio pregunta cada 5 minutos y mide esa latencia. Cada foco va con su entidad según el Marco Geoestadístico 2025 del INEGI." },
       { name: "ecobici", description: "Bicicletas y anclajes disponibles en cada cicloestación de ECOBICI (Ciudad de México), leídos cada 20 segundos de la fuente pública en tiempo real del sistema (GBFS). Escalón 2 de la jerarquía de fuentes: lo publica el propio sistema. La fuente no da historia: la serie de cambios por estación existe desde que el observatorio la guarda. La fuente no declara licencia; se usa con crédito." },
       { name: "dpm", description: "El pulso del Protocolo DPM · Datos Por Minuto (github.com/Datos-Mexico/datos-mexico-dpm): los sistemas adheridos reportan resúmenes por minuto, ingestas y usuarios por día; el pulso calcula por reloj la clase de cada dato (DPM, DPS, DPMS o fuera de clase), el caudal y los usuarios DPM diarios, y sirve la insignia viva. Ninguna cifra del protocolo se enuncia en público si no la produjo el pulso." },
@@ -414,6 +417,10 @@ openapi.get("/api/v1/fuentes", FuentesCatalogo);
 openapi.get("/api/v1/fuentes/:dato/comprobacion", FuentesComprobacion);
 openapi.get("/api/v1/aeronaves/ahora", AeronavesAhora);
 openapi.get("/api/v1/aeronaves/serie", AeronavesSerie);
+openapi.get("/api/v1/aeronaves/dias", AeronavesDias);
+openapi.get("/api/v1/aeronaves/dias/:fecha", AeronavesDia);
+openapi.get("/api/v1/aeronaves/dias/:fecha/corredores", AeronavesDiaCorredores);
+openapi.get("/api/v1/aeronaves/dias/:fecha/instante", AeronavesDiaInstante);
 openapi.get("/api/v1/focos/ahora", FocosAhora);
 openapi.get("/api/v1/focos/serie", FocosSerie);
 openapi.get("/api/v1/ecobici/ahora", EcobiciAhora);

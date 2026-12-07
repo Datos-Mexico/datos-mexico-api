@@ -70,7 +70,8 @@ pulso de producción, no a una imitación: una hora del protocolo pasa en milise
 
 `pruebas/en-vivo-aeronaves.mjs` hace una lectura de verdad de adsb.lol (un pedido); `pruebas/en-vivo-focos.mjs`, una de
 NASA FIRMS (los tres archivos, unos 300 KB); y `pruebas/en-vivo-ecobici.mjs`, tres de ECOBICI separadas 20 segundos. No
-forman parte de `npm test`.
+forman parte de `npm test`. El día de aeronaves se procesa de verdad con `scripts/aeronaves_dia.mjs AAAA-MM-DD` (baja unos
+3 GB) y `pruebas/r2.mjs` es el almacén de archivos de mentira que usan sus pruebas.
 
 ## La primera fuente: aeronaves
 
@@ -151,6 +152,30 @@ sistema publica con el estándar GBFS. Es la primera fuente del molde que entra 
 | Guardas | Una respuesta con menos de la mitad de las estaciones conocidas es una falla de la fuente, no la baja de las demás. Una estación que deja de venir queda anotada como ausente y conserva sus últimos números. La ficha de las estaciones (nombre, posición, capacidad) se lee una vez al día y cuando aparece una estación nueva; si esa lectura falla, no tumba la del estado. |
 | Custodia | Nada se borra. Medido en tres lecturas reales: de 9 a 15 estaciones cambian cada 20 segundos un domingo a las 22:27. Falta medir cuánto crece la tabla de cambios en un día completo antes de decidir si hace falta un resumen por hora. |
 
+## La cuarta fuente: aeronaves, día por día
+
+`src/aeronaves/dia.ts` y `scripts/aeronaves_dia.mjs`. El cielo de cada día sobre México, a partir del
+[archivo diario](https://www.adsb.lol/docs/open-data/historical/) de adsb.lol: todo lo que su red de receptores oyó en el
+mundo, publicado sin llave un día después. Es la primera fuente del molde cuyo dato no cabe en un Worker.
+
+| | |
+|---|---|
+| Escalón | 3. Una red de receptores de voluntarios, no quien produce el dato. La señal la emite cada aeronave: la NOM-91/2-SCT3-2022 (DOF, 1 de marzo de 2024) obliga a llevar ADS-B OUT en el espacio aéreo controlado de la FIR México y la FIR Mazatlán Oceánica. La oye quien tenga un receptor cerca, y el observatorio todavía no tiene uno. |
+| Condiciones | ODbL 1.0: crédito y compartir igual. |
+| Cómo llega | El archivo de un día pesa unos 3 GB (una traza por aeronave, 56,928 el 5 de diciembre de 2026). Lo procesa `scripts/aeronaves_dia.mjs` cada madrugada en las máquinas de GitHub (`.github/workflows/aeronaves-dia.yml`, sin llaves ni secretos propios) y deja tres archivos en el «release» del mes de este repositorio. La fuente pregunta cada 10 minutos por el día de ayer y, cuando aparece, lo guarda: la imagen y el instante en el almacén de archivos, el resumen en la base. |
+| Qué es el dato | Por día: aeronaves distintas sobre las 32 entidades, cuántas había a la vez en cada uno de los 1,440 minutos, aeronaves y minutos por entidad, y las entidades donde no se oyó ninguna. Una imagen con los recorridos de todo el día (cada línea suma luz; el color va de dorado, a menos de 10,000 pies, a azul, a 30,000 o más). Y las aeronaves del minuto con más tráfico, con su rumbo y su estela. |
+| Reloj de la fuente | Por evento: el evento es «se publicó un día». El día cierra a las 24:00 UTC; adsb.lol lo publica hacia las 03:30 (el del 5 de diciembre salió a las 03:26), el guion corre a las 04:40 y la fuente pregunta cada 10 minutos. Se declaran 8 horas; se mide desde el fin del día hasta la lectura en que entró. |
+| Clase | Fuera de clase, por su fuente: es un dato diario. |
+| Qué no sale | Matrículas ni direcciones ICAO. El indicativo de llamada solo si es de aerolínea (tres letras y número): el 5 de diciembre de 2026, 236 de las 1,404 aeronaves sobre México usaban su matrícula como indicativo. Las que la fuente marca como militares o con petición de privacidad (PIA, LADD) no entran en nada, ni en las cuentas ni en el dibujo; ese día fueron 771 en la caja que se procesa. |
+| Qué se cuenta y qué se dibuja | Se cuenta lo que pasó sobre las 32 entidades, con los contornos del Marco Geoestadístico 2025 del INEGI. Se dibuja eso y el mar que rodea al país; al norte el dibujo se corta en una frontera aproximada, que solo decide qué se pinta. |
+| Lo que no es | No es el tráfico completo: donde no hay receptores no hay aeronaves. El 5 de diciembre no se oyó ninguna sobre Sinaloa y casi ninguna sobre Michoacán, Colima, Baja California Sur, Yucatán, Guerrero, Campeche y Chiapas. El día es el día UTC: de las 18:00 del día anterior a las 18:00, hora del centro. |
+| Lo que todavía no trae | Llegadas y salidas por aeropuerto. Se midieron con una regla propia (398 llegadas y 360 salidas en el AICM ese día; el AIFA y Toluca no se oyen cerca de la pista), pero faltan las coordenadas y elevaciones oficiales de los aeropuertos y la comparación con las cifras de la AFAC. |
+| Custodia | Los días no se borran. Cada día son unos 0.9 MB de imagen, 50 KB de instante y 10 KB de resumen. |
+
+Por qué el archivo y no solo la lectura en vivo: con el día del 5 de diciembre se simuló qué vería una lectura cada tantos
+segundos. En el AICM, una lectura cada 20 segundos detecta el 97% de las llegadas y salidas que se ven con el detalle
+completo; cada 90 segundos (lo que permite la llave gratuita), el 68%.
+
 ## Producción
 
 Desplegado el 6 de diciembre de 2026 con autorización del CEO: las tablas de `src/fuentes/schema.sql`,
@@ -169,5 +194,7 @@ Desplegado el 6 de diciembre de 2026 con autorización del CEO: las tablas de `s
   Cloudflare unos 16 segundos tarde, así que las tres lecturas del minuto caen en los segundos 16, 20 y 40 y no cada 20: el
   peor intervalo entre refrescos es de unos 36 segundos, no de 20. Sigue dentro del minuto, pero una lectura fallida en el
   segundo 40 deja 56 segundos entre refrescos. Falta decidir si el molde reparte las lecturas desde que llega el disparador.
+- **Aeronaves, día por día** todavía no está en producción: falta crear la tabla de `src/aeronaves/schema_dia.sql`,
+  desplegar el Worker y que el guion publique su primer día.
 - **Aeronaves** sigue apagada. Falta pedir la llave gratuita en <https://www.adsb.lol/mmb> y guardarla con
   `wrangler secret put ADSB_LOL_LLAVE`; sin ella la fuente no se consulta.
