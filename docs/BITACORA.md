@@ -2294,3 +2294,55 @@ leyó las versiones vigentes de los dos archivos de VIIRS (fechadas 21:40:50 y 2
 
 **Pendiente inmediato.** Vigilar un día completo que no vuelva una versión vieja. La portada del sitio y la página `/focos`
 están en Datos-Mexico/datos-mexico-site#191, sin fusionar.
+
+## 2026-12-06 — Fuentes en vivo: ECOBICI, la primera fuente externa que entra en clase DPM
+
+**Qué se hizo.** Tercera fuente del molde: `src/ecobici/`. Lee cada 20 segundos el estado de las cicloestaciones de ECOBICI
+(Ciudad de México) de la fuente en tiempo real que el sistema publica en su página de datos abiertos, con el estándar GBFS y
+sin llave. Guarda solo lo que cambia: el estado vigente de cada estación, una fila por cada cambio y el resumen de cada
+lectura. Cada estación queda con su alcaldía, con los mismos contornos del INEGI que usan los focos. Rutas nuevas:
+`/api/v1/ecobici/ahora`, `/api/v1/ecobici/serie` y `/api/v1/ecobici/estaciones/{estacion}`. No está desplegada.
+
+**Por qué esta fuente.** Hasta hoy ninguna fuente externa del observatorio estaba en clase: focos de calor, sismos y las
+estaciones del clima quedan fuera por su fuente, y aeronaves, por el cupo de la llave gratuita. ECOBICI publica su propio
+reloj en cada respuesta (`last_updated` y `ttl`) y no declara cupo. Con eso el protocolo tiene los tres casos: fuera de
+clase por la fuente, fuera de clase por el cupo y dentro.
+
+**Lo medido** (7 de diciembre de 2026, de 04:10 a 04:28 UTC; domingo 6 por la noche en la Ciudad de México).
+- La fuente declara `ttl` de 10 segundos. En siete lecturas cada 12 segundos, `last_updated` avanzó 11, 11, 22, 11, 12 y 11.
+- 677 estaciones y 18,203 anclajes. A las 04:27: 6,153 bicicletas disponibles, 1,193 ancladas no disponibles, 10,853
+  anclajes libres y 4 descompuestos; 675 estaciones rentando. En las 677, la capacidad es exactamente la suma de
+  bicicletas y anclajes.
+- Por alcaldía: Cuauhtémoc 242 estaciones, Benito Juárez 213, Miguel Hidalgo 140, Coyoacán 37, Azcapotzalco 28 y Álvaro
+  Obregón 17. Ninguna asignada por cercanía a un borde. El cruce de las 677 tardó 6 ms.
+- Tres lecturas reales con `pruebas/en-vivo-ecobici.mjs` (04:27:00, :20 y :40): la fuente se había actualizado 10, 8 y 6
+  segundos antes; cambiaron 9 y 15 estaciones; cada lectura tardó de 192 a 451 ms, y la primera, con la ficha, 1,124 ms.
+
+**Decisiones.**
+- *Refresco de 20 segundos y no de 30.* Con tres lecturas por minuto, una fallida deja 40 segundos entre refrescos y el
+  dato sigue en clase; con dos, una sola falla lo saca.
+- *El reloj de la fuente se hace cumplir.* Se declaran 30 segundos (la fuente dice 10; se vio un hueco de 22). Una respuesta
+  cuya actualización tiene más de 60 segundos falla como lectura: el observatorio no reporta como dato por minuto lo que la
+  fuente dejó de mover.
+- *Solo cambios.* Guardar las 677 estaciones en cada lectura serían casi tres millones de filas al día. El último reporte
+  de una estación cambia sin que cambie su estado, y eso no se cuenta como cambio.
+- *La licencia se dice como es.* La fuente no declara ninguna: el campo del archivo viene vacío y los términos del sitio
+  tratan de la renta de bicicletas. La ficha lo publica así.
+
+**Evidencia.** `npm test`: 85 pruebas, todas pasan (69 de antes y 16 que suma esta fuente). Con el pulso de producción
+cargado en las pruebas, 68 minutos de lecturas dejan el dato en clase DPM con un peor intervalo de 20,250 ms y la
+comprobación coincide (180 refrescos vistos y 180 reportados en la hora); con una lectura fallida de cada tres sigue en
+clase (39,750 ms), y un minuto entero sin leer lo saca. `tsc --noEmit` sin errores.
+
+**Lectura de verdad dentro de workerd** (`wrangler dev --local --test-scheduled`, 04:25 UTC): tres lecturas correctas en el
+minuto (04:25:02, :20 y :40), la ficha de 677 estaciones leída y cruzada con sus alcaldías dentro de workerd, y las tres
+rutas respondiendo: 677 estaciones, 6,148 bicicletas, `Cache-Control: public, max-age=10`, 404 para una estación que no
+existe y la cara de comprobación con sus refrescos.
+
+**Sin probar.** La lectura desde la red de Cloudflare (la prueba local sale por la conexión de esta máquina). Un día
+completo: cuántas filas de cambios se guardan y si la fuente sostiene su reloj en horas pico. El peso de
+`/api/v1/ecobici/ahora`, que con las 677 estaciones ronda los 285 KB sin comprimir.
+
+**Pendiente inmediato.** Crear las tablas de `src/ecobici/schema.sql` en `datosmexico-api-plataforma` y desplegar, con
+autorización del CEO. Después de un día en producción, medir el crecimiento de `ecobici_cambios` y decidir si hace falta un
+resumen por hora y estación.
