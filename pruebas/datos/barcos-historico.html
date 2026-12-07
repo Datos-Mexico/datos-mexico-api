@@ -1,0 +1,215 @@
+
+
+<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Transitional//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-transitional.dtd">
+<html xmlns="http://www.w3.org/1999/xhtml" lang="es">
+<head id="Head1"><meta charset="utf-8" /><meta name="keywords" content="MediPort, Medi-Port, Administracion, Portuaria, Integral, Veracruz" /><meta http-equiv="X-UA-Compatible" content="IE=edge" /><meta name="viewport" content="width=device-width, initial-scale=1" /><title>
+	MEDI-PORT El Puerto En Tu Oficina - Módulo de Información Portuaria, México.
+
+</title><link rel="shortcut icon" href="../Imagenes/logoAPI.png" /><link href="https://framework-gb.cdn.gob.mx/assets/styles/main.css" rel="stylesheet" />
+
+    <link rel="stylesheet" href="https://www.mediport.com.mx/mediportV2/Styles/style.css" />
+
+    <link rel="stylesheet" href="../Styles/style.css" /></head>
+<body>
+    <form method="post" action="./HistoricoBuques.aspx" id="form1" class="page">
+
+    <div class="container">
+
+    <title>Histórico de Buques</title>
+
+    <br />
+    <div class="header">
+        <h1>🚢 Histórico de Buques</h1>
+        <p>Sistema de Consulta Portuaria</p>
+    </div>
+
+    <div class="container">
+        <div class="controls-panel">
+            <div class="search-container">
+                <input type="text"
+                    id="searchInput"
+                    class="search-input"
+                    placeholder="Buscar en todas las columnas..."
+                    onkeyup="filterTable()" />
+                <span class="search-icon">🔍</span>
+            </div>
+
+            <input type="submit" name="ctl00$ContentPlaceHolder1$btnExportarExcel" value="📊 Exportar a Excel" id="ContentPlaceHolder1_btnExportarExcel" class="btn-export" />
+
+            <span style="color: #666;">Total de registros:
+                <span id="ContentPlaceHolder1_lblTotalRegistros" style="font-weight: bold; color: #8B1538;">2109</span>
+            </span>
+        </div>
+
+        <div class="grid-container">
+            <div>
+	<table class="gridview" cellspacing="0" rules="all" border="1" id="ContentPlaceHolder1_gvHistoricoBuques">
+		<tr>
+			<th scope="col">Viaje</th><th scope="col">Registro Aduana</th><th scope="col">Nombre del Buque</th><th scope="col">Nombre del Muelle</th><th scope="col">Pa&#237;s</th><th scope="col">Eslora</th><th scope="col">Calado</th><th scope="col">DC</th><th scope="col">Descripci&#243;n Carga</th><th scope="col">Toneladas</th><th scope="col">Origen</th><th scope="col">Maniobrista</th><th scope="col">Nombre Naviera</th><th scope="col">ETA</th><th scope="col">MANIF</th><th scope="col">Planea</th><th scope="col">TRB</th><th scope="col">Arribo</th><th scope="col">ETF</th><th scope="col">Inicio Fondeo</th><th scope="col">Fin Fondeo</th><th scope="col">Atraque</th><th scope="col">Desatraque</th><th scope="col">Cruce escollera salida</th>
+		</tr><tr>
+			<td>252075</td><td>1993</td><td> GREENWICH PARK</td><td>7 E</td><td>LIBERIA</td><td>146.19</td><td>8</td><td>DC</td><td> </td><td>15136/0</td><td>GUATEMALA</td><td>EXCELLENCE</td><td>MERITUS</td><td>31/12/2025 00:00</td><td>S</td><td>S</td><td>11987</td><td>31/12/2025 15:30</td><td>08/01/2026 10:00</td><td>06/01/2026 17:48</td><td>08/01/2026 14:36</td><td>02/01/2026 14:20</td><td>06/01/2026 16:29</td><td>09/01/2026 0:16</td>
+		</tr><tr>
+			<td>252075</td><td>1993</td><td> GREENWICH PARK</td><td>7 E</td><td>LIBERIA</td><td>146.19</td><td>8</td><td>DC</td><td> </td><td>15136/0</td><td>GUATEMALA</td><td>EXCELLENCE</td><td>MERITUS</td><td>31/12/2025 00:00</td><td>S</td><td>S</td><td>11987</td><td>31/12/2025 15:30</td><td>08/01/2026 10:00</td><td>06/01/2026 17:48</td><td>08/01/2026 14:36</td><td>08/01/2026 15:35</td><td>08/01/2026 23:48</td><td>09/01/2026 0:16</td>
+		</tr><tr>
+			<td>251926</td><td>1985</td><td>FEDERAL INDIANA</td><td>16 BAHIA NORTE</td><td>ISLAS MARSHALL</td><td>199.98</td><td>11</td><td>DC</td><td> </td><td>21050/0</td><td>CANADA</td><td>PETRA S.A DE C.V</td><td>MARITIMEX</td><td>27/12/2025 00:00</td><td>S</td><td>S</td><td>21043</td><td>26/12/2025 22:12</td><td>05/01/2026 18:00</td><td>31/12/2025 16:00</td><td>04/01/2026 09:17</td><td>27/12/2025 0:33</td><td>28/12/2025 15:09</td><td>07/01/2026 5:53</td>
+		</tr><tr>
+			<td>251926</td><td>1985</td><td>FEDERAL INDIANA</td><td>4 SP</td><td>ISLAS MARSHALL</td><td>199.98</td><td>11</td><td>DC</td><td> </td><td>21050/0</td><td>CANADA</td><td>PETRA S.A DE C.V</td><td>MARITIMEX</td><td>27/12/2025 00:00</td><td>S</td><td>S</td><td>21043</td><td>26/12/2025 22:12</td><td>05/01/2026 18:00</td><td>31/12/2025 16:00</td><td>04/01/2026 09:17</td><td>04/01/2026 10:45</td><td>07/01/2026 5:37</td><td>07/01/2026 5:53</td>
+		</tr><tr>
+			<td>252001</td><td>1950</td><td>SOUNION</td><td>8 ESTE</td><td>PANAMA</td><td>199.90</td><td>11.39</td><td>DC</td><td> </td><td>48971/0</td><td>ESTADOS UNIDOS DE AMERICA</td><td>CARGILL</td><td>NAVECOPA</td><td>20/12/2025 00:00</td><td>S</td><td>S</td><td>34520</td><td>21/12/2025 19:00</td><td>04/01/2026 18:00</td><td>&nbsp;</td><td>&nbsp;</td><td>21/12/2025 21:30</td><td>04/01/2026 17:08</td><td>04/01/2026 17:34</td>
+		</tr><tr>
+			<td>251953</td><td>1894</td><td>BICENTENARIO</td><td>PEMEX PTE</td><td>MEXICO</td><td>183.09</td><td>7.60</td><td>D/C</td><td>4,600 BLS PREMIUM
+NO DESCARGARA EN EL P</td><td>46/46</td><td>MEXICO</td><td>PEMX/</td><td>PEMEX LOGISTICA</td><td>11/12/2025 00:00</td><td>N</td><td>N</td><td>29832</td><td>11/12/2025 3:00</td><td>12/12/2025 07:30</td><td>&nbsp;</td><td>&nbsp;</td><td>11/12/2025 7:55</td><td>12/12/2025 13:00</td><td>12/12/2025 13:15</td>
+		</tr><tr>
+			<td>261825</td><td>1789</td><td>NOCTURNE</td><td>N/D</td><td>ISLAS MARSHALL</td><td>180.15</td><td>6.90</td><td>DC</td><td> </td><td>6614/0</td><td>GUATEMALA</td><td>EXCELLENCE</td><td>N/D</td><td>07/12/2026 00:00</td><td>S</td><td>S</td><td>22988</td><td>07/12/2026 5:00</td><td>08/12/2026 14:00</td><td>&nbsp;</td><td>&nbsp;</td><td>N/D N/D</td><td> </td><td> </td>
+		</tr><tr>
+			<td>261801</td><td>1788</td><td>OOCL BREMERHAVEN</td><td>N/D</td><td>LIBERIA</td><td>254.94</td><td>12.80</td><td>D/C</td><td>CONTENEDORES</td><td>500/500</td><td>ALEMANIA</td><td>ICAVE/</td><td>N/D</td><td>07/12/2026 00:00</td><td>S</td><td>N</td><td>57907</td><td>07/12/2026 4:18</td><td>07/12/2026 22:00</td><td>&nbsp;</td><td>&nbsp;</td><td>N/D N/D</td><td> </td><td> </td>
+		</tr><tr>
+			<td>261755</td><td>1787</td><td>FRONTIER ACE</td><td>N/D</td><td>JAPON</td><td>189.45</td><td>8.55</td><td>DC</td><td>AUTOMOVILES</td><td>5566/5391</td><td>ESTADOS UNIDOS DE AMERICA</td><td>CPV/CPV</td><td>N/D</td><td>07/12/2026 00:00</td><td>S</td><td>S</td><td>52308</td><td>07/12/2026 2:30</td><td>10/12/2026 02:00</td><td>&nbsp;</td><td>&nbsp;</td><td>N/D N/D</td><td> </td><td> </td>
+		</tr><tr>
+			<td>261832</td><td>1786</td><td>ORION OCEAN</td><td>2 N</td><td>PANAMA</td><td>199.98</td><td>9.10</td><td>DC</td><td> </td><td>3631/0</td><td>SINGAPUR</td><td>CICE</td><td>TRANSMARINE</td><td>06/12/2026 00:00</td><td>S</td><td>S</td><td>34800</td><td>06/12/2026 16:00</td><td>07/12/2026 10:00</td><td>&nbsp;</td><td>&nbsp;</td><td>06/12/2026 20:23</td><td> </td><td> </td>
+		</tr><tr>
+			<td>261811</td><td>1785</td><td>PANAMA EXPRESS</td><td>13 BAHIA NORTE</td><td>ISLAS MARSHALL</td><td>270.07</td><td>13.30</td><td>D/C</td><td>CONTENEDORES ESPECIALIZADA</td><td>900/900</td><td>MARRUECOS</td><td>ICAVE/</td><td>TRANSPAC</td><td>06/12/2026 00:00</td><td>S</td><td>N</td><td>71021</td><td>06/12/2026 5:30</td><td>07/12/2026 08:00</td><td>&nbsp;</td><td>&nbsp;</td><td>06/12/2026 8:58</td><td> </td><td> </td>
+		</tr><tr>
+			<td>261726</td><td>1784</td><td>KOTKA</td><td>14 BAHIA NORTE</td><td>LIBERIA</td><td>318.24</td><td>12</td><td>D/C</td><td>MERCANCIA GENERAL EN CONTENEDORES</td><td>1000/1000</td><td>ESTADOS UNIDOS DE AMERICA</td><td>ICAVE/</td><td>MSC</td><td>06/12/2026 00:00</td><td>S</td><td>N</td><td>81488</td><td>06/12/2026 2:45</td><td>06/12/2026 20:00</td><td>&nbsp;</td><td>&nbsp;</td><td>06/12/2026 5:59</td><td>06/12/2026 17:42</td><td>06/12/2026 18:20</td>
+		</tr><tr>
+			<td>261819</td><td>1783</td><td>BBC MINNESOTA</td><td>2 S</td><td>LIBERIA</td><td>138.07</td><td>4</td><td>DC</td><td> </td><td>0/5611</td><td>MEXICO</td><td>CICE</td><td>CH MARITIME</td><td>05/12/2026 00:00</td><td>N</td><td>S</td><td>9611</td><td>05/12/2026 17:00</td><td>10/12/2026 23:00</td><td>&nbsp;</td><td>&nbsp;</td><td>05/12/2026 18:13</td><td> </td><td> </td>
+		</tr><tr>
+			<td>261817</td><td>1782</td><td>AMALIA</td><td>N/D</td><td>MALTA</td><td>179.91</td><td>9.68</td><td>DC</td><td> </td><td>33000/0</td><td>ESTADOS UNIDOS DE AMERICA</td><td>SIPPB</td><td>N/D</td><td>05/12/2026 00:00</td><td>S</td><td>S</td><td>22223</td><td>05/12/2026 12:00</td><td>10/12/2026 17:00</td><td>05/12/2026 14:05</td><td>07/12/2026 00:12</td><td>N/D N/D</td><td> </td><td> </td>
+		</tr><tr>
+			<td>261813</td><td>1779</td><td>CLEAN ENERGY</td><td>N/D</td><td>REP&#218;BLICA DE VANUATU</td><td>76.81</td><td>3.20</td><td>D/C</td><td> </td><td>0/0</td><td>HONDURAS</td><td>TNG/</td><td>N/D</td><td>04/12/2026 00:00</td><td>N</td><td>N</td><td>2047</td><td>04/12/2026 19:00</td><td>12/12/2026 23:59</td><td>05/12/2026 00:30</td><td>07/12/2026 00:40</td><td>N/D N/D</td><td> </td><td> </td>
+		</tr><tr>
+			<td>261808</td><td>1778</td><td>ARAMIS</td><td>N/D</td><td>ISLAS MARSHALL</td><td>190</td><td>10.08</td><td>DC</td><td> </td><td>41579/0</td><td>ESTADOS UNIDOS DE AMERICA</td><td>CICE</td><td>N/D</td><td>04/12/2026 00:00</td><td>S</td><td>S</td><td>31541</td><td>04/12/2026 16:30</td><td>10/12/2026 10:00</td><td>04/12/2026 19:15</td><td>07/12/2026 00:29</td><td>N/D N/D</td><td> </td><td> </td>
+		</tr><tr>
+			<td>261754</td><td>1776</td><td>ASALET</td><td>5 S</td><td>LIBERIA</td><td>169.37</td><td>7</td><td>DC</td><td> </td><td>10005/0</td><td>ARGENTINA</td><td>TCE</td><td>TWIN MARINE DE MEXICO</td><td>04/12/2026 00:00</td><td>S</td><td>S</td><td>17025</td><td>04/12/2026 6:15</td><td>07/12/2026 06:00</td><td>04/12/2026 07:35</td><td>05/12/2026 06:10</td><td>05/12/2026 7:45</td><td> </td><td> </td>
+		</tr><tr>
+			<td>261747</td><td>1763</td><td>TORRENS</td><td>6 N</td><td>MALTA</td><td>199.99</td><td>9.50</td><td>DC</td><td>CARGA GRAL;CARGA GRAL;CARGA GRAL;CARGA GRAL;CARGA GRAL/AUTOMOVILES</td><td>505/1177</td><td>PANAMA</td><td>CICE/CPV</td><td>TRANSMARINE</td><td>03/12/2026 00:00</td><td>S</td><td>S</td><td>61482</td><td>02/12/2026 1:00</td><td>03/12/2026 14:00</td><td>&nbsp;</td><td>&nbsp;</td><td>03/12/2026 11:35</td><td>04/12/2026 10:07</td><td>04/12/2026 10:28</td>
+		</tr><tr>
+			<td>261798</td><td>1760</td><td>TALI</td><td>N/D</td><td>FINLANDIA</td><td>137.15</td><td>5.14</td><td>DC</td><td> </td><td>8253/0</td><td>GROELANDIA </td><td>OPEVER</td><td>N/D</td><td>01/12/2026 00:00</td><td>S</td><td>S</td><td>10098</td><td>01/12/2026 13:15</td><td>05/12/2026 16:00</td><td>01/12/2026 15:25</td><td>07/12/2026 00:27</td><td>N/D N/D</td><td> </td><td> </td>
+		</tr><tr>
+			<td>261796</td><td>1754</td><td>DESERT VIRTUE</td><td>16 BAHIA NORTE</td><td>GRECIA</td><td>199.98</td><td>13.20</td><td>DC</td><td> </td><td>60500/0</td><td>ESTADOS UNIDOS DE AMERICA</td><td>PETRA S.A DE C.V</td><td>MARITIMEX</td><td>30/11/2026 00:00</td><td>S</td><td>S</td><td>35805</td><td>30/11/2026 6:00</td><td>06/12/2026 06:00</td><td>&nbsp;</td><td>&nbsp;</td><td>01/12/2026 5:51</td><td>06/12/2026 22:09</td><td> </td>
+		</tr><tr>
+			<td>261807</td><td>1750</td><td>NALUHU</td><td>N/D</td><td>PANAMA</td><td>189.99</td><td>11.59</td><td>DC</td><td> </td><td>44120/0</td><td>ESTADOS UNIDOS DE AMERICA</td><td>CARGILL</td><td>N/D</td><td>29/11/2026 00:00</td><td>S</td><td>S</td><td>32315</td><td>29/11/2026 1:00</td><td>05/12/2026 19:00</td><td>02/12/2026 11:00</td><td>07/12/2026 00:20</td><td>N/D N/D</td><td> </td><td> </td>
+		</tr><tr>
+			<td>261776</td><td>1747</td><td>SIDER MOMPOX</td><td>1 S</td><td>PANAMA</td><td>138.90</td><td>7.20</td><td>DC</td><td> </td><td>0/10527</td><td>HAITI</td><td>CICE</td><td>ROVESA</td><td>28/11/2026 00:00</td><td>N</td><td>S</td><td>9989</td><td>28/11/2026 12:30</td><td>06/12/2026 22:00</td><td>28/11/2026 13:42</td><td>29/11/2026 16:13</td><td>29/11/2026 18:00</td><td> </td><td> </td>
+		</tr><tr>
+			<td>261716</td><td>1737</td><td>SILVERFJORD</td><td>2 N</td><td>ISLAS MARSHALL</td><td>179.99</td><td>8</td><td>DC</td><td>CARGA GRAL;CARGA GRAL;CARGA GRAL;GRANEL AGRICOLA ESPECIALIZADO;GRANEL AGRICOLA ESPECIALIZADO/Bandas para eslingar</td><td>6655/0</td><td>ALEMANIA</td><td>CICE/CICE</td><td>TWIN MARINE DE MEXICO</td><td>26/11/2026 00:00</td><td>S</td><td>S</td><td>25303</td><td>26/11/2026 15:30</td><td>08/12/2026 15:00</td><td>27/11/2026 18:54</td><td>29/11/2026 19:54</td><td>26/11/2026 17:50</td><td>27/11/2026 17:37</td><td> </td>
+		</tr><tr>
+			<td>261716</td><td>1737</td><td>SILVERFJORD</td><td>4 NP</td><td>ISLAS MARSHALL</td><td>179.99</td><td>8</td><td>DC</td><td>CARGA GRAL;CARGA GRAL;CARGA GRAL;GRANEL AGRICOLA ESPECIALIZADO;GRANEL AGRICOLA ESPECIALIZADO/Bandas para eslingar</td><td>6655/0</td><td>ALEMANIA</td><td>CICE/CICE</td><td>TWIN MARINE DE MEXICO</td><td>26/11/2026 00:00</td><td>S</td><td>S</td><td>25303</td><td>26/11/2026 15:30</td><td>08/12/2026 15:00</td><td>27/11/2026 18:54</td><td>29/11/2026 19:54</td><td>05/12/2026 3:03</td><td> </td><td> </td>
+		</tr><tr>
+			<td>261743</td><td>1731</td><td>LMZ VEGA</td><td>9 SUR</td><td>ISLAS MARSHALL</td><td>189.99</td><td>11.75</td><td>DC</td><td> </td><td>47840/0</td><td>RUSIA</td><td>CARGILL</td><td>NAVECOPA</td><td>25/11/2026 00:00</td><td>S</td><td>S</td><td>32983</td><td>25/11/2026 16:00</td><td>20/12/2026 20:00</td><td>&nbsp;</td><td>&nbsp;</td><td>28/11/2026 23:55</td><td> </td><td> </td>
+		</tr><tr>
+			<td>261761</td><td>1728</td><td>CHIPOL CHANGJIANG</td><td>11 BAHIA NORTE</td><td>HONG KONG</td><td>188.34</td><td>5.70</td><td>DC</td><td> </td><td>44/0</td><td>ESTADOS UNIDOS DE AMERICA</td><td>CICE O+C</td><td>MEXSEAPORT</td><td>23/11/2026 00:00</td><td>S</td><td>S</td><td>25471</td><td>23/11/2026 14:45</td><td>26/11/2026 06:00</td><td>&nbsp;</td><td>&nbsp;</td><td>24/11/2026 9:46</td><td>27/11/2026 12:10</td><td>27/11/2026 12:24</td>
+		</tr><tr>
+			<td>261712</td><td>1704</td><td>EBANO</td><td>4 SR</td><td>MEXICO</td><td>90.92</td><td>3.90</td><td>D/C</td><td> </td><td>0/0</td><td>MEXICO</td><td>TNG/</td><td>CEVERTAM, S.A. DE C.V.</td><td>19/11/2026 00:00</td><td>N</td><td>N</td><td>7217</td><td>19/11/2026 13:00</td><td>15/01/2027 23:00</td><td>&nbsp;</td><td>&nbsp;</td><td>22/11/2026 8:29</td><td>01/12/2026 9:11</td><td> </td>
+		</tr><tr>
+			<td>261712</td><td>1704</td><td>EBANO</td><td>DIQUE N?5 NORTE</td><td>MEXICO</td><td>90.92</td><td>3.90</td><td>D/C</td><td> </td><td>0/0</td><td>MEXICO</td><td>TNG/</td><td>CEVERTAM, S.A. DE C.V.</td><td>19/11/2026 00:00</td><td>N</td><td>N</td><td>7217</td><td>19/11/2026 13:00</td><td>15/01/2027 23:00</td><td>&nbsp;</td><td>&nbsp;</td><td>01/12/2026 9:50</td><td> </td><td> </td>
+		</tr><tr>
+			<td>261712</td><td>1704</td><td>EBANO</td><td>ALIST. OTE CENTRO</td><td>MEXICO</td><td>90.92</td><td>3.90</td><td>D/C</td><td> </td><td>0/0</td><td>MEXICO</td><td>TNG/</td><td>CEVERTAM, S.A. DE C.V.</td><td>19/11/2026 00:00</td><td>N</td><td>N</td><td>7217</td><td>19/11/2026 13:00</td><td>15/01/2027 23:00</td><td>&nbsp;</td><td>&nbsp;</td><td>19/11/2026 14:50</td><td>22/11/2026 8:00</td><td> </td>
+		</tr><tr>
+			<td>261737</td><td>1690</td><td>CAPTAIN D</td><td>4 SP</td><td>ISLAS MARSHALL</td><td>176.99</td><td>10.20</td><td>DC</td><td> </td><td>33780/0</td><td>ESTADOS UNIDOS DE AMERICA</td><td>SIPPB</td><td>ADMINISTRADORA MARITIMA TMM</td><td>15/11/2026 00:00</td><td>S</td><td>S</td><td>22457</td><td>15/11/2026 17:30</td><td>07/12/2026 12:00</td><td>15/11/2026 20:00</td><td>23/11/2026 13:30</td><td>27/11/2026 14:16</td><td> </td><td> </td>
+		</tr><tr>
+			<td>261639</td><td>1670</td><td>MSC KEY F</td><td>12 BAHIA NORTE</td><td>CHIPRE</td><td>147.90</td><td>10</td><td>DC</td><td>CONTENEDORES CONVENCIONAL</td><td>8376/246</td><td>PANAMA</td><td>CICE O+C/CICE O+C</td><td>MSC</td><td>11/11/2026 00:00</td><td>S</td><td>S</td><td>9954</td><td>11/11/2026 23:00</td><td>12/11/2026 07:00</td><td>&nbsp;</td><td>&nbsp;</td><td>12/11/2026 1:31</td><td>13/11/2026 9:53</td><td>13/11/2026 10:17</td>
+		</tr><tr>
+			<td>261689</td><td>1618</td><td>STI ST CHARLES</td><td>PEMEX PTE</td><td>ISLAS MARSHALL</td><td>183</td><td>8</td><td>D/C</td><td> </td><td>20000/0</td><td>ESTADOS UNIDOS DE AMERICA</td><td>PEMX/</td><td>MERITUS</td><td>03/11/2026 00:00</td><td>S</td><td>N</td><td>29767</td><td>03/11/2026 2:30</td><td>28/11/2026 10:00</td><td>03/11/2026 22:36</td><td>10/11/2026 07:48</td><td>20/11/2026 12:43</td><td>23/11/2026 8:12</td><td>27/11/2026 21:23</td>
+		</tr><tr>
+			<td>261554</td><td>1582</td><td>MARTY J.</td><td>DIQUE N5 SUR</td><td>ESTADOS UNIDOS DE AMERICA</td><td>121.92</td><td>4</td><td>D/C</td><td> </td><td>0/0</td><td>ESTADOS UNIDOS DE AMERICA</td><td>TNG/</td><td>MARITIMEX</td><td>26/10/2026 00:00</td><td>N</td><td>N</td><td>8504</td><td>26/10/2026 11:00</td><td>26/12/2026 06:00</td><td>&nbsp;</td><td>&nbsp;</td><td>01/12/2026 12:10</td><td> </td><td> </td>
+		</tr><tr>
+			<td>261554</td><td>1582</td><td>MARTY J.</td><td>REP. NAV. PTE CENTRO</td><td>ESTADOS UNIDOS DE AMERICA</td><td>121.92</td><td>4</td><td>D/C</td><td> </td><td>0/0</td><td>ESTADOS UNIDOS DE AMERICA</td><td>TNG/</td><td>MARITIMEX</td><td>26/10/2026 00:00</td><td>N</td><td>N</td><td>8504</td><td>26/10/2026 11:00</td><td>26/12/2026 06:00</td><td>&nbsp;</td><td>&nbsp;</td><td>26/10/2026 12:49</td><td>01/12/2026 11:27</td><td> </td>
+		</tr><tr>
+			<td>261511</td><td>1562</td><td>VIKING PASSERO</td><td>7 E</td><td>ISLAS MARSHALL</td><td>182.80</td><td>6.90</td><td>DC</td><td>AUTOMOVILES/CARGA GRAL;CARGA GRAL;AUTOMOVILES;AUTOMOVILES</td><td>4/2428</td><td>GUATEMALA</td><td>SSA/SSA,CPV</td><td>MERITUS</td><td>23/10/2026 00:00</td><td>S</td><td>S</td><td>47053</td><td>23/10/2026 12:00</td><td>29/10/2026 09:00</td><td>&nbsp;</td><td>&nbsp;</td><td>28/10/2026 12:47</td><td>29/10/2026 17:04</td><td>29/10/2026 17:23</td>
+		</tr><tr>
+			<td>261530</td><td>1545</td><td>TORINO</td><td>N/D</td><td>MALTA</td><td>199.99</td><td>8.60</td><td>D/C</td><td>AUTOMOVILES</td><td>500/500</td><td>PANAMA</td><td>CICE/CPV/SSA/</td><td>N/D</td><td>21/10/2026 00:00</td><td>S</td><td>N</td><td>61328</td><td>21/10/2026 6:00</td><td>22/10/2026 06:00</td><td>&nbsp;</td><td>&nbsp;</td><td>N/D N/D</td><td> </td><td> </td>
+		</tr><tr>
+			<td>261573</td><td>1537</td><td>COSTA RICA EXPRESS</td><td>N/D</td><td>ISLAS MARSHALL</td><td>270.07</td><td>12</td><td>D/C</td><td>CONTENEDORES ESPECIALIZADA</td><td>350/350</td><td>COLOMBIA</td><td>ICAVE/</td><td>N/D</td><td>17/10/2026 00:00</td><td>S</td><td>N</td><td>71021</td><td>19/10/2026 5:00</td><td>18/10/2026 19:00</td><td>&nbsp;</td><td>&nbsp;</td><td>N/D N/D</td><td> </td><td> </td>
+		</tr><tr>
+			<td>261477</td><td>1533</td><td>MSC LYON</td><td>N/D</td><td>LIBERIA</td><td>272.26</td><td>12</td><td>DC</td><td>CONTENEDORES CONVENCIONAL</td><td>11200/1210</td><td>MEXICO</td><td>CICE O+C/CICE O+C</td><td>N/D</td><td>22/10/2026 00:00</td><td>N</td><td>S</td><td>74875</td><td>16/10/2026 19:00</td><td>23/10/2026 12:00</td><td>&nbsp;</td><td>&nbsp;</td><td>N/D N/D</td><td> </td><td> </td>
+		</tr><tr>
+			<td>261460</td><td>1501</td><td>CONTSHIP ART</td><td>11 BAHIA NORTE</td><td>CHIPRE</td><td>147.90</td><td>7.10</td><td>DC</td><td>CONTENEDORES CONVENCIONAL</td><td>489/4214</td><td>MEXICO</td><td>CICE O+C/CICE O+C</td><td>ALTAMARITIMA</td><td>11/10/2026 00:00</td><td>S</td><td>S</td><td>9932</td><td>12/10/2026 4:30</td><td>12/10/2026 13:00</td><td>&nbsp;</td><td>&nbsp;</td><td>12/10/2026 5:38</td><td>12/10/2026 20:06</td><td>12/10/2026 20:32</td>
+		</tr><tr>
+			<td>261538</td><td>1489</td><td>SAAM ZAPOTECA</td><td>4 E</td><td>MEXICO</td><td>28.56</td><td>2.50</td><td>D/C</td><td> </td><td>0/0</td><td>MEXICO</td><td> </td><td>CEVERTAM, S.A. DE C.V.</td><td>09/10/2026 00:00</td><td>N</td><td>N</td><td>315</td><td>09/10/2026 13:18</td><td>09/12/2026 22:00</td><td>&nbsp;</td><td>&nbsp;</td><td>13/11/2026 13:10</td><td> </td><td> </td>
+		</tr><tr>
+			<td>261538</td><td>1489</td><td>SAAM ZAPOTECA</td><td>TURISTICO</td><td>MEXICO</td><td>28.56</td><td>2.50</td><td>D/C</td><td> </td><td>0/0</td><td>MEXICO</td><td> </td><td>CEVERTAM, S.A. DE C.V.</td><td>09/10/2026 00:00</td><td>N</td><td>N</td><td>315</td><td>09/10/2026 13:18</td><td>09/12/2026 22:00</td><td>&nbsp;</td><td>&nbsp;</td><td>09/10/2026 14:00</td><td>13/11/2026 13:00</td><td> </td>
+		</tr><tr>
+			<td>261369</td><td>1444</td><td>MELINA</td><td>12 BAHIA NORTE</td><td>ISLAS MARSHALL</td><td>260.05</td><td>9.30</td><td>DC</td><td>CONTENEDORES CONVENCIONAL</td><td>6171/4075</td><td>JAMAICA</td><td>CICE O+C/CICE O+C</td><td>ALTAMARITIMA</td><td>30/09/2026 00:00</td><td>S</td><td>S</td><td>40030</td><td>30/09/2026 6:00</td><td>30/09/2026 23:00</td><td>&nbsp;</td><td>&nbsp;</td><td>30/09/2026 7:41</td><td>30/09/2026 19:08</td><td>30/09/2026 19:32</td>
+		</tr><tr>
+			<td>261244</td><td>1388</td><td>DONINGTON</td><td>7 E</td><td>LIBERIA</td><td>199.96</td><td>8.50</td><td>DC</td><td>CARGA GRAL;CARGA GRAL;AUTOMOVILES;CARGA GRAL;CARGA GRAL;AUTOMOVILES;AUTOMOVILES;AUTOMOVILES;AUTOMOVILES;AUTOMOVILES;AUTOMOVILES;AUTOMOVILES;AUTOMOVILES;AUTOMOVILES;AUTOMOVILES;AUTOMOVILES/VEHICULOS /MAQUINARIO CARGA GRAL.</td><td>3100/738</td><td>ESTADOS UNIDOS DE AMERICA</td><td>CPV/SSA,SSA</td><td>ROVESA</td><td>19/09/2026 00:00</td><td>S</td><td>S</td><td>72700</td><td>19/09/2026 20:30</td><td>20/09/2026 20:00</td><td>&nbsp;</td><td>&nbsp;</td><td>19/09/2026 22:24</td><td>21/09/2026 8:10</td><td>21/09/2026 8:21</td>
+		</tr><tr>
+			<td>261277</td><td>1329</td><td>PORTO KAGIO</td><td>14 BAHIA NORTE</td><td>LIBERIA</td><td>278.94</td><td>12.60</td><td>D/C</td><td>CONTENEDORES </td><td>500/500</td><td>ALEMANIA</td><td>ICAVE/</td><td>MARITIMEX</td><td>08/09/2026 00:00</td><td>S</td><td>N</td><td>66332</td><td>08/09/2026 5:00</td><td>09/09/2026 07:00</td><td>&nbsp;</td><td>&nbsp;</td><td>08/09/2026 7:00</td><td>10/09/2026 0:09</td><td>10/09/2026 0:43</td>
+		</tr><tr>
+			<td>261313</td><td>1280</td><td>STI MYTHIC</td><td>PEMEX OTE</td><td>ISLAS MARSHALL</td><td>183.07</td><td>8</td><td>D/C</td><td> </td><td>5000/0</td><td>MEXICO</td><td>PEMX/</td><td>MERITUS</td><td>28/08/2026 00:00</td><td>S</td><td>N</td><td>29991</td><td>28/08/2026 9:30</td><td>30/08/2026 20:00</td><td>&nbsp;</td><td>&nbsp;</td><td>28/08/2026 21:22</td><td>30/08/2026 10:44</td><td>30/08/2026 10:58</td>
+		</tr><tr>
+			<td>261238</td><td>1222</td><td>CENTURY ROYAL</td><td>9 NORTE</td><td>PANAMA</td><td>137.03</td><td>6.52</td><td>D/C</td><td> </td><td>0/11200</td><td>MEXICO</td><td>0/</td><td>TWIN MARINE DE MEXICO</td><td>17/08/2026 00:00</td><td>N</td><td>N</td><td>9993</td><td>17/08/2026 4:00</td><td>28/08/2026 01:00</td><td>17/08/2026 12:30</td><td>23/08/2026 10:06</td><td>23/08/2026 12:19</td><td>29/08/2026 18:11</td><td>29/08/2026 18:39</td>
+		</tr><tr>
+			<td>261178</td><td>1166</td><td>VALUE</td><td>13 BAHIA NORTE</td><td>MALTA</td><td>299.95</td><td>12</td><td>D/C</td><td>CONTENEDORES</td><td>1000/1000</td><td>ESTADOS UNIDOS DE AMERICA</td><td>ICAVE/</td><td>MSC</td><td>07/08/2026 00:00</td><td>S</td><td>N</td><td>95390</td><td>07/08/2026 4:00</td><td>08/08/2026 09:00</td><td>&nbsp;</td><td>&nbsp;</td><td>07/08/2026 13:47</td><td>08/08/2026 4:43</td><td>08/08/2026 5:12</td>
+		</tr><tr>
+			<td>261171</td><td>1149</td><td>SAAM KANAN</td><td>16 BAHIA NORTE</td><td>MEXICO</td><td>23.07</td><td>5.60</td><td>D/C</td><td> </td><td>0/0</td><td>GUADALUPE (DEPARTAMENTO DE)</td><td> </td><td>CEVERTAM, S.A. DE C.V.</td><td>04/08/2026 00:00</td><td>N</td><td>N</td><td>328</td><td>04/08/2026 11:00</td><td>04/09/2026 12:00</td><td>&nbsp;</td><td>&nbsp;</td><td>02/09/2026 14:20</td><td>04/09/2026 11:21</td><td> </td>
+		</tr><tr>
+			<td>261171</td><td>1149</td><td>SAAM KANAN</td><td>TURISTICO</td><td>MEXICO</td><td>23.07</td><td>5.60</td><td>D/C</td><td> </td><td>0/0</td><td>GUADALUPE (DEPARTAMENTO DE)</td><td> </td><td>CEVERTAM, S.A. DE C.V.</td><td>04/08/2026 00:00</td><td>N</td><td>N</td><td>328</td><td>04/08/2026 11:00</td><td>04/09/2026 12:00</td><td>&nbsp;</td><td>&nbsp;</td><td>20/08/2026 17:50</td><td>02/09/2026 13:30</td><td> </td>
+		</tr><tr>
+			<td>261171</td><td>1149</td><td>SAAM KANAN</td><td>TURISTICO</td><td>MEXICO</td><td>23.07</td><td>5.60</td><td>D/C</td><td> </td><td>0/0</td><td>GUADALUPE (DEPARTAMENTO DE)</td><td> </td><td>CEVERTAM, S.A. DE C.V.</td><td>04/08/2026 00:00</td><td>N</td><td>N</td><td>328</td><td>04/08/2026 11:00</td><td>04/09/2026 12:00</td><td>&nbsp;</td><td>&nbsp;</td><td>04/09/2026 12:00</td><td>21/09/2026 8:34</td><td> </td>
+		</tr><tr>
+			<td>261171</td><td>1149</td><td>SAAM KANAN</td><td>2 ESTE</td><td>MEXICO</td><td>23.07</td><td>5.60</td><td>D/C</td><td> </td><td>0/0</td><td>GUADALUPE (DEPARTAMENTO DE)</td><td> </td><td>CEVERTAM, S.A. DE C.V.</td><td>04/08/2026 00:00</td><td>N</td><td>N</td><td>328</td><td>04/08/2026 11:00</td><td>04/09/2026 12:00</td><td>&nbsp;</td><td>&nbsp;</td><td>04/08/2026 16:13</td><td>20/08/2026 17:45</td><td> </td>
+		</tr><tr>
+			<td>261171</td><td>1149</td><td>SAAM KANAN</td><td>16 BAHIA NORTE</td><td>MEXICO</td><td>23.07</td><td>5.60</td><td>D/C</td><td> </td><td>0/0</td><td>GUADALUPE (DEPARTAMENTO DE)</td><td> </td><td>CEVERTAM, S.A. DE C.V.</td><td>04/08/2026 00:00</td><td>N</td><td>N</td><td>328</td><td>04/08/2026 11:00</td><td>04/09/2026 12:00</td><td>&nbsp;</td><td>&nbsp;</td><td>21/09/2026 9:55</td><td> </td><td> </td>
+		</tr><tr>
+			<td>260981</td><td>1110</td><td>ORION I</td><td>ALIST. OTE SUR</td><td>MEXICO</td><td>58.70</td><td>2.50</td><td>D/C</td><td> </td><td>0/0</td><td>MEXICO</td><td>TNG/</td><td>ROVESA</td><td>28/07/2026 00:00</td><td>N</td><td>N</td><td>1523</td><td>28/07/2026 6:30</td><td>27/08/2026 15:00</td><td>&nbsp;</td><td>&nbsp;</td><td>25/08/2026 18:23</td><td>27/08/2026 17:40</td><td>27/08/2026 17:48</td>
+		</tr><tr>
+			<td>261046</td><td>1052</td><td>JAMAICA EXPRESS</td><td>13 BAHIA NORTE</td><td>ISLAS MARSHALL</td><td>270.90</td><td>13.40</td><td>D/C</td><td>CONTENEDORES ESPECIALIZADA</td><td>900/900</td><td>MARRUECOS</td><td>ICAVE/</td><td>TRANSPAC</td><td>16/07/2026 00:00</td><td>S</td><td>N</td><td>70704</td><td>16/07/2026 14:30</td><td>17/07/2026 15:00</td><td>&nbsp;</td><td>&nbsp;</td><td>16/07/2026 16:09</td><td>17/07/2026 15:07</td><td>17/07/2026 15:41</td>
+		</tr><tr>
+			<td>260950</td><td>995</td><td>IOLAOS</td><td>2 N</td><td>LIBERIA</td><td>199.90</td><td>8.98</td><td>DC</td><td> </td><td>15196/0</td><td>KOREA</td><td>CICE</td><td>TRANSMARINE</td><td>07/07/2026 00:00</td><td>S</td><td>S</td><td>36300</td><td>07/07/2026 15:00</td><td>10/07/2026 20:00</td><td>08/07/2026 11:18</td><td>09/07/2026 00:54</td><td>09/07/2026 2:20</td><td>11/07/2026 21:05</td><td>11/07/2026 21:26</td>
+		</tr><tr>
+			<td>260906</td><td>948</td><td>KOTKA</td><td>13 BAHIA NORTE</td><td>LIBERIA</td><td>318.24</td><td>12</td><td>DC</td><td>CONTENEDORES CONVENCIONAL</td><td>5068/1539</td><td>ESTADOS UNIDOS DE AMERICA</td><td>CICE O+C/CICE O+C</td><td>MSC</td><td>26/06/2026 00:00</td><td>S</td><td>S</td><td>81488</td><td>28/06/2026 8:00</td><td>27/06/2026 18:00</td><td>&nbsp;</td><td>&nbsp;</td><td>28/06/2026 16:50</td><td>29/06/2026 1:17</td><td>29/06/2026 1:40</td>
+		</tr><tr>
+			<td>260861</td><td>940</td><td>LONCOMILLA</td><td>11 BAHIA NORTE</td><td>LIBERIA</td><td>261.10</td><td>7.80</td><td>DC</td><td>CONTENEDORES CONVENCIONAL</td><td>4886/1494</td><td>JAMAICA</td><td>CICE O+C/CICE O+C</td><td>ALTAMARITIMA</td><td>25/06/2026 00:00</td><td>S</td><td>S</td><td>40541</td><td>25/06/2026 14:36</td><td>26/06/2026 08:00</td><td>&nbsp;</td><td>&nbsp;</td><td>25/06/2026 15:44</td><td>26/06/2026 8:10</td><td>26/06/2026 8:38</td>
+		</tr><tr>
+			<td>260833</td><td>885</td><td>KLEVEN</td><td>14 BAHIA NORTE</td><td>LIBERIA</td><td>318.24</td><td>12</td><td>D/C</td><td>MERCANCIA GENERAL EN CONTENEDORES/MERCANCIA GENERAL EN CONTENDORES</td><td>1000/1000</td><td>ESTADOS UNIDOS DE AMERICA</td><td>ICAVE/</td><td>MSC</td><td>14/06/2026 00:00</td><td>S</td><td>N</td><td>81488</td><td>15/06/2026 4:00</td><td>15/06/2026 20:00</td><td>&nbsp;</td><td>&nbsp;</td><td>15/06/2026 5:54</td><td>15/06/2026 20:14</td><td>15/06/2026 20:57</td>
+		</tr><tr>
+			<td>260811</td><td>830</td><td>TANZANITE</td><td>5 N</td><td>LIBERIA</td><td>189.99</td><td>11.99</td><td>DC</td><td> </td><td>45000/0</td><td>ESTADOS UNIDOS DE AMERICA</td><td>TCE</td><td>MERITUS</td><td>05/06/2026 00:00</td><td>S</td><td>S</td><td>32987</td><td>05/06/2026 10:30</td><td>13/06/2026 10:00</td><td>05/06/2026 14:10</td><td>06/06/2026 06:58</td><td>06/06/2026 8:16</td><td>14/06/2026 12:00</td><td>14/06/2026 12:19</td>
+		</tr><tr>
+			<td>260767</td><td>774</td><td>FENDI D</td><td>1 N</td><td>ESTADOS UNIDOS DE AMERICA</td><td>37.99</td><td>3.50</td><td>D/C</td><td> </td><td>0/0</td><td>ESTADOS UNIDOS DE AMERICA</td><td>TNG/</td><td>ISS MARINE</td><td>25/05/2026 00:00</td><td>N</td><td>N</td><td>713</td><td>25/05/2026 0:01</td><td>15/07/2026 09:00</td><td>25/05/2026 18:40</td><td>26/05/2026 15:58</td><td>08/07/2026 11:43</td><td>08/07/2026 17:07</td><td>08/07/2026 17:18</td>
+		</tr><tr>
+			<td>260600</td><td>723</td><td>MSC ALICANTE VI</td><td>14 BAHIA NORTE</td><td>PORTUGAL</td><td>270.40</td><td>11</td><td>D/C</td><td>MERCANCIA GENERAL EN CONTENEDORES</td><td>1000/1000</td><td>BAHAMAS</td><td>ICAVE/</td><td>MSC</td><td>17/05/2026 00:00</td><td>S</td><td>N</td><td>61870</td><td>17/05/2026 2:30</td><td>18/05/2026 02:00</td><td>&nbsp;</td><td>&nbsp;</td><td>17/05/2026 4:11</td><td>17/05/2026 21:12</td><td>17/05/2026 21:46</td>
+		</tr><tr>
+			<td>260571</td><td>668</td><td>ONEGO NEVA</td><td>1 S</td><td>ANTIGUA Y BARBUDA</td><td>145.63</td><td>4.50</td><td>DC</td><td> </td><td>0/9623</td><td>MEXICO</td><td>CICE</td><td>ROVESA</td><td>06/05/2026 00:00</td><td>N</td><td>S</td><td>7878</td><td>06/05/2026 13:59</td><td>12/05/2026 22:00</td><td>&nbsp;</td><td>&nbsp;</td><td>06/05/2026 15:00</td><td>13/05/2026 10:10</td><td>13/05/2026 10:24</td>
+		</tr><tr>
+			<td>260587</td><td>616</td><td>YASA KYOTO</td><td>8 OESTE</td><td>ISLAS MARSHALL</td><td>179.90</td><td>10.50</td><td>DC</td><td> </td><td>40000/0</td><td>ESTADOS UNIDOS DE AMERICA</td><td>TMV</td><td>NAVECOPA</td><td>26/04/2026 00:00</td><td>S</td><td>S</td><td>23759</td><td>26/04/2026 20:00</td><td>10/05/2026 10:00</td><td>04/05/2026 10:20</td><td>05/05/2026 16:15</td><td>05/05/2026 17:54</td><td>10/05/2026 2:01</td><td>10/05/2026 2:24</td>
+		</tr><tr>
+			<td>260530</td><td>561</td><td>ITHACA PATIENCE</td><td>2 N</td><td>PANAMA</td><td>169.37</td><td>8</td><td>DC</td><td> </td><td>0/6890</td><td>MEXICO</td><td>CICE</td><td>MARITIMEX</td><td>17/04/2026 00:00</td><td>N</td><td>S</td><td>17018</td><td>16/04/2026 4:00</td><td>21/04/2026 23:00</td><td>17/04/2026 11:54</td><td>17/04/2026 20:12</td><td>17/04/2026 21:55</td><td>21/04/2026 5:22</td><td>21/04/2026 5:42</td>
+		</tr><tr>
+			<td>260466</td><td>506</td><td>VESLETS</td><td>9 NORTE</td><td>MALTA</td><td>189.99</td><td>10.11</td><td>DC</td><td> </td><td>21446/0</td><td>RUSIA</td><td>TRAMITADORA DEL PACIFICO</td><td>NAVECOPA</td><td>07/04/2026 00:00</td><td>S</td><td>S</td><td>24167</td><td>07/04/2026 5:00</td><td>10/04/2026 23:00</td><td>&nbsp;</td><td>&nbsp;</td><td>07/04/2026 15:23</td><td>10/04/2026 19:26</td><td>10/04/2026 19:44</td>
+		</tr><tr>
+			<td>260329</td><td>474</td><td>MSC MAGNUM VII</td><td>N/D</td><td>LIBERIA</td><td>299.99</td><td>12</td><td>D/C</td><td>CONTENEDORES</td><td>1000/1000</td><td>COLOMBIA</td><td>ICAVE/</td><td>N/D</td><td>01/04/2026 00:00</td><td>S</td><td>N</td><td>75590</td><td>31/03/2026 15:48</td><td>02/04/2026 17:00</td><td>&nbsp;</td><td>&nbsp;</td><td>N/D N/D</td><td> </td><td> </td>
+		</tr><tr>
+			<td>260324</td><td>473</td><td>MSC NOA</td><td>N/D</td><td>LIBERIA</td><td>304.17</td><td>12</td><td>D/C</td><td>CONTENEDORES</td><td>1000/1000</td><td>ESTADOS UNIDOS DE AMERICA</td><td>ICAVE/</td><td>N/D</td><td>01/04/2026 00:00</td><td>S</td><td>N</td><td>76486</td><td>31/03/2026 15:00</td><td>02/04/2026 10:00</td><td>&nbsp;</td><td>&nbsp;</td><td>N/D N/D</td><td> </td><td> </td>
+		</tr><tr>
+			<td>260464</td><td>453</td><td>SEA NAVIGATOR</td><td>PEMEX PTE</td><td>ISLAS MARSHALL</td><td>183.06</td><td>8</td><td>D/C</td><td> </td><td>9163.02/0</td><td>ESTADOS UNIDOS DE AMERICA</td><td>PEMX/</td><td>MERITUS HOLDINGS</td><td>27/03/2026 00:00</td><td>S</td><td>N</td><td>30948</td><td>25/03/2026 6:48</td><td>29/03/2026 10:00</td><td>&nbsp;</td><td>&nbsp;</td><td>28/03/2026 13:55</td><td>31/03/2026 0:33</td><td>31/03/2026 0:57</td>
+		</tr><tr>
+			<td>260298</td><td>399</td><td>CONTSHIP ART</td><td>11 BAHIA NORTE</td><td>CHIPRE</td><td>147.90</td><td>7.10</td><td>DC</td><td>CONTENEDORES CONVENCIONAL</td><td>788/1629</td><td>MEXICO</td><td>CICE O+C/CICE O+C</td><td>ALTAMARITIMA</td><td>17/03/2026 00:00</td><td>S</td><td>S</td><td>9932</td><td>17/03/2026 15:18</td><td>18/03/2026 06:00</td><td>&nbsp;</td><td>&nbsp;</td><td>18/03/2026 10:12</td><td>19/03/2026 4:14</td><td>19/03/2026 4:35</td>
+		</tr><tr>
+			<td>260288</td><td>343</td><td>BBC TAILLINN</td><td>1 S</td><td>ANTIGUA Y BARBUDA</td><td>147</td><td>6</td><td>DC</td><td> </td><td>0/9559</td><td>MEXICO</td><td>CICE</td><td>CH MARITIME</td><td>06/03/2026 00:00</td><td>N</td><td>S</td><td>11664</td><td>06/03/2026 12:30</td><td>21/03/2026 10:00</td><td>&nbsp;</td><td>&nbsp;</td><td>06/03/2026 13:40</td><td>23/03/2026 20:56</td><td>23/03/2026 21:14</td>
+		</tr><tr>
+			<td>260227</td><td>283</td><td>HOEGH YOKOHAMA</td><td>6 N</td><td>NORUEGA</td><td>179.90</td><td>8.10</td><td>DC</td><td>CARGA GRAL;AUTOMOVILES/CARGA GRAL;AUTOMOVILES;AUTOMOVILES;AUTOMOVILES;AUTOMOVILES;AUTOMOVILES;AUTOMOVILES;AUTOMOVILES</td><td>1301/2345</td><td>JAMAICA</td><td>CPV/CPV</td><td>ALTAMARITIMA</td><td>23/02/2026 00:00</td><td>S</td><td>S</td><td>51770</td><td>23/02/2026 18:59</td><td>24/02/2026 21:00</td><td>24/02/2026 12:08</td><td>24/02/2026 15:30</td><td>24/02/2026 16:50</td><td>26/02/2026 15:40</td><td>26/02/2026 16:00</td>
+		</tr><tr>
+			<td>260135</td><td>237</td><td>MSC DUBAI VII</td><td>14 BAHIA NORTE</td><td>PORTUGAL</td><td>295.18</td><td>11</td><td>D/C</td><td>CONTENEDORES</td><td>1000/1000</td><td>ESTADOS UNIDOS DE AMERICA</td><td>ICAVE/</td><td>MSC</td><td>13/02/2026 00:00</td><td>S</td><td>N</td><td>71867</td><td>13/02/2026 21:30</td><td>14/02/2026 18:00</td><td>&nbsp;</td><td>&nbsp;</td><td>14/02/2026 1:49</td><td>15/02/2026 2:29</td><td>15/02/2026 3:02</td>
+		</tr><tr>
+			<td>260036</td><td>183</td><td>OPAL LEADER</td><td>6 N</td><td>BAHAMAS</td><td>176</td><td>7.10</td><td>DC</td><td> </td><td>310/3890</td><td>ESTADOS UNIDOS DE AMERICA</td><td>CICE/CPV</td><td>MERITUS</td><td>02/02/2026 00:00</td><td>S</td><td>S</td><td>40986</td><td>02/02/2026 5:06</td><td>04/02/2026 10:00</td><td>&nbsp;</td><td>&nbsp;</td><td>02/02/2026 12:39</td><td>03/02/2026 17:06</td><td>03/02/2026 17:21</td>
+		</tr><tr>
+			<td>260021</td><td>127</td><td>GSL MARIA</td><td>14 BAHIA NORTE</td><td>LIBERIA</td><td>277.22</td><td>11</td><td>D/C</td><td>CONTENEDORES</td><td>500/500</td><td>ALEMANIA</td><td>ICAVE/</td><td>MARITIMEX</td><td>24/01/2026 00:00</td><td>S</td><td>N</td><td>65792</td><td>23/01/2026 10:30</td><td>25/01/2026 06:00</td><td>&nbsp;</td><td>&nbsp;</td><td>24/01/2026 12:50</td><td>25/01/2026 13:34</td><td>25/01/2026 14:10</td>
+		</tr><tr>
+			<td>252066</td><td>92</td><td>KAMDHENU</td><td>N/D</td><td>ISLAS MARSHALL</td><td>147.87</td><td>5.20</td><td>DC</td><td>CONTENEDORES CONVENCIONAL</td><td>897/2780</td><td>MEXICO</td><td>CICE O+C/CICE O+C</td><td>N/D</td><td>17/01/2026 00:00</td><td>S</td><td>S</td><td>9931</td><td>17/01/2026 14:30</td><td>18/01/2026 00:00</td><td>&nbsp;</td><td>&nbsp;</td><td>N/D N/D</td><td> </td><td> </td>
+		</tr><tr>
+			<td>260027</td><td>81</td><td>MSC LOS ANGELES</td><td>13 BAHIA NORTE</td><td>LIBERIA</td><td>276.20</td><td>12</td><td>D/C</td><td>CONTENEDORES</td><td>1000/1000</td><td>MEXICO</td><td>ICAVE/</td><td>MSC</td><td>16/01/2026 00:00</td><td>S</td><td>N</td><td>66199</td><td>14/01/2026 21:18</td><td>17/01/2026 11:00</td><td>&nbsp;</td><td>&nbsp;</td><td>16/01/2026 10:41</td><td>17/01/2026 5:17</td><td>17/01/2026 5:40</td>
+		</tr><tr>
+			<td>252039</td><td>27</td><td>MSC PILAR VI</td><td>14 BAHIA NORTE</td><td>LIBERIA</td><td>278.80</td><td>11</td><td>D/C</td><td>CONTENEDORES</td><td>1000/1000</td><td>BAHAMAS</td><td>ICAVE/</td><td>MSC</td><td>04/01/2026 00:00</td><td>S</td><td>N</td><td>65918</td><td>04/01/2026 7:30</td><td>05/01/2026 17:00</td><td>&nbsp;</td><td>&nbsp;</td><td>05/01/2026 1:07</td><td>05/01/2026 16:54</td><td>05/01/2026 17:29</td>
+		</tr>
+	</table>
+</div>
+        </div>
+
+    </div>
+
+    </div>
+    </form>
+    <div id="tickerContainer"></div>
+</body>
+</html>

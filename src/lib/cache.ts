@@ -17,6 +17,10 @@ function valor(path: string, metodo: string): string | null {
   if (path.startsWith("/api/v1/focos")) return "public, max-age=60";
   // ECOBICI: la fuente cambia cada 11 s y el observatorio vuelve cada 20: una caché más corta que el refresco.
   if (path.startsWith("/api/v1/ecobici")) return "public, max-age=10";
+  // Barcos en Veracruz: la lista se lee cada 5 minutos. Los muelles no cambian; el resumen del año, una vez por hora.
+  if (path === "/api/v1/barcos/veracruz/muelles") return "public, max-age=3600";
+  if (path === "/api/v1/barcos/veracruz/resumen") return "public, max-age=900";
+  if (path.startsWith("/api/v1/barcos")) return "public, max-age=60";
   // Pulso DPM (§9): lecturas públicas con caché de 60 s; los reportes y la administración nunca se guardan.
   if (path.startsWith("/api/v1/clima") || path.startsWith("/api/v1/sismos") || path.startsWith("/api/v1/fuentes")) return "public, max-age=60";
   if (path.startsWith("/dpm/v1")) return metodo === "GET" && !path.startsWith("/dpm/v1/admin") ? "public, max-age=60" : "no-store";

@@ -2526,3 +2526,58 @@ desde el checkout de `main`, con las 114 pruebas pasando ahí mismo. Versión de
 lecturas de antes del despliegue (a partir de las 17:37 UTC). El cierre de las 00:30 con este código: hace falta la noche.
 
 **Pendiente inmediato.** Leer el pulso después de las 17:37 UTC y, a las 00:30, que `servicio.abierto` pase a `false`.
+
+## 2026-12-07 — Fuentes en vivo: barcos en el puerto de Veracruz, la primera fuente a la que hay que medirle el retraso
+
+**Qué se buscó** (paso 4 del proyecto final: barcos). Posiciones en vivo, gratis y sin llave, no hay para México: aisstream.io
+dice en su portada que ya no crea llaves; AISHub pide aportar una antena propia; lo demás cobra. Se revisaron los puertos
+grandes, uno por uno, en su sitio: Manzanillo sirve una copia congelada el 28 de junio de 2021; Altamira, Progreso y Lázaro
+Cárdenas publican PDF; Ensenada no actualiza desde agosto de 2025. **Veracruz sí publica su sistema en tablas**, sin llave ni
+registro: buques atracados, programados e histórico de doce meses con cada hora al minuto.
+
+**Qué se hizo.** `src/barcos/`: la quinta fuente del molde.
+1. *El lector.* Lee la lista de atracados cada 5 minutos (25 KB) y la compara con la anterior. Lee el histórico (2.4 MB) en la
+   primera lectura de cada hora y en cuanto la lista cambia, y los programados una vez por hora. Las tablas se leen por el
+   nombre de sus columnas: si el puerto quita una, la lectura falla y dice cuál.
+2. *El retraso, medido.* El puerto no declara en cuánto tiempo captura cada movimiento. Cada movimiento que aparece en el
+   histórico queda con la hora en que el observatorio lo vio; la diferencia se reporta al pulso como latencia de la fuente.
+   La ficha declara la latencia como desconocida y el dato queda fuera de clase.
+3. *La lista no siempre va al día.* Visto ese día: el TORRENS salió de la lista a las 18:30 UTC y el histórico dice que
+   desatracó el 4 de diciembre. `/ahora` da para cada buque la salida que el histórico ya le anota y no lo cuenta como
+   atracado.
+4. *Los muelles.* El puerto no publica sus coordenadas. `src/barcos/muelles.ts` ubica 51: en la bahía vieja, comparando la
+   costa de OpenStreetMap con el largo y el ancho oficiales de cada muelle (Muelle 4: 315 y 380 m medidos; 315.15 y 381.30
+   oficiales); en la bahía nueva y el astillero, estimados. Cada respuesta dice cuál es cuál.
+5. *Rutas.* `/api/v1/barcos/veracruz/ahora`, `/escalas`, `/resumen` y `/muelles`.
+6. *El molde.* Una fuente puede pedir su plazo de lectura en la ficha (`plazo_ms`): el puerto tarda de 6 a 8 segundos en
+   entregar el histórico y el plazo de siempre es de 10. La lectura sigue sin poder salir de su minuto.
+
+**Evidencia.** `npm test`: 136 pruebas, todas pasan (114 de antes y 22 nuevas: 20 de barcos, la del plazo en el molde y la
+que exige a cada ficha del catálogo que su cadencia quepa en su cupo). `tsc --noEmit` sin errores. Las pruebas leen tres
+recortes de los reportes reales del 7 de diciembre.
+
+**Lectura de verdad** (`pruebas/en-vivo-barcos.mjs`, 21:23 UTC): 22 buques en la lista, 2,095 escalas, 8,694 movimientos,
+204 programados y 990 buques con medidas, en 20 segundos; todos los muelles de la lista, ubicados; del histórico, solo falta
+«ROMPEOLAS PONIENTE» (una escala). Con el histórico de ese día: 22% de las escalas esperó fondeada, con mediana de 43 horas.
+
+**Dentro de workerd, y lo que enseñó.**
+- El workerd local **no puede conectarse al servidor del puerto**: «Network connection lost». El servidor (IIS 8.5) solo
+  acepta TLS 1.2 con cifrados antiguos (intercambio de llaves RSA con AES-GCM, o ECDHE con AES-CBC) y corta la conexión ante
+  un saludo que solo ofrece ECDHE con cifrado autenticado. Probado cifrado por cifrado con `openssl`.
+- Desde la red de Cloudflare sí: una sonda de diagnóstico en vista previa (`wrangler dev --remote`, un Worker aparte que solo
+  pide una dirección; no toca producción) recibió 200 de los tres reportes: la lista en 1.8 s, el histórico en 6.0 s y los
+  programados en 0.9 s. La documentación de Cloudflare lista, entre los cifrados que presenta a un servidor de origen,
+  varios de los que el puerto acepta.
+- La lectura completa se corrió en workerd local contra una copia de las páginas reales (`BARCOS_URL`, que solo se define
+  fuera de producción): la primera lectura guardó las 2,095 escalas y los 8,694 movimientos en una sola transacción; la
+  siguiente detectó una salida simulada y midió su retraso (664 segundos); y las cuatro rutas respondieron. De paso se vio
+  de verdad el camino de la falla: con el histórico caído, la lista quedó guardada y el histórico entró en la lectura
+  siguiente.
+
+**Sin probar.** La fuente dentro de producción: la conexión se probó con la sonda, no con el Worker. El retraso real del
+puerto: el lunes 7 a las 21:23 UTC lo último que registraba era del domingo 6 a las 22:09 hora del centro; un vigía local
+lo está midiendo. La ubicación de los muelles de la bahía nueva contra un plano oficial con números.
+
+**Pendiente inmediato.** Con autorización del CEO: crear las tablas de `src/barcos/schema.sql` en
+`datosmexico-api-plataforma`, fusionar y desplegar. Después, leer en `fuentes_lecturas` que la primera lectura entra completa
+y, con uno o dos días de datos, cuánto tarda el puerto en capturar cada movimiento.

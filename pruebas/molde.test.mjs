@@ -175,6 +175,23 @@ describe("el ciclo de un minuto, contra el pulso de producción en memoria", () 
     assert.match(r.fallas[0], /la lectura pasó de 30 ms|cortada/);
   });
 
+  test("una fuente lenta puede pedir su propio plazo en la ficha: la lectura que cabe en él vale y la que no, se corta", async () => {
+    mundo = await montar("2026-12-01T12:00:00.000Z");
+    // Una fuente que tarda 60 ms de verdad en contestar (el plazo corre con el reloj real, no con el de las pruebas).
+    const lenta = (_e, _t, ctx) => new Promise((ok, mal) => { const t = setTimeout(() => ok({ items: 1, nuevos: 0 }), 60); ctx.signal.addEventListener("abort", () => { clearTimeout(t); mal(new Error("cortada")); }); });
+    const base = { ...fuenteDePrueba(mundo).ficha, cadencia_ms: 60_000 };
+    const holgada = await mundo.molde.cicloDelMinuto(mundo.env, { ficha: { ...base, dato: "prueba-plazo-holgado", plazo_ms: 5_000 }, lector: lenta }, new Date(mundo.ahora()), { fetchImpl: mundo.interno });
+    assert.deepEqual([holgada.intentos, holgada.refrescos, holgada.fallas], [1, 1, []]);
+    const justa = await mundo.molde.cicloDelMinuto(mundo.env, { ficha: { ...base, dato: "prueba-plazo-corto", plazo_ms: 20 }, lector: lenta }, new Date(mundo.ahora()), { fetchImpl: mundo.interno });
+    assert.deepEqual([justa.intentos, justa.refrescos], [1, 0]);
+    assert.match(justa.fallas[0], /la lectura pasó de 20 ms|cortada/);
+    // El plazo de la ficha no pasa del fin del minuto: a 3 segundos del final, una lectura no tiene 5 segundos.
+    mundo.poner(Date.parse("2026-12-01T12:01:57.000Z"));
+    let plazoVisto = null;
+    const alFinal = await mundo.molde.cicloDelMinuto(mundo.env, { ficha: { ...base, dato: "prueba-plazo-final", plazo_ms: 5_000 }, lector: async (_e, _t, ctx) => { plazoVisto = ctx.signal.aborted; mundo.avanzar(4_000); return { items: 1, nuevos: 0 }; } }, new Date(mundo.ahora()), { fetchImpl: mundo.interno });
+    assert.deepEqual([alFinal.refrescos, alFinal.fallas, plazoVisto], [0, ["la lectura terminó fuera de su minuto"], false]);
+  });
+
   test("sin llave lee y anota, pero no reporta", async () => {
     mundo = await montar("2026-12-01T12:00:00.000Z");
     delete mundo.env.DPM_LLAVE_DATOS_MEXICO;

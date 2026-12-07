@@ -1,0 +1,103 @@
+
+
+<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Transitional//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-transitional.dtd">
+<html xmlns="http://www.w3.org/1999/xhtml" lang="es">
+<head id="Head1"><meta charset="utf-8" /><meta name="keywords" content="MediPort, Medi-Port, Administracion, Portuaria, Integral, Veracruz" /><meta http-equiv="X-UA-Compatible" content="IE=edge" /><meta name="viewport" content="width=device-width, initial-scale=1" /><title>
+	MEDI-PORT El Puerto En Tu Oficina - Módulo de Información Portuaria, México.
+
+</title><link rel="shortcut icon" href="../Imagenes/logoAPI.png" /><link href="https://framework-gb.cdn.gob.mx/assets/styles/main.css" rel="stylesheet" />
+
+    <link rel="stylesheet" href="https://www.mediport.com.mx/mediportV2/Styles/style.css" />
+
+    <link rel="stylesheet" href="../Styles/style.css" /></head>
+<body>
+    <form method="post" action="./BuquesProgramados.aspx" id="form1" class="page">
+
+    <div class="container">
+
+    <br />
+    <br />
+    <br />
+
+    <div class="header">
+        <h1>Sistema de Buques Programados</h1>
+        <p class="subtitle">Gobierno de México - Control Portuario</p>
+    </div>
+
+    <div class="containerBP">
+        <div class="search-panel">
+            <div class="search-container">
+                <input type="text"
+                       id="searchInput"
+                       class="search-input"
+                       placeholder="Buscar por cualquier campo (nombre, código, país, etc.)..."
+                       onkeyup="searchTable()" />
+                <span class="search-icon">🔍</span>
+            </div>
+            <div id="searchResults" class="search-results"></div>
+        </div>
+
+        <div class="controls-panel">
+            <input type="submit" name="ctl00$ContentPlaceHolder1$btnExportarExcel" value="📊 Exportar a Excel" id="ContentPlaceHolder1_btnExportarExcel" class="btn-export" />
+            <span style="margin-left: 15px; color: #666; font-size: 14px;">
+                Total de registros: <span id="ContentPlaceHolder1_lblTotalRegistros"><b><font color="DarkRed">202</font></b></span>
+            </span>
+            <span id="filteredCount" style="margin-left: 15px; color: #8B0000; font-size: 14px; font-weight: bold;"></span>
+        </div>
+
+        <div class="grid-container">
+            <div>
+	<table class="gridview" cellspacing="0" rules="all" border="1" id="ContentPlaceHolder1_gvBuquesProgramados">
+		<tr>
+			<th scope="col">Viaje</th><th scope="col">Registro Aduana</th><th scope="col">Fecha ETA</th><th scope="col">Hora ETA</th><th scope="col">Nombre del Buque</th><th scope="col">Muelle</th><th scope="col">Pa&#237;s</th><th scope="col">Eslora (m)</th><th scope="col">Calado (m)</th><th scope="col">D/C</th><th scope="col">Descripci&#243;n Carga</th><th scope="col">Toneladas</th><th scope="col">Origen</th><th scope="col">Destino</th><th scope="col">Permisionaria</th><th scope="col">Agencia Naviera</th><th scope="col">Manifiesto</th><th scope="col">Planeaci&#243;n</th><th scope="col">TRB</th><th scope="col">Inicio Fondeo</th><th scope="col">Fin Fondeo</th><th scope="col">Manga (m)</th><th scope="col">T&#233;rmino</th><th scope="col">Muelle Planeado</th>
+		</tr><tr>
+			<td width="80">261793</td><td width="130">0</td><td width="100">22/12/2026</td><td width="80">02:00</td><td width="180">MSC ZONDA III</td><td width="140">ND</td><td width="100">PORTUGAL</td><td width="80">231</td><td width="80">10</td><td width="60">D/C</td><td title="MERCANCIA GENERAL EN CONTENEDORES" width="200">MERCANCIA GENERAL EN CONTENEDORES</td><td width="100">300/300</td><td width="140">MEXICO</td><td width="140">BAHAMAS</td><td width="160">CICE/</td><td width="180">MSC</td><td width="100">NO</td><td width="100">NO</td><td width="80">36007</td><td width="110">&nbsp;</td><td width="110">&nbsp;</td><td width="80">32.28</td><td width="100">LINEA</td><td width="160">N/P</td>
+		</tr><tr>
+			<td width="80">261507</td><td width="130">0</td><td width="100">21/12/2026</td><td width="80">06:00</td><td width="180">FRISIAN OCTA</td><td width="140">ND</td><td width="100">PAISES BAJOS</td><td width="80">118.14</td><td width="80">8</td><td width="60">D/C</td><td width="200"> </td><td width="100">0/5000</td><td width="140">MEXICO</td><td width="140">VENEZUELA</td><td width="160">CICE/</td><td width="180">MARITIMEX</td><td width="100">NO</td><td width="100">NO</td><td width="80">5425</td><td width="110">&nbsp;</td><td width="110">&nbsp;</td><td width="80">15.90</td><td width="100">LINEA</td><td width="160">N/P</td>
+		</tr><tr>
+			<td width="80">261851</td><td width="130">0</td><td width="100">19/12/2026</td><td width="80">05:00</td><td width="180">MSC NORDEROOG F</td><td width="140">ND</td><td width="100">LIBERIA</td><td width="80">161.35</td><td width="80">10</td><td width="60">D/C</td><td title="MERCANCIA GENERAL EN CONTENEDORES" width="200">MERCANCIA GENERAL EN CONTENEDORES</td><td width="100">300/300</td><td width="140">MEXICO</td><td width="140">MEXICO</td><td width="160">CICE O+C/</td><td width="180">MSC</td><td width="100">NO</td><td width="100">NO</td><td width="80">15633</td><td width="110">&nbsp;</td><td width="110">&nbsp;</td><td width="80">25</td><td width="100">LINEA</td><td width="160">N/P</td>
+		</tr><tr>
+			<td width="80">261852</td><td width="130">0</td><td width="100">19/12/2026</td><td width="80">08:00</td><td width="180">MSC MARTA</td><td width="140">ND</td><td width="100">PANAMA</td><td width="80">274.67</td><td width="80">12</td><td width="60">D/C</td><td title="MERCANCIA GENERAL EN CONTENEDORES" width="200">MERCANCIA GENERAL EN CONTENEDORES</td><td width="100">1000/1000</td><td width="140">BAHAMAS</td><td width="140">MEXICO</td><td width="160">ICAVE/</td><td width="180">MSC</td><td width="100">NO</td><td width="100">NO</td><td width="80">65483</td><td width="110">&nbsp;</td><td width="110">&nbsp;</td><td width="80">40</td><td width="100">LINEA</td><td width="160">N/P</td>
+		</tr><tr>
+			<td width="80">261792</td><td width="130">0</td><td width="100">19/12/2026</td><td width="80">14:00</td><td width="180">MSC DAMLA</td><td width="140">ND</td><td width="100">PANAMA</td><td width="80">293.87</td><td width="80">12</td><td width="60">D/C</td><td title="MERCANCIA GENERAL EN CONTENEDORES" width="200">MERCANCIA GENERAL EN CONTENEDORES</td><td width="100">1000/1000</td><td width="140">COLOMBIA</td><td width="140">MEXICO</td><td width="160">ICAVE/</td><td width="180">MSC</td><td width="100">NO</td><td width="100">NO</td><td width="80">74990</td><td width="110">&nbsp;</td><td width="110">&nbsp;</td><td width="80">40</td><td width="100">LINEA</td><td width="160">N/P</td>
+		</tr><tr>
+			<td width="80">261841</td><td width="130">0</td><td width="100">18/12/2026</td><td width="80">08:00</td><td width="180">OCEAN PEARL</td><td width="140">ND</td><td width="100">BAHAMAS</td><td width="80">188.50</td><td width="80">7.90</td><td width="60">D/C</td><td width="200"> </td><td width="100">47000/0</td><td title="ESTADOS UNIDOS DE AMERICA" width="140">ESTADOS UNIDOS DE AMERICA</td><td width="140">MEXICO</td><td width="160">SEPSA/</td><td width="180">ROVESA</td><td width="100">NO</td><td width="100">NO</td><td width="80">29829</td><td width="110">&nbsp;</td><td width="110">&nbsp;</td><td width="80">32.26</td><td width="100">LINEA</td><td width="160">N/P</td>
+		</tr><tr>
+			<td width="80">261804</td><td width="130">0</td><td width="100">17/12/2026</td><td width="80">06:00</td><td width="180">STINNES PASSAT</td><td width="140">ND</td><td title="ANTIGUA Y BARBUDA" width="100">ANTIGUA Y BARBUDA</td><td width="80">144.87</td><td width="80">8</td><td width="60">D/C</td><td width="200"> </td><td width="100">1500/0</td><td width="140">ALEMANIA</td><td width="140">MEXICO</td><td width="160">CICE O+C/</td><td width="180">MEXMARINE</td><td width="100">NO</td><td width="100">NO</td><td width="80">12795</td><td width="110">&nbsp;</td><td width="110">&nbsp;</td><td width="80">22.81</td><td width="100">LINEA</td><td width="160">N/P</td>
+		</tr><tr>
+			<td width="80">261856</td><td width="130">0</td><td width="100">17/12/2026</td><td width="80">10:00</td><td width="180">SAGA BEIJA-FLOR</td><td width="140">ND</td><td width="100">HONG KONG</td><td width="80">199.20</td><td width="80">8</td><td width="60">D/C</td><td width="200"> </td><td width="100">7000/0</td><td width="140">BRASIL</td><td width="140">MEXICO</td><td width="160">CICE/</td><td width="180">TIERRAMARAIRE</td><td width="100">NO</td><td width="100">NO</td><td width="80">29729</td><td width="110">&nbsp;</td><td width="110">&nbsp;</td><td width="80">30.50</td><td width="100">LINEA</td><td width="160">N/P</td>
+		</tr><tr>
+			<td width="80">261755</td><td width="130">1787</td><td width="100">07/12/2026</td><td width="80">02:00</td><td width="180">FRONTIER ACE</td><td width="140">7 E</td><td width="100">JAPON</td><td width="80">189.45</td><td width="80">8.55</td><td width="60">DC</td><td width="200">AUTOMOVILES</td><td width="100">5566/5391</td><td title="ESTADOS UNIDOS DE AMERICA" width="140">ESTADOS UNIDOS DE AMERICA</td><td width="140">MEXICO</td><td width="160">CPV/CPV</td><td width="180">MARITIMEX</td><td width="100">SI</td><td width="100">SI</td><td width="80">52308</td><td width="110">&nbsp;</td><td width="110">&nbsp;</td><td width="80">32.20</td><td width="100">LINEA</td><td title="1 N  /6 N  &amp;gt;7 E  " width="160">1 N  /6 N  &gt;7 E  </td>
+		</tr><tr>
+			<td width="80">261801</td><td width="130">1788</td><td width="100">07/12/2026</td><td width="80">06:00</td><td title="OOCL BREMERHAVEN" width="180">OOCL BREMERHAVEN</td><td width="140">13 BAHIA NORTE</td><td width="100">LIBERIA</td><td width="80">254.94</td><td width="80">12.80</td><td width="60">D/C</td><td width="200">CONTENEDORES</td><td width="100">500/500</td><td width="140">ALEMANIA</td><td width="140">MEXICO</td><td width="160">ICAVE/</td><td width="180">MARITIMEX</td><td width="100">SI</td><td width="100">NO</td><td width="80">57907</td><td width="110">&nbsp;</td><td width="110">&nbsp;</td><td width="80">40</td><td width="100">LINEA</td><td title="13 BAHIA NORTE  /14 BAHIA NORTE  " width="160">13 BAHIA NORTE  /14 BAHIA NORTE  </td>
+		</tr><tr>
+			<td width="80">261825</td><td width="130">1789</td><td width="100">07/12/2026</td><td width="80">06:00</td><td width="180">NOCTURNE</td><td width="140">ND</td><td width="100">ISLAS MARSHALL</td><td width="80">180.15</td><td width="80">6.90</td><td width="60">D/C</td><td width="200"> </td><td width="100">6000/0</td><td width="140">GUATEMALA</td><td width="140">MEXICO</td><td width="160">EXC/</td><td width="180">MARITIMEX</td><td width="100">SI</td><td width="100">NO</td><td width="80">22988</td><td width="110">&nbsp;</td><td width="110">&nbsp;</td><td width="80">28.20</td><td width="100">LINEA</td><td width="160">N/P</td>
+		</tr><tr>
+			<td width="80">261840</td><td width="130">0</td><td width="100">07/12/2026</td><td width="80">23:00</td><td width="180">PINE MEADOW</td><td width="140">PEMEX OTE</td><td width="100">PORTUGAL</td><td width="80">183</td><td width="80">8</td><td width="60">D/C</td><td width="200"> </td><td width="100">25000/0</td><td title="ESTADOS UNIDOS DE AMERICA" width="140">ESTADOS UNIDOS DE AMERICA</td><td width="140">MEXICO</td><td width="160">PEMX/</td><td width="180">MARITIMEX</td><td width="100">SI</td><td width="100">NO</td><td width="80">29981</td><td width="110">&nbsp;</td><td width="110">&nbsp;</td><td width="80">32.20</td><td width="100">LINEA</td><td width="160">N/P</td>
+		</tr><tr>
+			<td width="80">261817</td><td width="130">1782</td><td width="100">05/12/2026</td><td width="80">14:00</td><td width="180">AMALIA</td><td width="140">4 SP</td><td width="100">MALTA</td><td width="80">179.91</td><td width="80">9.68</td><td width="60">DC</td><td width="200"> </td><td width="100">33000/0</td><td title="ESTADOS UNIDOS DE AMERICA" width="140">ESTADOS UNIDOS DE AMERICA</td><td width="140">MEXICO</td><td width="160">SIPPB</td><td width="180">NAVECOPA</td><td width="100">SI</td><td width="100">SI</td><td width="80">22223</td><td width="110">05/12/2026</td><td width="110">07/12/2026</td><td width="80">30</td><td width="100">LINEA</td><td width="160">4 SP  </td>
+		</tr><tr>
+			<td width="80">261829</td><td width="130">1780</td><td width="100">04/12/2026</td><td width="80">23:00</td><td width="180">OCEAN GLSR</td><td width="140">6 S</td><td width="100">MALTA</td><td width="80">189.99</td><td width="80">9.11</td><td width="60">DC</td><td width="200"> </td><td width="100">35400/0</td><td width="140">BRASIL</td><td width="140">MEXICO</td><td width="160">CICE</td><td title="TWIN MARINE DE MEXICO" width="180">TWIN MARINE DE MEXICO</td><td width="100">SI</td><td width="100">SI</td><td width="80">31543</td><td width="110">05/12/2026</td><td width="110">07/12/2026</td><td width="80">32.26</td><td width="100">LINEA</td><td width="160">N/P</td>
+		</tr><tr>
+			<td width="80">261813</td><td width="130">1779</td><td width="100">04/12/2026</td><td width="80">12:00</td><td width="180">CLEAN ENERGY</td><td title="DIQUE N? 2 NORTE" width="140">DIQUE N? 2 NORTE</td><td title="REP&amp;#218;BLICA DE VANUATU" width="100">REP&#218;BLICA DE VANUATU</td><td width="80">76.81</td><td width="80">3.20</td><td width="60">D/C</td><td width="200"> </td><td width="100">0/0</td><td width="140">HONDURAS</td><td width="140">MEXICO</td><td width="160">TNG/</td><td width="180">ISS MARINE</td><td width="100">NO</td><td width="100">NO</td><td width="80">2047</td><td width="110">05/12/2026</td><td width="110">07/12/2026</td><td width="80">16.50</td><td width="100">LINEA</td><td title="DIQUE N? 2 NORTE  " width="160">DIQUE N? 2 NORTE  </td>
+		</tr><tr>
+			<td width="80">261808</td><td width="130">1778</td><td width="100">04/12/2026</td><td width="80">19:00</td><td width="180">ARAMIS</td><td width="140">4 SP</td><td width="100">ISLAS MARSHALL</td><td width="80">190</td><td width="80">10.08</td><td width="60">DC</td><td width="200"> </td><td width="100">41579/0</td><td title="ESTADOS UNIDOS DE AMERICA" width="140">ESTADOS UNIDOS DE AMERICA</td><td width="140">MEXICO</td><td width="160">CICE</td><td width="180">NAVECOPA</td><td width="100">SI</td><td width="100">SI</td><td width="80">31541</td><td width="110">04/12/2026</td><td width="110">07/12/2026</td><td width="80">32.26</td><td width="100">LINEA</td><td width="160">4 SP  </td>
+		</tr><tr>
+			<td width="80">261798</td><td width="130">1760</td><td width="100">01/12/2026</td><td width="80">16:00</td><td width="180">TALI</td><td width="140">17 BAHIA NORTE</td><td width="100">FINLANDIA</td><td width="80">137.15</td><td width="80">5.14</td><td width="60">DC</td><td width="200"> </td><td width="100">8253/0</td><td width="140">GROELANDIA </td><td width="140">MEXICO</td><td width="160">OPEVER</td><td title="ULUA SHIPPING S.A. DE C.V." width="180">ULUA SHIPPING S.A. DE C.V.</td><td width="100">SI</td><td width="100">SI</td><td width="80">10098</td><td width="110">01/12/2026</td><td width="110">07/12/2026</td><td width="80">21.60</td><td width="100">LINEA</td><td title="17 BAHIA NORTE  " width="160">17 BAHIA NORTE  </td>
+		</tr><tr>
+			<td width="80">261807</td><td width="130">1750</td><td width="100">29/11/2026</td><td width="80">08:00</td><td width="180">NALUHU</td><td width="140">8 ESTE</td><td width="100">PANAMA</td><td width="80">189.99</td><td width="80">11.59</td><td width="60">DC</td><td width="200"> </td><td width="100">44120/0</td><td title="ESTADOS UNIDOS DE AMERICA" width="140">ESTADOS UNIDOS DE AMERICA</td><td width="140">MEXICO</td><td width="160">CARGILL</td><td width="180">NAVECOPA</td><td width="100">SI</td><td width="100">SI</td><td width="80">32315</td><td width="110">02/12/2026</td><td width="110">07/12/2026</td><td width="80">32.26</td><td width="100">LINEA</td><td width="160">8 ESTE  </td>
+		</tr>
+	</table>
+</div>
+        </div>
+
+        <div class="scroll-indicator">
+            💡 Pasa el mouse sobre las celdas para ver el contenido completo | Usa las barras de scroll para navegar
+        </div>
+    </div>
+
+    </div>
+    </form>
+    <div id="tickerContainer"></div>
+</body>
+</html>
