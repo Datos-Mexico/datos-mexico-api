@@ -1,0 +1,55 @@
+# El cielo de ayer sobre México. Cada madrugada baja el archivo público del día anterior de adsb.lol (unos 3 GB, ODbL 1.0), lo
+# procesa con scripts/aeronaves_dia.mjs y publica el resultado (resumen, imagen de corredores e instante) como archivos del
+# «release» del mes en este mismo repositorio. La API del observatorio los recoge de ahí (src/aeronaves/dia.ts).
+# No usa llaves ni secretos propios: solo el permiso de este repositorio para publicar sus «releases».
+name: Aeronaves · el cielo de ayer
+
+on:
+  schedule:
+    # 04:40 UTC. adsb.lol publica el día hacia las 03:30 UTC (el del 5 de diciembre de 2026 salió a las 03:26).
+    - cron: "40 4 * * *"
+  workflow_dispatch:
+    inputs:
+      fecha:
+        description: "Día UTC a procesar (AAAA-MM-DD). Vacío: ayer."
+        required: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: aeronaves-dia-${{ inputs.fecha || 'ayer' }}
+  cancel-in-progress: false
+
+jobs:
+  dia:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Qué día toca
+        id: dia
+        env:
+          PEDIDA: ${{ inputs.fecha }}
+        run: |
+          fecha="${PEDIDA:-$(date -u -d 'yesterday' +%F)}"
+          [[ "$fecha" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]] || { echo "fecha inválida: $fecha"; exit 2; }
+          echo "fecha=$fecha" >> "$GITHUB_OUTPUT"
+          echo "mes=${fecha:0:7}" >> "$GITHUB_OUTPUT"
+      - name: Procesar el día
+        run: node --experimental-transform-types --disable-warning=ExperimentalWarning --max-old-space-size=6144 --import ./pruebas/registro.mjs scripts/aeronaves_dia.mjs "${{ steps.dia.outputs.fecha }}" --salida salida
+      - name: Publicar en el release del mes
+        env:
+          GH_TOKEN: ${{ github.token }}
+          FECHA: ${{ steps.dia.outputs.fecha }}
+          MES: ${{ steps.dia.outputs.mes }}
+        run: |
+          etiqueta="aeronaves-$MES"
+          gh release view "$etiqueta" >/dev/null 2>&1 || gh release create "$etiqueta" --title "Aeronaves sobre México · $MES" --notes "El cielo de cada día sobre México, procesado del archivo público de adsb.lol (ODbL 1.0) con scripts/aeronaves_dia.mjs. Un resumen, una imagen de corredores y un instante por día. Contiene información de adsb.lol, disponible bajo la Open Database License (ODbL) 1.0." --latest=false
+          for archivo in resumen.json corredores.png instante.json; do cp "salida/$archivo" "salida/$FECHA.$archivo"; done
+          # El resumen se sube al final: es lo que la API busca para saber que el día ya está completo.
+          gh release upload "$etiqueta" "salida/$FECHA.corredores.png" "salida/$FECHA.instante.json" --clobber
+          gh release upload "$etiqueta" "salida/$FECHA.resumen.json" --clobber
