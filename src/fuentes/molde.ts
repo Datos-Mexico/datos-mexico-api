@@ -26,7 +26,7 @@ export const PULSO = "https://api.datosmexico.org/dpm/v1";
 export const API_PUBLICA = "https://api.datosmexico.org";
 export const MINUTO_MS = 60_000;
 const DIA_MS = 86_400_000;
-const PLAZO_LECTURA_MS = 10_000;   // una lectura que tarda más se da por fallida
+const PLAZO_LECTURA_MS = 10_000;   // una lectura que tarda más se da por fallida, salvo que la ficha de la fuente pida otro plazo
 const MARGEN_FIN_MS = 1_000;       // no se empieza una lectura a menos de un segundo del fin del minuto
 const RESERVA_FIN_MS = 6_000;      // al repartir las lecturas de un minuto, la última empieza al menos seis segundos antes del fin
 const CUSTODIA_REGISTRO_DIAS = 30; // el registro de intentos se conserva 30 días
@@ -69,6 +69,9 @@ export type Ficha = {
   declara_minuto: number;
   /** Ruta pública de la comprobación, bajo api.datosmexico.org. */
   ruta_comprobacion: string;
+  /** Plazo de una lectura, en milisegundos, si la fuente tarda más de los 10 segundos de siempre en responder (un reporte
+   *  grande, un servidor lento). La lectura sigue teniendo que terminar dentro de su minuto. */
+  plazo_ms?: number;
 };
 
 export type Lectura = {
@@ -192,7 +195,7 @@ export async function cicloDelMinuto(env: Env, fuente: Fuente, ahora: Date, o: O
     if (falta > 0) await esperar(falta);
     res.intentos++;
     try {
-      const plazo = Math.min(o.plazoMs ?? PLAZO_LECTURA_MS, fin - MARGEN_FIN_MS - reloj());
+      const plazo = Math.min(o.plazoMs ?? ficha.plazo_ms ?? PLAZO_LECTURA_MS, fin - MARGEN_FIN_MS - reloj());
       if (plazo <= 0) throw new Error("el minuto terminó antes de poder leer");
       const lectura = await conPlazo((signal) => lector(env, new Date(reloj()), { fetch: fetchImpl, signal }), plazo);
       const en = reloj();

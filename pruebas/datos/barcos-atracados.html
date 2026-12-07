@@ -1,0 +1,117 @@
+
+
+<!DOCTYPE html PUBLIC "-//W3C//DTD XHTML 1.0 Transitional//EN" "http://www.w3.org/TR/xhtml1/DTD/xhtml1-transitional.dtd">
+<html xmlns="http://www.w3.org/1999/xhtml" lang="es">
+<head id="Head1"><meta charset="utf-8" /><meta name="keywords" content="MediPort, Medi-Port, Administracion, Portuaria, Integral, Veracruz" /><meta http-equiv="X-UA-Compatible" content="IE=edge" /><meta name="viewport" content="width=device-width, initial-scale=1" /><title>
+	MEDI-PORT El Puerto En Tu Oficina - Módulo de Información Portuaria, México.
+
+</title><link rel="shortcut icon" href="../Imagenes/logoAPI.png" /><link href="https://framework-gb.cdn.gob.mx/assets/styles/main.css" rel="stylesheet" />
+
+    <link rel="stylesheet" href="https://www.mediport.com.mx/mediportV2/Styles/style.css" />
+
+    <link rel="stylesheet" href="../Styles/style.css" /></head>
+<body>
+    <form method="post" action="./BuquesAtracados.aspx" id="form1" class="page">
+
+    <div class="container">
+
+    <br />
+    <div class="container">
+        <div class="card">
+            <div class="card-header">
+                <h2 class="card-title">📋 Buques Atracados</h2>
+                <div class="subtitle">Administración del Sistema Portuario Nacional de Veracruz</div>
+            </div>
+            <div class="card-body">
+                <div class="controls-section">
+                    <div class="search-container">
+                        <input type="text"
+                            id="searchInput"
+                            class="search-input"
+                            placeholder="Buscar buques, muelles, agencias..."
+                            onkeyup="filterTable()" />
+                        <span class="search-icon">🔍</span>
+                    </div>
+
+                    <div class="buttons-group">
+                        <input type="submit" name="ctl00$ContentPlaceHolder1$btnActualizar" value="🔄 Actualizar Datos" id="ContentPlaceHolder1_btnActualizar" class="btn" />
+                        <input type="submit" name="ctl00$ContentPlaceHolder1$btnExportarExcel" value="📊 Exportar a Excel" id="ContentPlaceHolder1_btnExportarExcel" class="btn btn-excel" />
+                    </div>
+                </div>
+
+                <div class="status-info">
+                    <strong>Estado del Sistema:</strong>
+                    <span id="ContentPlaceHolder1_lblEstado">Datos cargados correctamente. Total de registros: 23</span>
+                    <br />
+                    <strong>Última actualización:</strong>
+                    <span id="ContentPlaceHolder1_lblUltimaActualizacion">07/12/2026 12:19:39</span>
+                </div>
+
+                <div class="gridview-container">
+                    <div>
+	<table class="grid-buques" cellspacing="0" rules="all" border="1" id="ContentPlaceHolder1_gvBuques">
+		<tr>
+			<th scope="col">Viaje</th><th scope="col">Registro Aduana</th><th scope="col">Buque</th><th scope="col">Muelle</th><th scope="col">Pa&#237;s</th><th scope="col">Agencia</th><th scope="col">Fecha</th><th scope="col">TRB</th><th scope="col">Maniobrista</th><th scope="col">Inicio Fondeo</th><th scope="col">Fin Fondeo</th><th scope="col">Descripci&#243;n Carga</th>
+		</tr><tr>
+			<td>261776</td><td>1747</td><td>SIDER MOMPOX</td><td>1 S</td><td>PANAMA</td><td>ROVESA</td><td>29/11/2026 18:00</td><td>9989</td><td>CICE</td><td>28/11/2026 13:42</td><td>29/11/2026 16:13</td><td>CARGA GENERAL</td>
+		</tr><tr>
+			<td>261811</td><td>1785</td><td>PANAMA EXPRESS</td><td>13 BAHIA NORTE</td><td>ISLAS MARSHALL</td><td>TRANSPAC</td><td>06/12/2026 8:58</td><td>71021</td><td>ICAVE/</td><td>&nbsp;</td><td>&nbsp;</td><td>CONTENEDORES ESPECIALIZADA</td>
+		</tr><tr>
+			<td>250655</td><td>625</td><td>SAAM HUASTECA</td><td>16 BAHIA NORTE</td><td>MEXICO</td><td>CEVERTAM, S.A. DE C.V.</td><td>08/10/2026 10:00</td><td>381</td><td> </td><td>&nbsp;</td><td>&nbsp;</td><td>ABANDERAMIENTO</td>
+		</tr><tr>
+			<td>261171</td><td>1149</td><td>SAAM KANAN</td><td>16 BAHIA NORTE</td><td>MEXICO</td><td>CEVERTAM, S.A. DE C.V.</td><td>21/09/2026 9:55</td><td>328</td><td> </td><td>&nbsp;</td><td>&nbsp;</td><td>ABANDERAMIENTO</td>
+		</tr><tr>
+			<td>160975</td><td>953</td><td>JESUS</td><td>2 ESTE</td><td>S.T VICENTE</td><td>TWIN MARINE DE MEXICO</td><td>09/11/2026 15:42</td><td>268</td><td> </td><td>&nbsp;</td><td>&nbsp;</td><td>PRESTADOR DE SERVICIO DE REMOL</td>
+		</tr><tr>
+			<td>242082</td><td>1972</td><td>DON PEDRO</td><td>2 ESTE</td><td>SAN VICENTE Y LAS GRANADINAS</td><td>TWIN MARINE DE MEXICO</td><td>09/11/2026 15:41</td><td>263</td><td> </td><td>&nbsp;</td><td>&nbsp;</td><td>REMOLCADOR</td>
+		</tr><tr>
+			<td>210897</td><td>850</td><td>TOMY</td><td>2 ESTE</td><td>MEXICO</td><td>I&amp;A MARITIME</td><td>09/11/2026 15:41</td><td>267</td><td> </td><td>&nbsp;</td><td>&nbsp;</td><td>PRESTADOR DE SERVICIO DE REMOL</td>
+		</tr><tr>
+			<td>210896</td><td>849</td><td>DON CARLOS</td><td>2 ESTE</td><td>MEXICO</td><td>I&amp;A MARITIME</td><td>09/11/2026 15:42</td><td>212</td><td> </td><td>&nbsp;</td><td>&nbsp;</td><td>PRESTADOR DE SERVICIO DE REMOL</td>
+		</tr><tr>
+			<td>261832</td><td>1786</td><td>ORION OCEAN</td><td>2 N</td><td>PANAMA</td><td>TRANSMARINE</td><td>06/12/2026 20:23</td><td>34800</td><td>CICE</td><td>&nbsp;</td><td>&nbsp;</td><td>CARGA GENERAL</td>
+		</tr><tr>
+			<td>261819</td><td>1783</td><td>BBC MINNESOTA</td><td>2 S</td><td>LIBERIA</td><td>CH MARITIME</td><td>05/12/2026 18:13</td><td>9611</td><td>CICE</td><td>&nbsp;</td><td>&nbsp;</td><td>CARGA GENERAL</td>
+		</tr><tr>
+			<td>251155</td><td>1145</td><td>SAAM RARAMURI</td><td>4 E</td><td>MEXICO</td><td>CEVERTAM, S.A. DE C.V.</td><td>19/11/2026 13:36</td><td>294</td><td> </td><td>&nbsp;</td><td>&nbsp;</td><td>ABANDERAMIENTO</td>
+		</tr><tr>
+			<td>261538</td><td>1489</td><td>SAAM ZAPOTECA</td><td>4 E</td><td>MEXICO</td><td>CEVERTAM, S.A. DE C.V.</td><td>13/11/2026 13:10</td><td>315</td><td> </td><td>&nbsp;</td><td>&nbsp;</td><td>ABANDERAMIENTO</td>
+		</tr><tr>
+			<td>261716</td><td>1737</td><td>SILVERFJORD</td><td>4 NP</td><td>ISLAS MARSHALL</td><td>TWIN MARINE DE MEXICO</td><td>05/12/2026 3:03</td><td>25303</td><td>CICE/CICE</td><td>27/11/2026 18:54</td><td>29/11/2026 19:54</td><td>CARGA GENERAL</td>
+		</tr><tr>
+			<td>230593</td><td>1100</td><td>PROVINCIA DE AZ</td><td>4 NR</td><td>ECUADOR</td><td>ACM OSO I ALFA</td><td>16/08/2025 8:30</td><td>353</td><td> </td><td>&nbsp;</td><td>&nbsp;</td><td>TRAE A LA BARCAZA</td>
+		</tr><tr>
+			<td>261737</td><td>1690</td><td>CAPTAIN D</td><td>4 SP</td><td>ISLAS MARSHALL</td><td>ADMINISTRADORA MARITIMA TMM</td><td>27/11/2026 14:16</td><td>22457</td><td>SIPPB</td><td>15/11/2026 20:00</td><td>23/11/2026 13:30</td><td>GRANEL AGRICOLA ESPECIALIZADO</td>
+		</tr><tr>
+			<td>261754</td><td>1776</td><td>ASALET</td><td>5 S</td><td>LIBERIA</td><td>TWIN MARINE DE MEXICO</td><td>05/12/2026 7:45</td><td>17025</td><td>TCE</td><td>04/12/2026 07:35</td><td>05/12/2026 06:10</td><td>GRANEL AGRICOLA ESPECIALIZADO</td>
+		</tr><tr>
+			<td>261747</td><td>1763</td><td>TORRENS</td><td>6 N</td><td>MALTA</td><td>TRANSMARINE</td><td>03/12/2026 11:35</td><td>61482</td><td>CICE/CPV</td><td>&nbsp;</td><td>&nbsp;</td><td>AUTOMOVILES</td>
+		</tr><tr>
+			<td>261743</td><td>1731</td><td>LMZ VEGA</td><td>9 SUR</td><td>ISLAS MARSHALL</td><td>NAVECOPA</td><td>28/11/2026 23:55</td><td>32983</td><td>CARGILL</td><td>&nbsp;</td><td>&nbsp;</td><td>GRANEL AGRICOLA ESPECIALIZADO</td>
+		</tr><tr>
+			<td>261554</td><td>1582</td><td>MARTY J.</td><td>DIQUE N5 SUR</td><td>ESTADOS UNIDOS DE AMERICA</td><td>MARITIMEX</td><td>01/12/2026 12:10</td><td>8504</td><td>TNG/</td><td>&nbsp;</td><td>&nbsp;</td><td>REPARACION BUQUE</td>
+		</tr><tr>
+			<td>261712</td><td>1704</td><td>EBANO</td><td>DIQUE N?5 NORTE</td><td>MEXICO</td><td>CEVERTAM, S.A. DE C.V.</td><td>01/12/2026 9:50</td><td>7217</td><td>TNG/</td><td>&nbsp;</td><td>&nbsp;</td><td>REPARACION BUQUE</td>
+		</tr><tr>
+			<td>222420</td><td>43</td><td>TULA</td><td>REP. NAV. OTE NORTE</td><td>MEXICO</td><td>MARITIMA DE TUXPAN</td><td>30/11/2023 11:44</td><td>29242</td><td>TNG/</td><td>&nbsp;</td><td>&nbsp;</td><td>&nbsp;</td>
+		</tr><tr>
+			<td>241573</td><td>1572</td><td>CREST BAZAN 1</td><td>REP. NAV. PTE. NORTE</td><td>MEXICO</td><td>ISS MARINE</td><td>01/09/2026 10:26</td><td>1944</td><td>TNG/</td><td>&nbsp;</td><td>&nbsp;</td><td>&nbsp;</td>
+		</tr><tr>
+			<td>241937</td><td>1801</td><td>CREST BAZAN 2</td><td>REP. NAV. PTE. NORTE</td><td>MEXICO</td><td>ISS MARINE</td><td>01/09/2026 9:30</td><td>1944</td><td>TNG/</td><td>&nbsp;</td><td>&nbsp;</td><td>REPARACION BUQUE</td>
+		</tr>
+	</table>
+</div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="footer-gov">
+        © 2025 Administración del Sistema Portuario Nacional de Veracruz - Gobierno de México
+    </div>
+
+    </div>
+    </form>
+    <div id="tickerContainer"></div>
+</body>
+</html>

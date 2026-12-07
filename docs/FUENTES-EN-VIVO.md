@@ -32,6 +32,7 @@ El molde pone lo demás:
 | Pieza | Qué hace |
 |---|---|
 | Cadencia | Refresca en los múltiplos de la cadencia contados desde la época Unix. Con 20 s son tres refrescos por minuto, dentro del mismo disparo; con 90 s, dos de cada tres minutos; con 5 min, uno cada cinco minutos. Cuando la cadencia cabe un número entero de veces en el minuto, esas lecturas se reparten desde que llega el disparador (`instantesDelCiclo`): el de producción llega unos 16 segundos tarde, y con los múltiplos fijos una fuente de 20 s leía en los segundos 16, 20 y 40. Repartidas quedan en 16, 35 y 54, y la última empieza siempre al menos seis segundos antes del fin del minuto. |
+| Plazo | Una lectura que tarda más de 10 segundos se da por fallida. La fuente que tarda más de eso por sí sola (un reporte grande, un servidor lento) pide su plazo en la ficha (`plazo_ms`); el molde lo respeta sin dejar que la lectura salga de su minuto. |
 | Registro | Una fila por intento en `fuentes_lecturas`, haya salido bien o mal. |
 | Reporte | El resumen por minuto que pide el pulso (`PROTOCOLO.md` §4). Si el pulso no conoce el dato, lo declara y reintenta. Una vez por hora lo redeclara con su última verificación. En una fuente por evento, el resumen lleva cuántos eventos llegaron y la peor latencia entre el evento y su llegada. |
 | Cara pública | `/api/v1/fuentes/{dato}/comprobacion`: lo que el pulso consulta cada diez minutos para cotejar lo reportado. |
@@ -69,8 +70,8 @@ con bases SQLite en memoria que llevan el esquema del repositorio, y el reloj es
 pulso de producción, no a una imitación: una hora del protocolo pasa en milisegundos sin acortar ningún plazo de la regla.
 
 `pruebas/en-vivo-aeronaves.mjs` hace una lectura de verdad de adsb.lol (un pedido); `pruebas/en-vivo-focos.mjs`, una de
-NASA FIRMS (los tres archivos, unos 300 KB); y `pruebas/en-vivo-ecobici.mjs`, tres de ECOBICI separadas 20 segundos. No
-forman parte de `npm test`. El día de aeronaves se procesa de verdad con `scripts/aeronaves_dia.mjs AAAA-MM-DD` (baja unos
+NASA FIRMS (los tres archivos, unos 300 KB); `pruebas/en-vivo-ecobici.mjs`, tres de ECOBICI separadas 20 segundos; y
+`pruebas/en-vivo-barcos.mjs`, una del puerto de Veracruz (sus tres reportes, 2.7 MB). No forman parte de `npm test`. El día de aeronaves se procesa de verdad con `scripts/aeronaves_dia.mjs AAAA-MM-DD` (baja unos
 3 GB) y `pruebas/r2.mjs` es el almacén de archivos de mentira que usan sus pruebas.
 
 ## La primera fuente: aeronaves
@@ -176,6 +177,33 @@ mundo, publicado sin llave un día después. Es la primera fuente del molde cuyo
 Por qué el archivo y no solo la lectura en vivo: con el día del 5 de diciembre se simuló qué vería una lectura cada tantos
 segundos. En el AICM, una lectura cada 20 segundos detecta el 97% de las llegadas y salidas que se ven con el detalle
 completo; cada 90 segundos (lo que permite la llave gratuita), el 68%.
+
+## La quinta fuente: barcos en el puerto de Veracruz
+
+`src/barcos/`. Qué buques están atracados en el puerto de Veracruz, en qué muelle, y las horas de cada escala: llegada,
+espera fondeado, atraque, salida. Es la primera fuente del molde que se lee de una página y no de un archivo de datos, y la
+primera cuyo retraso no declara nadie: lo mide el observatorio.
+
+| | |
+|---|---|
+| Escalón | 2. Lo publica la administración del puerto (ASIPONA Veracruz), que programa cada atraque y registra cada movimiento. El escalón 1 sería ver los barcos: recibir su señal de radio desde la costa, o contarlos en las imágenes de radar de un satélite (Sentinel-1 pasa sobre Veracruz cada 3 días y sus imágenes se leen sin cuenta: pendiente). |
+| Por qué no posiciones | No hay posiciones en vivo, gratis y sin llave, para México (revisado el 7 de diciembre de 2026): aisstream.io ya no entrega llaves; lo demás cobra o pide una antena propia en la costa. Y de los puertos grandes, solo Veracruz publica su sistema en tablas: Manzanillo tiene el sitio congelado desde 2021; Altamira, Progreso y Lázaro Cárdenas publican PDF; Ensenada no actualiza desde 2025. |
+| Condiciones | Ni el sitio de la ASIPONA ni sus reportes declaran condiciones de reutilización; `robots.txt` no existe. Es información pública de una entidad paraestatal federal. Se usa con crédito a la fuente. |
+| Cómo llega | Tres reportes del sistema MEDI-PORT, sin llave: **buques atracados** (25 KB; se genera en cada consulta y trae su hora), **histórico** (2.4 MB: cada escala de doce meses con sus horas al minuto) y **programados** (300 KB: los que vienen, con sus medidas). La lista se lee cada 5 minutos. El histórico, en la primera lectura de cada hora y en cuanto la lista cambia; los programados, una vez por hora. Unas 290 lecturas de 25 KB y 40 de 2.7 MB al día. |
+| Plazo | El puerto tarda unos 8 segundos en entregar el histórico: la ficha pide un plazo de 40 segundos (`plazo_ms`), que el molde respeta sin dejar que la lectura salga de su minuto. |
+| Qué es el dato | La lista de atracados tal como viene; cada escala con sus horas; cada movimiento (llegada, inicio y fin de fondeo, atraque, desatraque, cruce de la escollera) con la hora en que el observatorio lo vio; los programados; y las medidas de cada buque. |
+| Reloj de la fuente | Por evento, **sin latencia declarada**: el puerto no dice en cuánto tiempo captura cada movimiento. El observatorio mide, para cada movimiento que ve aparecer, la diferencia entre su hora y la lectura, y la reporta al pulso. Es una cota por arriba: incluye hasta 5 minutos de espera si el movimiento cambia la lista, y hasta una hora si no. |
+| Clase | Fuera de clase: sin latencia declarada no hay clase. No es un dato por minuto y no se presume. |
+| Lo que se sabe de la lista | No siempre va al día. El 7 de diciembre de 2026 el TORRENS salió de la lista a las 18:30 UTC; el histórico dice que había desatracado el 4 de diciembre a las 16:07 UTC. Por eso `/ahora` da, para cada buque de la lista, la salida que el histórico ya le anota (`salida_registrada`), y no lo cuenta como atracado. |
+| Las horas | El puerto publica en hora del centro (UTC−6 todo el año desde octubre de 2022; comprobado contra la hora del reporte). Todo se guarda en UTC. |
+| Los muelles | El puerto no publica sus coordenadas. `src/barcos/muelles.ts` da la cara de atraque de 51 muelles. En la bahía vieja se identificaron comparando la costa de OpenStreetMap con el largo y el ancho oficiales de cada muelle (el Muelle 4 mide 315 y 380 m por banda; la tabla oficial dice 315.15 y 381.30). En la bahía nueva y en el astillero son estimados. **Falta confirmarlo con un plano oficial que traiga los números de muelle**; cada respuesta dice cuál es cuál. |
+| La carga | El puerto la describe con sus palabras y a veces la deja vacía. `categoria` la agrupa en siete: es una clasificación del observatorio, por la descripción y, si falta, por quién opera y en qué muelle. |
+| Probarla en local | El workerd local no puede conectarse al servidor del puerto: este solo acepta TLS 1.2 con cifrados antiguos, y corta la conexión («Network connection lost»). Desde la red de Cloudflare sí conecta (probado con una sonda en vista previa). Para correr la lectura completa en local se le da una copia de las páginas: `wrangler dev --local --test-scheduled --var BARCOS_URL:http://127.0.0.1:PUERTO/`, con un servidor que mantenga la conexión abierta. |
+| Custodia | Nada se borra salvo los programados, que se reemplazan en cada lectura. La primera lectura guarda unas 2,100 escalas y 8,700 movimientos, todos como iniciales: de lo que ya estaba no se sabe cuánto tardó en aparecer. |
+
+Lo que ya dice el histórico (leído el 7 de diciembre de 2026): 2,109 escalas en doce meses; una mediana de 6 atraques por
+día; 22% de las escalas esperó fondeada antes de atracar, con una mediana de 43 horas y una de cada diez por encima de 153;
+la estancia mediana en muelle fue de 37 horas.
 
 ## Producción
 

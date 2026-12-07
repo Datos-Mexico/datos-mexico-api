@@ -20,7 +20,7 @@ export async function montar(inicio) {
   const { sha256hex } = await import("../src/dpm/comun.ts");
   const { FUENTES } = await import("../src/fuentes/catalogo.ts");
   const molde = await import("../src/fuentes/molde.ts");
-  const env = { DB_DPM: d1(sql("dpm/schema.sql"), sql("dpm/schema_0_5.sql")), DB_PLATAFORMA: d1(sql("fuentes/schema.sql"), sql("aeronaves/schema.sql"), sql("focos/schema.sql"), sql("ecobici/schema.sql"), sql("aeronaves/schema_dia.sql")), DATOS: r2(), DPM_LLAVE_DATOS_MEXICO: LLAVE, DPM_PULSO_URL: PULSO, API_URL_PUBLICA: API };
+  const env = { DB_DPM: d1(sql("dpm/schema.sql"), sql("dpm/schema_0_5.sql")), DB_PLATAFORMA: d1(sql("fuentes/schema.sql"), sql("aeronaves/schema.sql"), sql("focos/schema.sql"), sql("ecobici/schema.sql"), sql("aeronaves/schema_dia.sql"), sql("barcos/schema.sql")), DATOS: r2(), DPM_LLAVE_DATOS_MEXICO: LLAVE, DPM_PULSO_URL: PULSO, API_URL_PUBLICA: API };
   await env.DB_DPM.batch([
     env.DB_DPM.prepare("INSERT INTO sistemas (sistema, nombre, operador, url, estado, adhesion_declarada, llave_hash, creado_en) VALUES ('datos-mexico', 'Datos México', 'Observatorio Datos México', NULL, 'declarada', ?, ?, ?)").bind(inicio.slice(0, 10), await sha256hex(LLAVE), inicio),
     env.DB_DPM.prepare("INSERT INTO estados (sistema, desde, estado) VALUES ('datos-mexico', ?, 'declarada')").bind(inicio),
