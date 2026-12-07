@@ -31,7 +31,7 @@ El molde pone lo demás:
 
 | Pieza | Qué hace |
 |---|---|
-| Cadencia | Refresca en los múltiplos de la cadencia contados desde la época Unix. Con 20 s son tres refrescos por minuto, dentro del mismo disparo; con 90 s, dos de cada tres minutos; con 5 min, uno cada cinco minutos. |
+| Cadencia | Refresca en los múltiplos de la cadencia contados desde la época Unix. Con 20 s son tres refrescos por minuto, dentro del mismo disparo; con 90 s, dos de cada tres minutos; con 5 min, uno cada cinco minutos. Cuando la cadencia cabe un número entero de veces en el minuto, esas lecturas se reparten desde que llega el disparador (`instantesDelCiclo`): el de producción llega unos 16 segundos tarde, y con los múltiplos fijos una fuente de 20 s leía en los segundos 16, 20 y 40. Repartidas quedan en 16, 35 y 54, y la última empieza siempre al menos seis segundos antes del fin del minuto. |
 | Registro | Una fila por intento en `fuentes_lecturas`, haya salido bien o mal. |
 | Reporte | El resumen por minuto que pide el pulso (`PROTOCOLO.md` §4). Si el pulso no conoce el dato, lo declara y reintenta. Una vez por hora lo redeclara con su última verificación. En una fuente por evento, el resumen lleva cuántos eventos llegaron y la peor latencia entre el evento y su llegada. |
 | Cara pública | `/api/v1/fuentes/{dato}/comprobacion`: lo que el pulso consulta cada diez minutos para cotejar lo reportado. |
@@ -142,9 +142,10 @@ sistema publica con el estándar GBFS. Es la primera fuente del molde que entra 
 |---|---|
 | Escalón | 2. Lo publica el propio sistema, que es quien cuenta sus bicicletas. El archivo sale de los servidores de su operador (`gbfs.mex.lyftbikes.com`; el archivo declara «BKT» como operador). El escalón 1 sería contar las bicicletas de cada estación por cuenta propia. |
 | Condiciones | La página de datos abiertos de ECOBICI ofrece la fuente sin declarar una licencia: el campo `license_url` del archivo viene vacío y los términos del sitio tratan del servicio de renta, no de la reutilización de los datos (leídos el 7 de diciembre de 2026, UTC). Se usa con crédito a la fuente, y la ficha lo dice así. |
-| Qué es el dato | Por cada estación: bicicletas disponibles, bicicletas ancladas que la fuente marca como no disponibles, anclajes libres y anclajes descompuestos, y si la estación renta y recibe. Son los números que reporta la fuente, no un conteo propio. |
+| Qué es el dato | Por cada estación: bicicletas disponibles, bicicletas ancladas que la fuente no ofrece (`no_disponibles`), anclajes libres y anclajes fuera de servicio, y si la estación renta y recibe. Son los números que reporta la fuente, no un conteo propio. |
+| Cuando el sistema cierra | Las cicloestaciones prestan bicicletas de 05:00 a 00:30 ([horario oficial](https://ecobici.cdmx.gob.mx/horario-y-ubicaciones/)). Al cerrar, la fuente marca casi todas las estaciones sin renta, pone en cero las bicicletas disponibles y pasa todas las ancladas a no disponibles; siguen recibiendo devoluciones. La primera noche en producción cerró a las 00:30:15 y abrió a las 05:00:15: de 6,271 bicicletas disponibles pasó a 112, y de madrugada marcaba 10 disponibles y 7,510 no disponibles. Por eso ese número no son «bicicletas descompuestas», y por eso cada respuesta trae `servicio.abierto`: abierto si renta al menos la mitad de las estaciones. Lo decide lo que reporta la fuente, no el reloj. El observatorio sigue leyendo toda la noche: la clase es del reloj del refresco, no del servicio de bicicletas. |
 | Reloj de la fuente | La fuente lo publica: cada respuesta dice cuándo se actualizó (`last_updated`) y cada cuánto vuelve a publicarse (`ttl`, 10 segundos). Medido el 7 de diciembre de 2026 (UTC), siete lecturas: se republicó cada 11 segundos, con un hueco de 22. Se declaran 30 segundos. Y se hace cumplir: una respuesta cuya actualización tiene más de 60 segundos no cuenta como refresco. |
-| Reloj del refresco | 20 segundos: tres lecturas por minuto, sin cupo declarado por la fuente. Si una de las tres falla, entre refrescos quedan 40 segundos y el dato sigue dentro del minuto. |
+| Reloj del refresco | 20 segundos: tres lecturas por minuto, sin cupo declarado por la fuente. El molde las reparte desde que llega el disparador: con el de producción quedan a 19, 19 y 22 segundos. Si una de las tres falla, entre refrescos quedan a lo más 41 segundos y el dato sigue dentro del minuto. |
 | Clase | DPM, mientras la fuente y la lectura cumplan. La decide el pulso con su reloj (`PROTOCOLO.md` §4): un minuto entero sin leer saca al dato de la clase, y las pruebas lo comprueban. |
 | Lo que se guarda | Solo lo que cambia. El estado vigente de cada estación (una fila por estación), una fila por cada cambio de estado con el instante en que el observatorio lo vio y el último reporte de la estación según la fuente, y el resumen de cada lectura con los totales del sistema. |
 | Alcaldía | Cada estación se asigna a su alcaldía con los contornos del Marco Geoestadístico 2025 del INEGI, los mismos de los focos de calor (`src/focos/territorio.ts`). El 7 de diciembre de 2026 las 677 estaciones cayeron en seis alcaldías, ninguna por cercanía a un borde. |
@@ -190,10 +191,10 @@ Desplegado el 6 de diciembre de 2026 con autorización del CEO: las tablas de `s
   archivo quince minutos después de haber leído la nueva. Desde entonces pide siempre a la fuente (`cache: "no-store"`) y no
   retrocede a una versión con fecha anterior a la que ya tiene. Vale para toda fuente cuyo archivo tenga una extensión de
   las que Cloudflare guarda por omisión.
-- **ECOBICI** lee desde el 7 de diciembre de 2026 a las 04:41 UTC, sin llave. El disparador de cada minuto llega a
-  Cloudflare unos 16 segundos tarde, así que las tres lecturas del minuto caen en los segundos 16, 20 y 40 y no cada 20: el
-  peor intervalo entre refrescos es de unos 36 segundos, no de 20. Sigue dentro del minuto, pero una lectura fallida en el
-  segundo 40 deja 56 segundos entre refrescos. Falta decidir si el molde reparte las lecturas desde que llega el disparador.
+- **ECOBICI** lee desde el 7 de diciembre de 2026 a las 04:41 UTC, sin llave, y está en clase DPM desde las 05:42 UTC de ese
+  día. El disparador de cada minuto llega a Cloudflare unos 16 segundos tarde: con el código de ese día las tres lecturas
+  caen en los segundos 16, 20 y 40, el peor intervalo es de unos 37 segundos y una lectura fallida en el segundo 40 deja
+  56. El reparto de las lecturas desde que llega el disparador y el aviso de sistema cerrado todavía no están desplegados.
 - **Aeronaves, día por día** está en producción desde el 7 de diciembre de 2026. La receta de GitHub publicó a mano los días
   5 y 6 de diciembre (2 minutos cada corrida) y la fuente recogió el del 6 a las 05:30 UTC, 5.5 horas después de cerrar el
   día. La primera corrida programada es la del 8 de diciembre a las 04:40 UTC.

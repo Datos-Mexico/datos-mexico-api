@@ -25,7 +25,7 @@ for (let n = 1; n <= 3; n++) {
 }
 const nombre = new Map(MUNICIPIOS);
 const t = (await todas("SELECT SUM(e.bicis) AS bicis, SUM(e.descompuestas) AS descompuestas, SUM(e.anclajes) AS anclajes, SUM(e.anclajes_descompuestos) AS ad, SUM(s.capacidad) AS capacidad, SUM(e.renta) AS rentando, COUNT(*) AS n, SUM(s.capacidad = e.bicis + e.descompuestas + e.anclajes + e.anclajes_descompuestos) AS cuadran FROM ecobici_estado e JOIN ecobici_estaciones s USING (estacion)"))[0];
-console.log(`estaciones ${t.n} (rentando ${t.rentando}) · capacidad ${t.capacidad} · bicicletas disponibles ${t.bicis} · descompuestas ${t.descompuestas} · anclajes libres ${t.anclajes} · anclajes descompuestos ${t.ad}`);
+console.log(`estaciones ${t.n} (rentando ${t.rentando}) · capacidad ${t.capacidad} · bicicletas disponibles ${t.bicis} · ancladas no disponibles ${t.descompuestas} · anclajes libres ${t.anclajes} · anclajes fuera de servicio ${t.ad}`);
 console.log(`estaciones cuya capacidad es la suma de bicicletas y anclajes: ${t.cuadran} de ${t.n}`);
 console.log("por alcaldía: " + (await todas("SELECT s.alcaldia, COUNT(*) AS n, SUM(e.bicis) AS bicis, SUM(s.alcaldia_borde) AS borde FROM ecobici_estado e JOIN ecobici_estaciones s USING (estacion) GROUP BY s.alcaldia ORDER BY n DESC")).map((a) => `${nombre.get(a.alcaldia) ?? a.alcaldia} ${a.n} estaciones y ${a.bicis} bicicletas`).join(" · "));
 console.log("cambios guardados: " + (await todas("SELECT inicial, COUNT(*) AS n FROM ecobici_cambios GROUP BY inicial ORDER BY inicial DESC")).map((c) => `${c.n} ${c.inicial ? "estados iniciales" : "cambios observados"}`).join(" · "));

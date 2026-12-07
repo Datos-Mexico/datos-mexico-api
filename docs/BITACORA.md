@@ -2458,3 +2458,49 @@ la próxima hora. La clase en el pulso, que a las 05:31 estaba «sin ventana».
 
 **Pendiente inmediato.** Revisar la corrida programada del 8 de diciembre. La portada del sitio y la página `/aviones` están
 en Datos-Mexico/datos-mexico-site#194, sin fusionar.
+
+## 2026-12-07 — ECOBICI: el sistema cerrado se dice, y las lecturas se reparten desde que llega el disparador
+
+**Lo que enseñaron las primeras once horas en producción** (7 de diciembre de 2026, de 04:41 a 15:47 UTC).
+- 1,998 lecturas y una sola falla (06:29:50 UTC: la fuente tardó más de 10 segundos). En clase DPM sin interrupción desde las
+  05:42 UTC, con un peor intervalo de 36.7 a 37.2 segundos. La falla cayó en la lectura del segundo 40 y dejó 56 segundos
+  entre refrescos: no sacó al dato de la clase, por cuatro segundos.
+- El sistema cierra de noche. A las 06:30:15 UTC (00:30 en la Ciudad de México) 663 estaciones pasaron a «no renta, sí
+  recibe»; las bicicletas disponibles bajaron de 6,271 a 112 y las «no disponibles» subieron a más de 7,300. De madrugada la
+  fuente marcaba 10 disponibles y 7,510 no disponibles, con 4 estaciones rentando. Abrió a las 11:00:15 UTC (05:00). El
+  [horario oficial](https://ecobici.cdmx.gob.mx/horario-y-ubicaciones/) dice lo mismo: de 05:00 a 00:30, los 365 días.
+- En la hora pico de la mañana había unas mil bicicletas menos en las estaciones que al abrir: de 6,229 a 5,208 a las 08:48.
+  A las 09:47 había 88 estaciones sin bicicletas y 46 sin anclajes libres; 34 de las llenas estaban en Miguel Hidalgo y 30 de
+  las vacías en Benito Juárez.
+- 31,083 filas de cambios en once horas, con el cierre y la apertura incluidos. La base pasó de 94.4 a 99.5 MB.
+
+**Qué se hizo.** Tres cambios, sin tocar las tablas: los dos primeros son una sola mejora, decir la verdad cuando el sistema
+cierra; el tercero, repartir las lecturas.
+1. *El sistema cerrado se dice.* `/api/v1/ecobici/ahora` trae `servicio`: si está abierto (renta al menos la mitad de las
+   estaciones), cuántas rentan, desde qué lectura está así y el horario que publica ECOBICI. Lo decide lo que reporta la
+   fuente, no el reloj. `/serie` dice en cada tramo si estuvo abierto. El registro de cada lectura dice «sistema cerrado» y
+   cuenta las bicicletas ancladas en vez de las disponibles.
+2. *Los nombres dicen lo que es.* La API llamaba `descompuestas` a lo que la fuente llama `num_bikes_disabled`. De noche son
+   todas las bicicletas ancladas, y de día incluyen las de estaciones que no rentan: ahora se llaman `no_disponibles`, y
+   `anclajes_descompuestos`, `anclajes_no_disponibles`. Se agrega `ancladas` (disponibles más no disponibles), que es el
+   número que no cambia cuando el sistema cierra. **Cambia el nombre de dos campos de una API que lleva doce horas publicada.**
+3. *Las lecturas se reparten desde que llega el disparador* (`instantesDelCiclo`, en el molde). Cuando la cadencia cabe un
+   número entero de veces en el minuto, las lecturas se cuentan desde el arranque del ciclo y no desde el segundo cero, y la
+   última empieza al menos seis segundos antes del fin del minuto. Con el disparador de producción (segundo 16) quedan en 16,
+   35 y 54: huecos de 19, 19 y 22 segundos en lugar de 4, 20 y 36. Con una falla, el peor hueco es de 41 segundos en lugar de
+   56. Las cadencias de un minuto o más (aeronaves, focos, aeronaves día por día) no cambian.
+
+**Evidencia.** `npm test`: 114 pruebas, todas pasan (107 de antes y 7 nuevas). Siete pruebas que dependían del segundo exacto
+de cada lectura cambiaron de valor esperado, y solo en eso: con el disparador a tiempo las lecturas quedan a 20 segundos
+justos. Con el disparador 16 segundos tarde, el pulso de producción cargado en las pruebas da clase DPM con un peor
+intervalo de 22 segundos, y de 41 si falla la última lectura de cada minuto. `tsc --noEmit` sin errores.
+
+**Lectura de verdad dentro de workerd** (`wrangler dev --local --test-scheduled`, 16:09 UTC), con el disparo en el segundo 16:
+lecturas a las 16:09:16.6, 16:09:35.5 y 16:09:54.4. `/ahora`: abierto, 655 de 677 estaciones rentando, 6,015 bicicletas
+disponibles, 1,028 no disponibles, 7,043 ancladas.
+
+**Sin probar.** El cierre y la apertura con el código nuevo en producción: hace falta una noche. El reparto con el
+disparador real de Cloudflare.
+
+**Pendiente inmediato.** Fusionar y desplegar, con autorización del CEO: no hay tablas que crear. Después, leer en el pulso
+el peor intervalo (debe bajar de 37 a unos 22 segundos) y, a las 00:30, que `servicio.abierto` pase a `false`.

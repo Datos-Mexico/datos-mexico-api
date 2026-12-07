@@ -14,6 +14,13 @@
 // capacidad) se lee una vez al día y cuando aparece una estación que no se conocía; cada una queda con su alcaldía
 // (src/focos/territorio.ts).
 //
+// Cuando el sistema cierra. Las cicloestaciones prestan bicicletas de 05:00 a 00:30 (horario oficial). Al cerrar, la fuente
+// marca casi todas las estaciones sin renta, pone en cero las bicicletas disponibles y pasa todas las ancladas a «no
+// disponibles» (`num_bikes_disabled`); siguen recibiendo devoluciones. Visto la primera noche en producción: cerró a las
+// 00:30:15 y abrió a las 05:00:15 del 7 de diciembre de 2026. Por eso ese campo no son «bicicletas descompuestas», y por eso
+// cada respuesta dice si el sistema está abierto: lo decide lo que reporta la fuente, no el reloj. El observatorio sigue
+// leyendo toda la noche; la clase del dato es del reloj del refresco, no del servicio de bicicletas.
+//
 // Lo que no da la fuente. Historia: el estándar entrega solo el estado del momento. La serie de cambios por estación existe
 // porque el observatorio la guarda.
 import type { Env } from "../index";
@@ -24,6 +31,11 @@ import { territorio } from "../focos/territorio";
 export const GBFS_BASE = "https://gbfs.mex.lyftbikes.com/gbfs/es/";
 export const URL_ESTADO = `${GBFS_BASE}station_status.json`;
 export const URL_ESTACIONES = `${GBFS_BASE}station_information.json`;
+export const HORARIO = "Las cicloestaciones prestan bicicletas de 05:00 a 00:30, los 365 días del año";
+export const HORARIO_URL = "https://ecobici.cdmx.gob.mx/horario-y-ubicaciones/";
+/** El sistema está abierto si al menos la mitad de sus estaciones está rentando. De día rentan casi todas (641 a 675 de 677
+ *  en lo visto) y de noche casi ninguna (2 a 14): no hay términos medios que confundan. */
+export const sistemaAbierto = (rentando: number, estaciones: number) => estaciones > 0 && rentando * 2 >= estaciones;
 export const ATRIBUCION = "Datos de ECOBICI, sistema de bicicletas públicas de la Ciudad de México (https://ecobici.cdmx.gob.mx/datos-abiertos/)";
 const CABECERAS = { accept: "application/json", "user-agent": "observatorio datosmexico.org (ecobici; un pedido cada 20 s)" };
 // Se pide siempre a la fuente: el `fetch` de un Worker pasa por la caché de la zona (ver src/focos/fuente.ts).
@@ -163,9 +175,11 @@ export async function leerEcobici(env: Env, instante: Date, ctx: Contexto): Prom
       catch (e) { nota = `; no se pudo leer la ficha de las estaciones: ${String(e instanceof Error ? e.message : e).slice(0, 80)}`; }
     }
   }
+  // Con el sistema cerrado la fuente dice «cero disponibles»: lo que hay son las bicicletas ancladas.
+  const cuenta = sistemaAbierto(total.en_servicio, i.estaciones.length) ? `${total.bicis} bicicletas disponibles` : `sistema cerrado (rentan ${total.en_servicio}), ${total.bicis + total.descompuestas} bicicletas ancladas`;
   return {
     items: i.estaciones.length, nuevos: cambios.length,
-    detalle: `${i.estaciones.length} estaciones, ${total.bicis} bicicletas disponibles, ${iniciales ? `${iniciales} conocidas en esta lectura, ` : ""}${observados} con cambio; la fuente se actualizó ${i.edad_s} s antes${i.ilegibles ? `, ${i.ilegibles} ilegibles` : ""}${nota}`,
+    detalle: `${i.estaciones.length} estaciones, ${cuenta}, ${iniciales ? `${iniciales} conocidas en esta lectura, ` : ""}${observados} con cambio; la fuente se actualizó ${i.edad_s} s antes${i.ilegibles ? `, ${i.ilegibles} ilegibles` : ""}${nota}`,
   };
 }
 

@@ -175,6 +175,40 @@ describe("la fuente completa: lectura, custodia, pulso y cara pública", () => {
     assert.deepEqual(fichas, [["1", 41, "09016", "2026-12-07T12:01"], ["5", 19, "09014", "2026-12-07T12:01"], ["9", 27, "09015", "2026-12-07T12:01"]]);
   });
 
+  test("cuando el sistema cierra de noche se dice: cerrado, con sus bicicletas ancladas y desde cuándo; y al abrir, igual", async () => {
+    mundo = await montar(INICIO); const sis = fuente(mundo, tres());
+    await leer();                                                  // 12:00:00, abierto
+    assert.deepEqual((await mundo.api("/api/v1/ecobici/ahora")).servicio, { abierto: true, rentando: 3, estaciones: 3, desde: null, horario: "Las cicloestaciones prestan bicicletas de 05:00 a 00:30, los 365 días del año", horario_url: "https://ecobici.cdmx.gob.mx/horario-y-ubicaciones/" });
+    // Al cerrar, la fuente deja de rentar, pone en cero las disponibles y pasa todas las ancladas a no disponibles. Así se vio
+    // la primera noche en producción (7 de diciembre de 2026, 00:30:15).
+    const abiertas = sis.estaciones;
+    sis.estaciones = abiertas.map((e) => ({ ...e, is_renting: 0, num_bikes_available: 0, num_bikes_disabled: e.num_bikes_available + e.num_bikes_disabled }));
+    mundo.poner(T0 + 20_000);
+    assert.equal((await leer()).detalle, "3 estaciones, sistema cerrado (rentan 0), 17 bicicletas ancladas, 3 con cambio; la fuente se actualizó 7 s antes");
+    mundo.poner(T0 + 40_000); await leer();
+    const cerrado = await mundo.api("/api/v1/ecobici/ahora");
+    assert.deepEqual([cerrado.servicio.abierto, cerrado.servicio.rentando, cerrado.servicio.desde], [false, 0, "2026-12-07T12:00:20.000Z"]);
+    assert.deepEqual(cerrado.totales, { estaciones: 3, en_servicio: 0, capacidad: 85, bicis: 0, no_disponibles: 17, ancladas: 17, anclajes: 48, anclajes_no_disponibles: 0 });
+    assert.deepEqual(cerrado.estaciones.map((e) => [e.clave, e.renta, e.recibe, e.bicis, e.no_disponibles]), [["001", false, true, 0, 0], ["407", false, true, 0, 9], ["710", false, true, 0, 8]]);
+    // Cuatro horas y media después abre.
+    sis.estaciones = abiertas; mundo.poner(T0 + 4.5 * 3_600_000);
+    assert.match((await leer()).detalle, /^3 estaciones, 15 bicicletas disponibles, 3 con cambio/);
+    mundo.avanzar(20_000); await leer();
+    const abierto = await mundo.api("/api/v1/ecobici/ahora");
+    assert.deepEqual([abierto.servicio.abierto, abierto.servicio.desde, abierto.totales.bicis, abierto.totales.ancladas], [true, "2026-12-07T16:30:00.000Z", 15, 17]);
+    // La serie dice en qué tramos estuvo cerrado; la historia de una estación, cuándo dejó de rentar.
+    const serie = await mundo.api("/api/v1/ecobici/serie?horas=6&paso=1");
+    assert.deepEqual(serie.puntos.map((p) => [p.desde.slice(11, 16), p.abierto, p.bicis, p.ancladas]), [["12:00", false, 5, 17], ["16:30", true, 15, 17]]);
+    assert.deepEqual((await mundo.api("/api/v1/ecobici/estaciones/1?horas=6")).cambios.map((c) => [c.visto_en.slice(11, 19), c.renta, c.bicis, c.no_disponibles]), [["16:30:00", true, 6, 2], ["12:00:20", false, 0, 8], ["12:00:00", true, 6, 2]]);
+    // Si pasa más de un día sin que el observatorio vea un cambio, no inventa desde cuándo.
+    mundo.poner(T0 + 31 * 3_600_000); await leer();
+    assert.equal((await mundo.api("/api/v1/ecobici/ahora")).servicio.desde, null);
+    // Una estación sin renta en pleno día no cierra el sistema: hace falta que deje de rentar más de la mitad.
+    sis.estaciones = [abiertas[0], abiertas[1], { ...abiertas[2], is_renting: 0 }]; mundo.avanzar(20_000); await leer();
+    const unaMenos = (await mundo.api("/api/v1/ecobici/ahora")).servicio;
+    assert.deepEqual([unaMenos.abierto, unaMenos.rentando], [true, 2]);
+  });
+
   test("con el pulso de producción: tres lecturas por minuto, clase DPM, y la comprobación coincide", async () => {
     mundo = await montar(INICIO); const sis = fuente(mundo, tres());
     // Al cierre de cada minuto alguien toma o deja una bicicleta en la estación 1: el cambio se ve en el minuto siguiente.
@@ -182,13 +216,14 @@ describe("la fuente completa: lectura, custodia, pulso y cara pública", () => {
     assert.deepEqual([pedidosDe(sis, URL_ESTADO), pedidosDe(sis, URL_ESTACIONES), ciclos.filter((r) => r.fallas.length).length], [204, 1, 0]);
     assert.deepEqual(ciclos.at(-1), { dato: "ecobici-estaciones", minuto: "2026-12-07T13:07:00.000Z", intentos: 3, refrescos: 3, observaciones: 1, fallas: [], pulso: "200" });
     const dato = await mundo.leer("/datos/datos-mexico/ecobici-estaciones");
-    assert.deepEqual([dato.clase, dato.relojes.refresco_peor_intervalo_ms, dato.relojes.fuente_ms, dato.modo], ["DPM", 20_250, 30_000, "custodiado"]);
+    assert.deepEqual([dato.clase, dato.relojes.refresco_peor_intervalo_ms, dato.relojes.fuente_ms, dato.modo], ["DPM", 20_000, 30_000, "custodiado"]);
     const c = (await mundo.leer("/datos/datos-mexico/ecobici-estaciones/comprobaciones")).comprobaciones;
     assert.deepEqual(c.map((k) => k.resultado).filter((x) => x !== "coincide"), []);
     assert.deepEqual([c[0].instante.slice(11, 16), c[0].refrescos_hora_vistos, c[0].refrescos_hora_reportados], ["13:00", 180, 180]);
 
     const ahora = await mundo.api("/api/v1/ecobici/ahora");
-    assert.deepEqual(ahora.totales, { estaciones: 3, en_servicio: 3, capacidad: 85, bicis: 15, descompuestas: 2, anclajes: 48, anclajes_descompuestos: 0 });
+    assert.deepEqual(ahora.totales, { estaciones: 3, en_servicio: 3, capacidad: 85, bicis: 15, no_disponibles: 2, ancladas: 17, anclajes: 48, anclajes_no_disponibles: 0 });
+    assert.deepEqual([ahora.servicio.abierto, ahora.servicio.rentando, ahora.servicio.desde], [true, 3, null]);
     assert.deepEqual([ahora.lectura.leido_en.slice(11, 19), ahora.lectura.edad_s, ahora.refresco_ms, ahora.procedencia.escalon.numero, ahora.dpm.dato], ["13:07:40", 7, 20_000, 2, "ecobici-estaciones"]);
     assert.deepEqual(ahora.estaciones.map((e) => [e.clave, e.alcaldia_nombre, e.bicis, e.capacidad, e.renta]), [["001", "Cuauhtémoc", 0, 27, true], ["407", "Benito Juárez", 9, 19, true], ["710", "Miguel Hidalgo", 6, 39, true]]);
     assert.deepEqual(ahora.por_alcaldia.map((a) => [a.alcaldia, a.nombre, a.estaciones, a.bicis]).sort(), [["09014", "Benito Juárez", 1, 9], ["09015", "Cuauhtémoc", 1, 0], ["09016", "Miguel Hidalgo", 1, 6]]);
@@ -196,7 +231,7 @@ describe("la fuente completa: lectura, custodia, pulso y cara pública", () => {
     assert.deepEqual([una.estaciones.length, una.totales.bicis, una.por_alcaldia.length], [1, 6, 3]);
 
     const serie = await mundo.api("/api/v1/ecobici/serie?horas=1");
-    assert.deepEqual([serie.paso_min, serie.puntos.length, serie.puntos.at(-1)], [1, 60, { desde: "2026-12-07T13:07:00.000Z", lecturas: 3, bicis: 15, bicis_min: 15, bicis_max: 15, descompuestas: 2, anclajes: 48, en_servicio: 3, cambios: 1, edad_max_s: 7 }]);
+    assert.deepEqual([serie.paso_min, serie.puntos.length, serie.puntos.at(-1)], [1, 60, { desde: "2026-12-07T13:07:00.000Z", lecturas: 3, abierto: true, bicis: 15, bicis_min: 15, bicis_max: 15, no_disponibles: 2, ancladas: 17, anclajes: 48, en_servicio: 3, cambios: 1, edad_max_s: 7 }]);
     assert.deepEqual([(await mundo.api("/api/v1/ecobici/serie?horas=168")).paso_min, (await mundo.api("/api/v1/ecobici/serie?horas=168&paso=1")).paso_min, (await mundo.api("/api/v1/ecobici/serie?horas=2&paso=15")).paso_min], [15, 15, 15]);
     const historia = await mundo.api("/api/v1/ecobici/estaciones/1?horas=1");
     assert.deepEqual([historia.estacion.nombre, historia.truncado, historia.cambios.length, historia.cambios[0].bicis, historia.cambios[0].inicial], ["CE-710 Molino del Rey - Glorieta de la Lealtad", false, 60, 6, false]);
@@ -212,7 +247,7 @@ describe("la fuente completa: lectura, custodia, pulso y cara pública", () => {
     const ciclos = await mundo.correr(68, [ECOBICI]);
     assert.deepEqual([ciclos.every((r) => r.refrescos === 2), ciclos.every((r) => r.fallas.length === 1)], [true, true]);
     const dato = await mundo.leer("/datos/datos-mexico/ecobici-estaciones");
-    assert.deepEqual([dato.clase, dato.relojes.refresco_peor_intervalo_ms], ["DPM", 39_750]);
+    assert.deepEqual([dato.clase, dato.relojes.refresco_peor_intervalo_ms], ["DPM", 40_000]);
     // Ahora la fuente se cae un minuto completo.
     const caida = Math.floor(mundo.ahora() / 60_000) + 3;
     sis.falla = (url, t) => (url === URL_ESTADO && Math.floor(t / 60_000) === caida ? 503 : null);
