@@ -29,8 +29,9 @@ concurrency:
 
 jobs:
   pasada:
-    # En las máquinas Linux de GitHub el servicio que da las imágenes no entrega el permiso de lectura (contesta 502); en las
-    # Mac, sí.
+    # En las máquinas Linux de GitHub el servicio que da las imágenes no entrega el permiso de lectura: contesta 502 a cada
+    # pedido (8 de diciembre de 2026, dos regiones). En las Mac, que salen a internet por otra red, sí. El repositorio es
+    # público: estas corridas no cuestan.
     runs-on: macos-latest
     timeout-minutes: 20
     steps:
