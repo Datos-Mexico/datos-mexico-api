@@ -269,10 +269,15 @@ const CONSULTAR: Herramienta = {
 // ---- 3. lugares_cerca ---------------------------------------------------------------------------------------------------
 //
 // Cómo busca. La ruta de la API que busca alrededor de un punto (`/api/v1/denue/unidades/cerca`) solo usa un índice cuando
-// se le da un código de actividad exacto, de seis dígitos: entonces lee los establecimientos de ese código y nada más. Con un
-// código más corto, con solo un nombre o sin filtro, recorre los 6.1 millones de establecimientos del directorio (comprobado
-// contra la base el 8 de diciembre de 2026: `EXPLAIN QUERY PLAN`). Por eso esta herramienta siempre busca por códigos
-// exactos: quien llama los da, o da palabras y aquí se resuelven contra el clasificador del propio directorio.
+// se le da un código de actividad exacto, de seis dígitos. Con un código más corto, con solo un nombre o sin filtro, recorre
+// los 6.1 millones de establecimientos del directorio (comprobado contra la base el 8 de diciembre de 2026: `EXPLAIN QUERY
+// PLAN`). Por eso esta herramienta siempre busca por códigos exactos: quien llama los da, o da palabras y aquí se resuelven
+// contra el clasificador del propio directorio.
+//
+// Con el código exacto la base usa el índice por código y posición (`idx_ue_act_pos`, creado el 8 de diciembre de 2026;
+// `src/denue/indices.sql`): lee solo los establecimientos de esa actividad que caen en la franja de latitud del cuadro. Medido
+// contra producción: hospitales públicos, farmacias y tiendas de abarrotes (la actividad más abundante, 683 mil en el país)
+// responden por igual en 0.2 a 0.3 segundos.
 
 type UnidadDenue = Record<string, string | number | null> & { id: number; distancia_m: number };
 type Actividad = { codigo: string; nombre: string; unidades: number; raices: Set<string> };
@@ -338,22 +343,16 @@ export function lugarDe(u: UnidadDenue): Objeto {
 /** El tope de establecimientos que la ruta de la API toma del cuadro alrededor del punto antes de ordenarlos por distancia. */
 export const TOPE_DEL_CUADRO = 20_000;
 export const MAX_ACTIVIDADES = 6;
-/** Lo más abundante que se busca. La base lee todos los establecimientos del país con ese código antes de quedarse con los
- *  cercanos (su índice es solo por código), así que lo que tarda crece con cuántos hay: medido contra producción el 8 de
- *  diciembre de 2026, 3 mil tardan 0.3 s; 68 mil, 3.5 s; 683 mil, 18 s. Con este tope una búsqueda no pasa de unos segundos.
- *  Quedan fuera ocho de las 989 actividades (abarrotes, salones de belleza, ropa, antojitos, tacos, papelerías, tortillerías,
- *  frutas y verduras). Un índice por código y posición en la base lo levantaría. */
-export const MAX_EN_EL_PAIS = 100_000;
-
 /** Los radios en que se busca, de menor a mayor, hasta el pedido.
  *
  *  La ruta de la API toma como mucho 20,000 establecimientos del cuadro alrededor del punto antes de ordenarlos por distancia:
  *  si en el cuadro hubiera más, podría dejar fuera al más cercano. Por eso:
  *    - si de lo pedido no hay más de 20,000 en todo el país (los hospitales públicos son unos 3,000), el tope no se puede
  *      alcanzar y se busca de una vez en todo el radio;
- *    - si hay más (farmacias), se busca primero a 2 kilómetros como mucho: en un cuadro de 4 por 4 kilómetros no caben
- *      20,000 establecimientos de una misma actividad. El radio solo crece si ahí no hubo suficientes, y entonces hay tan
- *      pocos que el tope tampoco importa. Cada paso le cuesta lo mismo a la base, así que son dos como mucho. */
+ *    - si hay más (farmacias, tiendas de abarrotes), se busca primero a 2 kilómetros como mucho: en un cuadro de 4 por 4
+ *      kilómetros no caben 20,000 establecimientos de una misma actividad (de la más abundante del país hay 4,754 a 5
+ *      kilómetros del Zócalo). El radio solo crece si ahí no hubo suficientes, y entonces hay tan pocos que el tope tampoco
+ *      importa. Son dos pasos como mucho. */
 export const radiosDe = (radio: number, enElPais: number): number[] => (enElPais <= TOPE_DEL_CUADRO || radio <= 2000 ? [radio] : [2000, radio]);
 
 const LUGARES: Herramienta = {
@@ -393,11 +392,6 @@ const LUGARES: Herramienta = {
       if (actividades.length > MAX_ACTIVIDADES) return { error: true, datos: { error: `«${tipo}» coincide con ${actividades.length} actividades y se buscan ${MAX_ACTIVIDADES} como mucho.`, que_hacer: "Elige las que correspondan y pásalas en `actividades`, o usa palabras más precisas en `tipo`.", opciones: actividades.slice(0, 30).map(opcion) } };
     }
     const codigos = actividades.map((x) => x.codigo), enElPais = actividades.reduce((n, x) => n + x.unidades, 0);
-    if (enElPais > MAX_EN_EL_PAIS) return { error: true, datos: {
-      error: `De lo pedido hay ${enElPais.toLocaleString("es-MX")} establecimientos en el país, y esta herramienta busca por cercanía hasta ${MAX_EN_EL_PAIS.toLocaleString("es-MX")}: con más, la búsqueda tarda demasiado.`,
-      que_hacer: "Pide menos actividades a la vez, o las menos abundantes, con `actividades`. Las ocho actividades más abundantes del país (abarrotes, salones de belleza, ropa, antojitos, tacos y tortas, papelerías, tortillerías, frutas y verduras) todavía no se pueden buscar por cercanía.",
-      opciones: actividades.map(opcion),
-    } };
     const fuente = await fuenteDenue(mundo);
     let encontrados = new Map<number, UnidadDenue>(), enElRadio = 0, radioUsado: number | null = null;
     const avisos: string[] = [];

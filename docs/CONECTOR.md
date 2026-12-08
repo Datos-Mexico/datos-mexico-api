@@ -46,37 +46,37 @@ una ruta que no existe, un tipo de establecimiento que el clasificador no tiene.
   `/api/v1/servidores` y la exportación. *Decisión prudente tomada al construirlo; abrirlas es decisión del CEO.*
 - **Rutas de operación** (`/api/v1/admin`, `/dpm/v1/admin`, `/api/v1/auth`) y la tabla de práctica de un curso (`/api/v1/demo`).
 - **Escribir.** No hay ninguna herramienta que cambie nada.
-- **Las ocho actividades más abundantes del país en `lugares_cerca`** (abarrotes, salones de belleza, ropa, antojitos, tacos
-  y tortas, papelerías, tortillerías, frutas y verduras). El motivo es la base, y está medido abajo.
 
-## `lugares_cerca`: cómo busca, y su límite
+## `lugares_cerca`: cómo busca
 
 La ruta de la API que busca alrededor de un punto (`/api/v1/denue/unidades/cerca`) solo usa un índice cuando recibe un código
-de actividad exacto, de seis dígitos: entonces lee los establecimientos de ese código y se queda con los cercanos. Con un
-código más corto, con solo un nombre o sin filtro, recorre los 6.1 millones de establecimientos del directorio (comprobado
-contra la base el 8 de diciembre de 2026 con `EXPLAIN QUERY PLAN`: los índices de la tabla son por código de actividad, por
-entidad y municipio, y por código postal).
+de actividad exacto, de seis dígitos. Con un código más corto, con solo un nombre o sin filtro, recorre los 6.1 millones de
+establecimientos del directorio (comprobado contra la base el 8 de diciembre de 2026 con `EXPLAIN QUERY PLAN`).
 
 Por eso la herramienta **siempre busca por códigos exactos**. Quien llama los da en `actividades`, o da palabras en `tipo`
 («hospitales del sector público») y la herramienta las resuelve contra el clasificador del propio directorio: las
 actividades cuyo nombre tiene todas esas palabras. Si no coincide ninguna, o coinciden más de seis, lo dice y da las opciones.
 
-Lo que tarda crece con cuántos establecimientos de ese código hay en el país, no con el radio. Medido contra producción el
-8 de diciembre de 2026:
+Con el código exacto, la base usa un índice por código y posición (`idx_ue_act_pos`, en
+[`src/denue/indices.sql`](../src/denue/indices.sql)): lee solo los establecimientos de esa actividad que caen en la franja de
+latitud del cuadro. Se creó el 8 de diciembre de 2026, al ver lo que tardaba sin él. La ruta pública, medida contra
+producción ese día:
 
-| De lo pedido hay en el país | Tarda |
-|---|---|
-| 3 mil (hospitales públicos) | 0.3 s por búsqueda |
-| 68 mil (farmacias sin minisúper) | 3.5 s |
-| 683 mil (tiendas de abarrotes) | 18 s |
-
-La herramienta busca hasta **100 mil** establecimientos en el país por llamada; con más, lo dice en lugar de tardar. Quedan
-fuera ocho de las 989 actividades. Un índice por código y posición en la tabla del directorio levantaría el límite y haría
-rápida también la ruta pública; es un cambio en la base, y no se hizo.
+| Búsqueda | Antes del índice | Con el índice |
+|---|---|---|
+| Hospitales generales del sector público (2,775 en el país), a 2 km | 0.3 s | 0.14 s |
+| Farmacias sin minisúper (67,919), a 5 km | 3.5 s | 0.19 s |
+| Tiendas de abarrotes (682,918, la actividad más abundante), a 500 m | 18 s | 0.27 s |
 
 Sobre el orden: la ruta toma como mucho 20 mil establecimientos del cuadro alrededor del punto antes de ordenarlos. Si de lo
 pedido no hay más de 20 mil en todo el país, ese tope no se puede alcanzar y se busca de una vez en todo el radio. Si hay
-más, se busca primero a 2 kilómetros como mucho, y el radio solo crece si ahí no hubo suficientes.
+más, se busca primero a 2 kilómetros como mucho, y el radio solo crece si ahí no hubo suficientes. De la actividad más
+abundante del país hay 4,754 establecimientos a 5 kilómetros del Zócalo: lejos del tope.
+
+**Lo que sigue lento, y no es del conector.** La ruta pública, cuando se le pide sin código exacto (un código corto, solo un
+nombre o nada), todavía recorre todo el directorio: unos dos segundos por pedido, y varias seguidas la dejan sin responder
+unos segundos. La base del directorio leyó 972 millones de filas en 24 horas para 1,751 consultas. Lo arreglaría un segundo
+índice, por posición; no se hizo.
 
 El directorio dice dónde está cada establecimiento. No dice si está abierto ahora ni si atiende urgencias, y la herramienta
 lo repite en cada respuesta.
