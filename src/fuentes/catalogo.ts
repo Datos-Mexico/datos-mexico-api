@@ -7,7 +7,8 @@ import { ECOBICI } from "../ecobici/fuente";
 import { AERONAVES_DIA } from "../aeronaves/dia";
 import { BARCOS_VERACRUZ } from "../barcos/fuente";
 import { BARCOS_RADAR } from "../barcos/radar";
+import { ASISTENTES } from "../uso/asistentes";
 
-export const FUENTES: Fuente[] = [AERONAVES, FOCOS, ECOBICI, AERONAVES_DIA, BARCOS_VERACRUZ, BARCOS_RADAR];
+export const FUENTES: Fuente[] = [AERONAVES, FOCOS, ECOBICI, AERONAVES_DIA, BARCOS_VERACRUZ, BARCOS_RADAR, ASISTENTES];
 
 export const fuentePorDato = (dato: string): Fuente | undefined => FUENTES.find((f) => f.ficha.dato === dato);

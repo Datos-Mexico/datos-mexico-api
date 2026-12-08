@@ -57,6 +57,9 @@ import { SismosComprobacion, SismosRecientes } from "./sismos/endpoints";
 import { leerSismos } from "./sismos/sonda";
 import { FuentesCatalogo, FuentesComprobacion } from "./fuentes/endpoints";
 import { FUENTES } from "./fuentes/catalogo";
+import { contarUso } from "./uso/medio";
+import { cerrarDias } from "./uso/personas";
+import { UsoAsistentes, UsoAsistentesSerie, UsoPersonas } from "./uso/endpoints";
 import { AeronavesAhora, AeronavesSerie } from "./aeronaves/endpoints";
 import { AeronavesDia, AeronavesDiaCorredores, AeronavesDiaInstante, AeronavesDias } from "./aeronaves/dia-endpoints";
 import { FocosAhora, FocosSerie } from "./focos/endpoints";
@@ -116,6 +119,10 @@ export type AppContext = Context<{ Bindings: Env }>;
 
 const app = new Hono<{ Bindings: Env }>();
 app.use("*", cors({ origin: "*", allowMethods: ["GET", "OPTIONS"], exposeHeaders: ["*"] }));
+// Quién usa el observatorio: se anota con la respuesta ya entregada (asistentes que leen a nombre de una persona y personas que
+// reciben un dato en clase). Va antes que lo demás para ver el estado final de cada respuesta.
+app.use("/api/v1/*", contarUso);
+app.use("/dpm/v1/*", contarUso);
 app.use("/api/v1/*", limitarPeticiones);
 app.use("/api/v1/*", cacheControl);
 app.use("/dpm/v1/*", limitarPeticiones);
@@ -174,6 +181,7 @@ const openapi = fromHono(app, {
       { name: "clima", description: "Clima actual de las 32 capitales estatales, custodiado por el observatorio desde Open-Meteo (fuente de 15 minutos; refresco cada 5) y reportado al pulso del Protocolo DPM como el dato datos-mexico/clima-capitales." },
       { name: "sismos", description: "Sismos recientes del Servicio Sismológico Nacional (UNAM), leídos del canal RSS una vez por minuto con la latencia medida entre el origen y su publicación: la sonda del Protocolo DPM para saber si México tiene un dato público que llegue en segundos." },
       { name: "fuentes", description: "Las fuentes en vivo que el observatorio va a buscar, custodia y reporta al pulso del Protocolo DPM: quién produce cada dato, en qué escalón de la jerarquía de fuentes cae, bajo qué condiciones se usa y sus tres relojes. Y la cara pública con la que el pulso comprueba lo reportado." },
+      { name: "uso", description: "Quién usa el observatorio, contado por el propio observatorio en su puerta. Dos cuentas que nunca se suman: las lecturas que un asistente de inteligencia artificial hace a nombre de una persona, y las personas distintas que cada día recibieron un dato en clase. Sin identificar a nadie." },
       { name: "aeronaves", description: "Aeronaves en vuelo a 250 millas náuticas de la Ciudad de México, leídas cada 90 segundos de adsb.lol, una red de receptores ADS-B de voluntarios (ODbL 1.0). Escalón 3 de la jerarquía de fuentes: no se encontró una publicación oficial mexicana de estas posiciones en tiempo real. No se publican matrículas ni aeronaves militares o con petición de privacidad. Además, día por día: el archivo diario de la misma red, procesado por el observatorio (aeronaves distintas sobre México, cuántas a la vez en cada minuto, por entidad, y la imagen de los corredores del día)" },
       { name: "focos", description: "Focos de calor detectados por satélite sobre las 32 entidades, de NASA FIRMS (VIIRS en NOAA-20 y NOAA-21, MODIS en Aqua). Escalón 2 de la jerarquía de fuentes: lo publica quien lo produce. Un foco es una anomalía térmica en un píxel, no necesariamente un incendio. Fuente por evento y fuera de clase: los satélites pasan en general dos veces al día y la fuente publica cada paso a más tardar unas horas después; el observatorio pregunta cada 5 minutos y mide esa latencia. Cada foco va con su entidad según el Marco Geoestadístico 2025 del INEGI." },
       { name: "ecobici", description: "Bicicletas y anclajes disponibles en cada cicloestación de ECOBICI (Ciudad de México), leídos cada 20 segundos de la fuente pública en tiempo real del sistema (GBFS). Escalón 2 de la jerarquía de fuentes: lo publica el propio sistema. La fuente no da historia: la serie de cambios por estación existe desde que el observatorio la guarda. La fuente no declara licencia; se usa con crédito." },
@@ -422,6 +430,9 @@ openapi.get("/api/v1/sismos/recientes", SismosRecientes);
 openapi.get("/api/v1/sismos/comprobacion", SismosComprobacion);
 openapi.get("/api/v1/fuentes", FuentesCatalogo);
 openapi.get("/api/v1/fuentes/:dato/comprobacion", FuentesComprobacion);
+openapi.get("/api/v1/uso/asistentes", UsoAsistentes);
+openapi.get("/api/v1/uso/asistentes/serie", UsoAsistentesSerie);
+openapi.get("/api/v1/uso/personas", UsoPersonas);
 openapi.get("/api/v1/aeronaves/ahora", AeronavesAhora);
 openapi.get("/api/v1/aeronaves/serie", AeronavesSerie);
 openapi.get("/api/v1/aeronaves/dias", AeronavesDias);
@@ -553,5 +564,7 @@ export default {
     if (m === 42) ctx.waitUntil(custodiarAire(env, ahora).then((r) => console.log("clima aire", JSON.stringify(r))).catch((e) => console.error("clima aire", e)));
     if (m === 19) ctx.waitUntil(actualizarPronosticoSmn(env, ahora).then((r) => { if (r.some((x) => x.estado !== "sin cambio")) console.log("clima pronostico smn", JSON.stringify(r)); }).catch((e) => console.error("clima pronostico smn", e)));
     if (m % 5 === 1) ctx.waitUntil(actualizarSatelite(env, ahora).then((r) => { if (r !== "nada") console.log("clima satelite", r); }).catch((e) => console.error("clima satelite", e)));
+    // Personas que recibieron un dato en clase: cada diez minutos se cierran los días que ya terminaron y se reporta su conteo al pulso.
+    if (m % 10 === 7) ctx.waitUntil(cerrarDias(env, ahora).then((r) => { if (r.length) console.log("uso personas", JSON.stringify(r)); }).catch((e) => console.error("uso personas", e)));
   },
 };
