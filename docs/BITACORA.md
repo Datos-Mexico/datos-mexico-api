@@ -3021,7 +3021,7 @@ registro de la fuente.
 | `/api/v1/vuelos/aicm/vuelo/AM1051` | Su entrada al tablero y su paso a «ATERRIZO», con la lectura de cada uno. Un número mal escrito: 422, con el ejemplo. |
 | `/api/v1/vuelos/aicm/dia` | 50 salidas y 66 llegadas vistas; 7 demorados; dos cierres y dos aterrizajes medidos. Un día mal escrito: 422. |
 | El catálogo de fuentes | Ocho fuentes. La de vuelos: escalón 2, por evento, sin latencia declarada, una lectura cada 5 minutos, y la licencia como quedó decidida. |
-| El pulso | La ficha existe y la comprobación responde. A los seis minutos su clase era `sin-ventana`: la clase se asigna con una hora de lecturas. |
+| El pulso | La ficha existe y la comprobación responde. A los seis minutos su clase era `sin-ventana`; con la primera hora de lecturas, a las 18:51, el pulso la fijó en `fuera-de-clase`, y su comprobación coincide con lo reportado. |
 | El documento de la API | 262 rutas; las tres de vuelos, dentro. |
 | El conector, con el cliente oficial de MCP | «¿Ya aterrizó mi vuelo en el aeropuerto de la Ciudad de México?» da primero `/api/v1/vuelos/aicm`, y `consultar` la lee. `lugares_cerca` con abarrotes en Guadalajara, que antes topaba: 0.9 s, sin error. Farmacias y hospitales públicos cerca del Zócalo: menos de 0.1 s. |
 | Lo que ya existía | Las otras seis fuentes activas siguieron leyendo sin una falla y sus clases en el pulso no cambiaron. |
@@ -3048,5 +3048,10 @@ con un código de dos dígitos puede no convenir y hay que medirlo antes. El nom
 ningún índice, y cada pedido recorre el directorio dos veces. Las salidas son un índice de texto o dejar de contar el total
 exacto en esas búsquedas. Es decisión del CEO.
 
-**Pendiente.** La clase de la fuente en el pulso, con una hora de lecturas. La tarde, la noche, la madrugada y el cruce de
-la medianoche, en el registro. La página de vuelos en el sitio.
+**La primera hora (17:50 a 18:55 UTC).** 14 lecturas, ninguna falla. De 100 a 114 vuelos en 6 o 7 páginas, de 17.8 a 27.1
+segundos cada una. Entraron 52 vuelos, salieron 48 y hubo 53 cambios: 22 llegadas pasaron de «A TIEMPO» a «ATERRIZO» y 18
+salidas a «CERRADO»; 2 vuelos pasaron a «DEMORADO», 4 demorados aterrizaron o cerraron y 1 volvió a «A TIEMPO»; 6 cambios de
+sala. Las demás fuentes, sin una falla en esa hora.
+
+**Pendiente.** La tarde, la noche, la madrugada y el cruce de la medianoche, en el registro. La página de vuelos en el sitio
+está escrita y espera validación visual (`datos-mexico-site#205`); la ficha del protocolo, en `datos-mexico-dpm`.
