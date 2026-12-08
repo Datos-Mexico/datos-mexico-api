@@ -40,7 +40,7 @@ const base36 = (b: Uint8Array) => [...b].map((x) => x.toString(36).padStart(2, "
 export class AeronavesEnVivo extends DurableObject<Env> {
   private sql: SqlStorage;
   private ids: { dia: string; sal: string; mapa: Map<string, string> } | null = null;
-  private estelas: Map<string, number[]> | null = null; // por aeronave: lon, lat, instante en ms, repetidos
+  private estelas: Map<string, number[]> | null = null; // por aeronave: lon, lat, instante en ms y altura en pies, repetidos
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
@@ -202,24 +202,24 @@ export class AeronavesEnVivo extends DurableObject<Env> {
 
   /** La estela: por dónde venía cada aeronave en sus últimos diez minutos. Vive aquí y se pierde sola. */
   private recordar(vivas: Vista[], ahora: number): void {
-    const e = this.estelas ?? new Map(Object.entries(this.guardado<Record<string, number[]>>("estelas") ?? {}));
+    const e = this.estelas ?? new Map(Object.entries(this.guardado<Record<string, number[]>>("estelas4") ?? {}));
     for (const v of vivas) {
       const p = e.get(v.id) ?? [], t = Date.parse(v.posicion_en);
-      if (p.length && p[p.length - 1] >= t) continue;
-      p.push(Math.round(v.lon * 1e4) / 1e4, Math.round(v.lat * 1e4) / 1e4, t);
+      if (p.length && p[p.length - 2] >= t) continue;
+      p.push(Math.round(v.lon * 1e4) / 1e4, Math.round(v.lat * 1e4) / 1e4, t, v.en_tierra ? 0 : Math.round(v.alt_ft ?? 0));
       e.set(v.id, p);
     }
     for (const [id, p] of e) {
-      while (p.length && p[2] < ahora - ESTELA_MS) p.splice(0, 3);
+      while (p.length && p[2] < ahora - ESTELA_MS) p.splice(0, 4);
       if (!p.length) e.delete(id);
     }
     this.estelas = e;
-    this.guardar("estelas", Object.fromEntries(e));
+    this.guardar("estelas4", Object.fromEntries(e));
   }
   private estelasPublicas(ahora: number): Record<string, number[]> {
-    const e = this.estelas ?? new Map(Object.entries(this.guardado<Record<string, number[]>>("estelas") ?? {}));
+    const e = this.estelas ?? new Map(Object.entries(this.guardado<Record<string, number[]>>("estelas4") ?? {}));
     const out: Record<string, number[]> = {};
-    for (const [id, p] of e) if (p.length >= 6 && p[p.length - 1] >= ahora - ESTELA_MS) out[id] = p;
+    for (const [id, p] of e) if (p.length >= 8 && p.length % 4 === 0 && p[p.length - 2] >= ahora - ESTELA_MS) out[id] = p;
     return out;
   }
 
