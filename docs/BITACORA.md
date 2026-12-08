@@ -3000,7 +3000,7 @@ aparte.
 
 **Qué dice ahora la ficha.** Lo que se comprobó: el sitio del AICM no publica condiciones ni una licencia para reutilizar el
 tablero, no tiene página de términos de uso y su `robots.txt` solo excluye `/wp-admin/`. Se usa con crédito a la fuente.
-246 pruebas con las de `#46`, `tsc` limpio.
+245 pruebas con `#46` ya dentro, `tsc` limpio.
 
 **Pendiente inmediato.** Crear las tablas de `src/vuelos/schema.sql` en `datosmexico-api-plataforma`, fusionar, desplegar y
 verificar en producción. Después, el segundo índice del directorio y la página en el sitio.
