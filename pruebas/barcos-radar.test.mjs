@@ -8,7 +8,7 @@ import { createHash } from "node:crypto";
 import { afterEach, describe, test } from "node:test";
 import zlib from "node:zlib";
 import { montar } from "./pulso.mjs";
-import { METODO, abrir, detectar, geografia, imagenMapa, km, medir, mosaico, nivelCompleto, pasadaDe, png, procesar, separarFijos } from "../scripts/barcos_radar.mjs";
+import { METODO, abrir, detectar, geografia, imagenMapa, km, medir, mosaico, nivelCompleto, pasadaDe, pedirPermiso, png, procesar, separarFijos } from "../scripts/barcos_radar.mjs";
 import { BARCOS_RADAR, PUBLICACION, atribucion, claveDe, leerRadar, urlDe, urlIndice, validarResumen } from "../src/barcos/radar.ts";
 
 /** Un azar que siempre da lo mismo. */
@@ -104,6 +104,42 @@ describe("el lector de las imágenes del radar", () => {
     assert.equal(pasadaDe("otra-cosa"), null);
     const p = png(3, 2, new Uint8Array(3 * 2 * 4), 4);
     assert.deepEqual([[...p.subarray(0, 8)], p.readUInt32BE(16), p.readUInt32BE(20), p[24], p[25]], [[137, 80, 78, 71, 13, 10, 26, 10], 3, 2, 8, 6]);
+  });
+});
+
+describe("el permiso para leer las imágenes", () => {
+  // El servicio de permisos de mentira contesta, en orden, lo que se le diga; `esperas` anota cuánto se esperó entre pedidos.
+  // No toca la red de verdad ni la de las otras pruebas: el guion recibe por dónde pedir.
+  const servicio = (respuestas) => { const pedidos = [], esperas = [], avisos = []; const pedir = async (url) => { pedidos.push(String(url)); const r = respuestas[Math.min(pedidos.length - 1, respuestas.length - 1)]; if (r instanceof Error) throw r; return new Response(r.cuerpo, { status: r.estado, headers: r.cabeceras }); }; return { pedidos, esperas, avisos, opciones: { pedir, espera: async (ms) => { esperas.push(ms); }, avance: (m) => avisos.push(m) } }; };
+  const BUENO = { estado: 200, cuerpo: JSON.stringify({ "msft:expiry": "2026-12-08T03:00:00Z", token: "st=2026&se=2026&sp=rl&sv=2025&sr=c&sig=abc%3D" }) };
+
+  test("llega a la primera: es el permiso tal cual, y se pidió una sola vez", async () => {
+    const s = servicio([BUENO]);
+    assert.equal(await pedirPermiso(s.opciones), "st=2026&se=2026&sp=rl&sv=2025&sr=c&sig=abc%3D");
+    assert.deepEqual([s.pedidos.length, s.esperas.length, /\/token\/sentinel-1-grd$/.test(s.pedidos[0])], [1, 0, true]);
+  });
+  test("si el servicio pide esperar, se espera lo que pide; si falla por su lado o la red se cae, cada vez más; y al final llega", async () => {
+    const s = servicio([{ estado: 429, cuerpo: '{"message":"Rate limit is exceeded. Try again in 7 seconds."}', cabeceras: { "retry-after": "7" } }, { estado: 503, cuerpo: "no disponible" }, new TypeError("fetch failed"), BUENO]);
+    assert.match(await pedirPermiso(s.opciones), /sig=abc/);
+    assert.deepEqual([s.pedidos.length, s.esperas], [4, [7000, 4000, 8000]]);
+    assert.match(s.avisos[0], /HTTP 429: .*Rate limit.*se vuelve a pedir en 7 s/);
+  });
+  test("si lo niega, o contesta sin permiso, no se insiste y el error dice qué contestó, sin copiar ningún permiso", async () => {
+    let s = servicio([{ estado: 403, cuerpo: '{"detail":"no  se\n permite desde aquí"}' }]);
+    await assert.rejects(pedirPermiso(s.opciones), /no dio permiso para leer las imágenes del radar \(HTTP 403: \{"detail":"no se permite desde aquí"\}\)/);
+    assert.deepEqual([s.pedidos.length, s.esperas.length], [1, 0]);
+    s = servicio([{ estado: 200, cuerpo: JSON.stringify({ aviso: "x", token: "sin-firma" }) }]);
+    await assert.rejects(pedirPermiso(s.opciones), (e) => /HTTP 200 sin permiso: trae aviso, token/.test(e.message) && !/sin-firma/.test(e.message));
+    s = servicio([{ estado: 200, cuerpo: "<html>mantenimiento</html>" }]);
+    await assert.rejects(pedirPermiso(s.opciones), /HTTP 200 sin permiso\)/);
+  });
+  test("si pide esperar más de dos minutos, o no llega en ocho pedidos, se deja para la siguiente corrida", async () => {
+    let s = servicio([{ estado: 429, cuerpo: "despacio", cabeceras: { "retry-after": "900" } }]);
+    await assert.rejects(pedirPermiso(s.opciones), /HTTP 429: despacio \(pide esperar 900 s\)/);
+    assert.deepEqual([s.pedidos.length, s.esperas.length], [1, 0]);
+    s = servicio([{ estado: 429, cuerpo: "despacio" }]);
+    await assert.rejects(pedirPermiso(s.opciones), /HTTP 429: despacio/);
+    assert.deepEqual([s.pedidos.length, s.esperas], [8, [2000, 4000, 8000, 16000, 32000, 60000, 60000]]);
   });
 });
 

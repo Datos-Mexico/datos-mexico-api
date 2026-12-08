@@ -19,6 +19,8 @@
 //
 // De dónde lee. Las imágenes (producto GRD) las sirve sin llave el Planetary Computer de Microsoft, con un permiso de lectura
 // anónimo que se pide en cada corrida. Son datos de Copernicus: gratuitos, completos y abiertos; hay que dar crédito.
+// El servicio limita cuántos permisos da a cada dirección y las máquinas de GitHub comparten las suyas: si pide esperar, se
+// espera; si no hay permiso, la corrida termina diciendo qué contestó y la siguiente lo vuelve a intentar.
 //
 // Uso (Node 24; no instala nada):
 //   node scripts/barcos_radar.mjs [--salida carpeta] [--indice indice.json] [--hasta AAAA-MM-DDTHH:MM:SSZ]
@@ -46,12 +48,35 @@ export const pasadaDe = (id) => /_(\d{8}T\d{6})_/.exec(id)?.[1] ?? null;
 // comprimir, con Deflate o con Zstandard, el predictor horizontal y los puntos de control con que el producto dice dónde cae
 // cada pixel.
 
+/** El permiso de lectura del almacén. Sin él el almacén rechaza todo (409) y no dice por qué: por eso se comprueba aquí.
+ *  Si el servicio pide esperar (429) o falla por su lado (5xx), se espera lo que pida, o cada vez más, y se vuelve a pedir,
+ *  como hace su cliente oficial; si pide más de dos minutos o lo niega, no se insiste. El error dice qué contestó. */
+export async function pedirPermiso({ intentos = 8, espera = (ms) => new Promise((ok) => setTimeout(ok, ms)), avance = () => {}, pedir = (url, init) => fetch(url, init) } = {}) {
+  let dicho = "sin respuesta";
+  for (let i = 0; i < intentos; i++) {
+    let pausa = 2000 * 2 ** i;
+    try {
+      const r = await pedir(PERMISO, { headers: { "user-agent": UA, accept: "application/json" } }), texto = await r.text();
+      let cuerpo = null; try { cuerpo = JSON.parse(texto); } catch { /* no es JSON */ }
+      if (r.ok && typeof cuerpo?.token === "string" && /(^|&)sig=/.test(cuerpo.token)) return cuerpo.token;
+      // Lo que contestó, sin copiar nunca un permiso.
+      dicho = r.ok ? `HTTP ${r.status} sin permiso${cuerpo && typeof cuerpo === "object" ? `: trae ${Object.keys(cuerpo).join(", ") || "nada"}` : ""}` : `HTTP ${r.status}: ${texto.replace(/\s+/g, " ").trim().slice(0, 200)}`;
+      if (r.status !== 429 && r.status < 500) break;
+      const pide = Number(r.headers.get("retry-after"));
+      if (pide > 120) { dicho += ` (pide esperar ${pide} s)`; break; }
+      if (pide > 0) pausa = pide * 1000;
+    } catch (e) { dicho = String(e?.cause?.code ?? e?.message ?? e).slice(0, 200); }
+    if (i < intentos - 1) { avance(`el permiso de lectura no llegó (${dicho}); se vuelve a pedir en ${Math.round(Math.min(pausa, 60_000) / 1000)} s`); await espera(Math.min(pausa, 60_000)); }
+  }
+  throw new Error(`el servicio no dio permiso para leer las imágenes del radar (${dicho})`);
+}
+
 /** Un pedazo de un archivo remoto. Si el nombre del almacén no resuelve (pasa en redes sin IPv4), `ALMACEN_IP` da su dirección
  *  a mano: la conexión sigue cifrada y comprobada contra el nombre de siempre. */
 export async function pedazo(url, desde, largo) {
   const cabeceras = { range: `bytes=${desde}-${desde + largo - 1}`, "user-agent": UA };
   for (let intento = 0; ; intento++) {
-    try { const r = await fetch(url, { headers: cabeceras }); if (r.status !== 206 && r.status !== 200) throw new Error(`el archivo respondió ${r.status}`); return Buffer.from(await r.arrayBuffer()); }
+    try { const r = await fetch(url, { headers: cabeceras }); if (r.status !== 206 && r.status !== 200) throw new Error(`el archivo respondió ${r.status}${r.headers.get("x-ms-error-code") ? ` (${r.headers.get("x-ms-error-code")})` : ""}`); return Buffer.from(await r.arrayBuffer()); }
     catch (e) {
       if (process.env.ALMACEN_IP && /fetch failed/.test(String(e))) return porDireccion(url, cabeceras, process.env.ALMACEN_IP);
       if (intento >= 2) throw e; await new Promise((ok) => setTimeout(ok, 1500 * (intento + 1)));
@@ -296,7 +321,7 @@ if (import.meta.main) {
   const nueva = pasadaDe(items[0].id);
   console.log(`pasada más reciente: ${nueva} (${items[0].properties.platform}, órbita ${items[0].properties["sat:relative_orbit"]})`);
   if (indice.pasadas.some((p) => p.pasada === nueva)) { console.log("ya está publicada: no hay nada que hacer"); process.exit(0); }
-  const permiso = (await (await fetch(PERMISO, { headers: { "user-agent": UA } })).json()).token;
+  const permiso = await pedirPermiso({ avance: (m) => console.log(" ", m) });
   const { resumen, imagen } = await procesar(items, permiso, (m) => console.log(" ", m));
   fs.mkdirSync(salida, { recursive: true });
   const rutaPng = join(salida, "radar.png"), rutaWebp = join(salida, "radar.webp");
