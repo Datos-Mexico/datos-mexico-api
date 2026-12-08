@@ -233,7 +233,8 @@ baja y sube cada atracado (del histórico).
 ## La séptima fuente: quién usa el observatorio
 
 `src/uso/`. No va a buscar nada afuera: cuenta en la puerta del propio observatorio. Son dos cuentas distintas, que nunca
-se suman, y ninguna identifica a nadie.
+se suman, y ninguna identifica a nadie. (Hay una tercera, que tampoco se suma y no es una fuente del pulso: las llamadas al
+conector para asistentes, en `/api/v1/uso/conector`. Está en [`CONECTOR.md`](CONECTOR.md).)
 
 **Lecturas de asistentes** (`asistentes-lecturas`). Cuando alguien le pregunta algo a ChatGPT, a Claude o a Perplexity, el
 asistente puede venir a leer una página o una ruta del observatorio para contestar. Esa visita la originó una persona: cada
