@@ -3004,3 +3004,26 @@ tablero, no tiene página de términos de uso y su `robots.txt` solo excluye `/w
 
 **Pendiente inmediato.** Crear las tablas de `src/vuelos/schema.sql` en `datosmexico-api-plataforma`, fusionar, desplegar y
 verificar en producción. Después, el segundo índice del directorio y la página en el sitio.
+
+## 2026-12-08 — Aeronaves en vivo, a pedido: cómo hacer de clase los vuelos sin gastar (rama `aeronaves/en-vivo`, sin fusionar)
+
+Lo pidió el CEO ese día, con el tablero del aeropuerto ya en producción: «antes de publicar creo podemos mejorar tanto el
+grafico como la frecuencia de los datos para que sean verdaderamente de DPM DPMS DPS etc […] sin gastar obvio y siendo
+eficiente», y después, con dos capturas de un mapa comercial de vuelos: «genuinamente quisiera este a ese nivel o mejor y
+gratis sin anuncions diciendo aerolinea etc todo».
+
+- **Lo que se concluyó.** El tablero no puede ser de clase (no dice cuándo cambia y leerlo cada minuto sería abusar de su
+  servidor). La señal de cada aeronave sí. La red que ya se usa da 1,000 pedidos al día con su llave gratuita: alcanzan para
+  DPM solo si se lee mientras alguien mira. DPS pide una antena propia o un plan de paga, y no se presume.
+- **Lo que se hizo.** Un objeto durable (`AeronavesEnVivo`) que lee cada 20 segundos mientras alguna página mira y entrega
+  por WebSocket; la latencia se mide con la regla estricta (lo más viejo que la persona tuvo en pantalla). Aerolínea, modelo
+  y ruta habitual salen de una tabla de dominio público, guardada en el Worker. Detalle en `docs/FUENTES-EN-VIVO.md`, «La
+  novena fuente».
+- **Evidencia.** `npm test`: 259 pruebas, todas correctas (245 antes). Entre las nuevas: una hora con alguien mirando y el
+  pulso de producción fija DPM, con la comprobación coincidiendo; dos lecturas fallidas seguidas y el dato sale de clase
+  solo. Con aeronaves de verdad, en `wrangler dev`: 17 lecturas sin falla, latencia mediana 30.4 s y máxima 35.4 s.
+- **Lo que cambia al desplegar.** Una clase nueva de objeto durable (migración `aeronaves-en-vivo-v1`), tres rutas de lectura
+  y una de WebSocket, y un reporte más al pulso por minuto (no hace nada sin entregas). `aeronaves-centro` deja de poder
+  encenderse con solo poner la llave.
+- **Pendiente.** La llave de adsb.lol, que pide el CEO por formulario. El visto bueno del CEO para fusionar y desplegar.
+

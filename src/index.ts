@@ -63,6 +63,9 @@ import { UsoAsistentes, UsoAsistentesSerie, UsoConector, UsoPersonas } from "./u
 import { atender as atenderConector } from "./mcp/servidor";
 import { AeronavesAhora, AeronavesSerie } from "./aeronaves/endpoints";
 import { AeronavesDia, AeronavesDiaCorredores, AeronavesDiaInstante, AeronavesDias } from "./aeronaves/dia-endpoints";
+import { AeronavesEnVivo, conectarAeronaves } from "./aeronaves/envivo";
+import { AeronavesComprobacionEntrega, AeronavesEntrega, AeronavesEntregaMinutos } from "./aeronaves/vivo-endpoints";
+import { reportarAeronavesEntrega } from "./aeronaves/pulso";
 import { FocosAhora, FocosSerie } from "./focos/endpoints";
 import { EcobiciAhora, EcobiciEstacion, EcobiciSerie } from "./ecobici/endpoints";
 import { BarcosVeracruzAhora, BarcosVeracruzEscalas, BarcosVeracruzMuelles, BarcosVeracruzProgramados, BarcosVeracruzResumen } from "./barcos/endpoints";
@@ -105,8 +108,15 @@ export type Env = {
   BARCOS_RADAR_PUBLICACION_URL?: string;
   /** Aeronaves: llave de adsb.lol (gratuita, por formulario). Sin ella la fuente no se consulta. */
   ADSB_LOL_LLAVE?: string;
+  /** Aeronaves: «1» gasta el cupo de la llave en una lectura cada 90 segundos todo el día (`aeronaves-centro`) en vez de en las
+   *  lecturas a pedido (`aeronaves-entrega`). No se define: el cupo no alcanza para las dos. */
+  AERONAVES_CADA_90S?: string;
+  /** Aeronaves en vivo: permite leer adsb.lol sin llave (500 pedidos al día por dirección). Solo se define fuera de producción. */
+  ADSB_LOL_SIN_LLAVE?: string;
   /** Entrega en vivo del clima (Durable Object con WebSockets en hibernación). */
   CLIMA_EN_VIVO: DurableObjectNamespace<ClimaEnVivo>;
+  /** Aeronaves en vivo: lee la fuente solo mientras alguien mira y entrega cada lectura por WebSocket. */
+  AERONAVES_EN_VIVO: DurableObjectNamespace<AeronavesEnVivo>;
   DATOS: R2Bucket;
   RL_5: RateLimit;
   RL_10: RateLimit;
@@ -441,6 +451,19 @@ openapi.get("/api/v1/uso/personas", UsoPersonas);
 openapi.get("/api/v1/uso/conector", UsoConector);
 openapi.get("/api/v1/aeronaves/ahora", AeronavesAhora);
 openapi.get("/api/v1/aeronaves/serie", AeronavesSerie);
+openapi.get("/api/v1/aeronaves/entrega", AeronavesEntrega);
+openapi.get("/api/v1/aeronaves/entrega/minutos", AeronavesEntregaMinutos);
+openapi.get("/api/v1/aeronaves/comprobacion/entrega", AeronavesComprobacionEntrega);
+// Aeronaves en vivo: WebSocket hacia su objeto durable. Como la del clima, solo desde las páginas del observatorio (y
+// desarrollo local): cada página que mira hace que se lea la fuente, y sus confirmaciones son la medida de la latencia.
+app.get("/api/v1/aeronaves/en-vivo", async (c) => {
+  if (c.req.header("upgrade")?.toLowerCase() !== "websocket") return respuestaError(426, "Se espera una conexión WebSocket");
+  let host = "";
+  try { host = new URL(c.req.header("origin") ?? "").hostname; } catch { /* sin origen */ }
+  const permitido = host === "datosmexico.org" || host.endsWith(".datosmexico.org") || host.endsWith(".workers.dev") || host === "localhost" || host === "127.0.0.1";
+  if (!permitido) return respuestaError(403, "Origen no permitido para la entrega en vivo");
+  return conectarAeronaves(c.env, c.req.raw);
+});
 openapi.get("/api/v1/aeronaves/dias", AeronavesDias);
 openapi.get("/api/v1/aeronaves/dias/:fecha", AeronavesDia);
 openapi.get("/api/v1/aeronaves/dias/:fecha/corredores", AeronavesDiaCorredores);
@@ -558,7 +581,7 @@ app.onError(async (err, c) => {
 });
 
 // El objeto durable de la entrega en vivo del clima se exporta desde el módulo principal (wrangler.jsonc → durable_objects).
-export { ClimaEnVivo };
+export { ClimaEnVivo, AeronavesEnVivo };
 
 // El worker atiende HTTP y, cada minuto, el pulso del Protocolo DPM (wrangler.jsonc → triggers.crons).
 export default {
@@ -581,6 +604,8 @@ export default {
     // Fuentes en vivo del molde: cada una en su propio hilo, porque una cadencia de menos de un minuto espera dentro del
     // disparo y no debe atrasar la evaluación del pulso. El ciclo nunca lanza.
     for (const f of FUENTES) ctx.waitUntil(cicloDelMinuto(env, f, ahora).then((r) => { if (r.intentos || r.pulso.startsWith("declarado")) console.log("fuente", JSON.stringify(r)); }).catch((e) => console.error("fuente", f.ficha.dato, e)));
+    // Aeronaves en vivo: los minutos con entregas que su objeto durable ya cerró. Sin nadie mirando no hay nada que reportar.
+    ctx.waitUntil(reportarAeronavesEntrega(env, ahora).then((p) => { if (p !== "nada que reportar") console.log("aeronaves en vivo pulso", p); }).catch((e) => console.error("aeronaves en vivo pulso", e)));
     // La malla va aparte: sus pedidos a la NOAA tardan segundos y no deben atrasar la evaluación del pulso.
     ctx.waitUntil(malla.catch((e) => console.error("clima malla", e)));
     // Cuadros del satélite (NASA GIBS) cada 5 minutos, también aparte: cada imagen tarda de 3 a 5 segundos en armarse.

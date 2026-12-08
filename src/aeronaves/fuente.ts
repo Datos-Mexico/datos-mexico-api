@@ -22,7 +22,11 @@ const RELOJ_TOLERANCIA_MS = 5 * 60_000; // si el reloj de la fuente y el del obs
 const CUSTODIA_POSICIONES_H = 48;       // las posiciones se conservan 48 horas; el resumen de cada lectura, siempre
 const OMITIR = 1 | 4 | 8;               // dbFlags de la fuente: 1 militar, 4 PIA, 8 LADD
 
-export type Aeronave = { hex: string; posicion_en: string; lat: number; lon: number; alt_ft: number | null; en_tierra: boolean; vel_kt: number | null; rumbo: number | null; vuelo: string | null; tipo: string | null; categoria: string | null; origen: string | null };
+export type Aeronave = {
+  hex: string; posicion_en: string; lat: number; lon: number; alt_ft: number | null; en_tierra: boolean; vel_kt: number | null; rumbo: number | null; vuelo: string | null; tipo: string | null; categoria: string | null; origen: string | null;
+  /** Segundos que tenía la posición cuando la fuente armó su respuesta, y cuánto sube o baja la aeronave (pies por minuto). */
+  edad_s: number; vertical_fpm: number | null;
+};
 export type Interpretada = { generado_en: string; aeronaves: Aeronave[]; omitidas: number; ilegibles: number };
 
 const num = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) ? v : null);
@@ -46,6 +50,7 @@ export function interpretar(cuerpo: unknown, ahoraMs: number): Interpretada {
     aeronaves.set(hex.toLowerCase(), {
       hex: hex.toLowerCase(), posicion_en: new Date(Math.floor((generado - edad * 1000) / 1000) * 1000).toISOString(), lat, lon,
       alt_ft: enTierra ? null : num(a.alt_baro), en_tierra: enTierra, vel_kt: num(a.gs), rumbo: num(a.track), vuelo: txt(a.flight), tipo: txt(a.t), categoria: txt(a.category), origen: txt(a.type),
+      edad_s: edad, vertical_fpm: enTierra ? null : num(a.baro_rate) ?? num(a.geom_rate),
     });
   }
   return { generado_en: new Date(generado).toISOString(), aeronaves: [...aeronaves.values()], omitidas, ilegibles };
@@ -93,5 +98,8 @@ export const AERONAVES: Fuente = {
   },
   lector: leerAeronaves,
   // Sin llave la fuente cuenta los pedidos por dirección IP, y las de salida de Cloudflare son compartidas: no se consulta.
-  inactiva: (env) => (env.ADSB_LOL_LLAVE ? null : "falta la llave de adsb.lol"),
+  // Y con llave, sus 1,000 pedidos al día se pueden gastar de dos maneras: uno cada 90 segundos todo el día (este dato, fuera de
+  // clase por su cadencia) o uno cada 20 segundos solo mientras alguien mira (`aeronaves-entrega`, src/aeronaves/envivo.ts).
+  // No alcanzan para las dos. Se gastan en la segunda, y este dato queda apagado salvo que se pida lo contrario.
+  inactiva: (env) => (!env.ADSB_LOL_LLAVE ? "falta la llave de adsb.lol" : env.AERONAVES_CADA_90S === "1" ? null : "el cupo de la llave se gasta en las lecturas a pedido de aeronaves-entrega"),
 };

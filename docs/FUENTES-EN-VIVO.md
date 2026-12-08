@@ -305,6 +305,50 @@ aeropuerto responde igual a la red de Cloudflare, y cuántas lecturas fallan en 
 
 Probarla: `pruebas/vuelos.test.mjs`, con un aeropuerto de mentira y dos recortes del tablero real.
 
+## La novena fuente: aeronaves en vivo, entregadas a quien las mira
+
+`src/aeronaves/envivo.ts`, `vista.ts`, `pulso.ts` y `vivo-endpoints.ts`. Las aeronaves a 250 millas náuticas (unos 463 km)
+del Zócalo de la Ciudad de México, con su aerolínea, su modelo y su ruta habitual, entregadas cada 20 segundos a las páginas
+que las están mirando. Es la primera fuente que **no lee por reloj sino por demanda**: sin nadie mirando no se pide nada.
+
+Por qué existe. El CEO pidió (8 de diciembre de 2026) que los vuelos fueran «verdaderamente» de clase, sin gastar. El tablero
+del aeropuerto (`vuelos-aicm`) no puede serlo: no dice cuándo cambió cada cosa y cada página le cuesta 6 segundos a su
+servidor. Lo que sí tiene reloj propio es la señal de cada aeronave. La misma red de la primera fuente la entrega con medio
+segundo de antigüedad, pero su llave gratuita concede 1,000 pedidos al día: leyendo todo el día, uno cada 90 segundos, fuera
+de clase. Los mismos 1,000 pedidos, gastados solo mientras alguien mira, son cinco horas y media de pantalla al día con una
+lectura cada 20 segundos.
+
+| | |
+|---|---|
+| Escalón | 3, como la primera fuente: una red de receptores de voluntarios. El escalón 1 pide una antena del observatorio. |
+| Condiciones | adsb.lol: ODbL 1.0 (crédito y compartir igual). Su API «is available to everyone»; sin llave, 500 pedidos al día por dirección; con llave gratuita por formulario, 1,000; aportando un receptor, 7,200 (leído el 8 de diciembre de 2026 en <https://www.adsb.lol/docs/open-data/api>). |
+| Otras redes, y por qué no | adsb.fi: sus condiciones la limitan a «personal, non-commercial use». OpenSky: su sitio responde 403 a un programa. airplanes.live: su guía está tras un reto contra robots. Ninguna se leyó más allá de eso (8 de diciembre de 2026). |
+| Aerolínea, modelo y ruta | No vienen de la aeronave: salen de `vradarserver/standing-data` (CC0 1.0), que `scripts/tablas_aereas.mjs` reduce a `src/aeronaves/tablas.ts`: 5,905 aerolíneas, 2,699 tipos, 303 aeropuertos y las 9,798 rutas que tocan un aeropuerto de México (503 KB; 151 KB comprimido). No se le pregunta nada a nadie mientras la aeronave vuela. Es escalón 3: la ruta la captura un voluntario y puede estar vieja; la API la llama «ruta habitual». Medido el 8 de diciembre de 2026 a las 16:55: de 166 aeronaves con indicativo de aerolínea en la caja de México, 144 tenían ruta (86 %); de 73 de aerolíneas mexicanas, 71. |
+| Cuándo se lee | Cuando una página del observatorio dice que alguien la mira (`{t:"veo", visible:true}`): de inmediato, y luego cada 20 segundos. Una página deja de contar si se oculta, o si pasa 75 segundos sin decir que sigue ahí (lo dice cada 30); la página del sitio deja de decirlo tras diez minutos sin que nadie la toque. Sin páginas que cuenten, la alarma no lee ni se vuelve a poner. |
+| Cómo llega a la persona | Por WebSocket (`/api/v1/aeronaves/en-vivo`, solo desde las páginas del observatorio), desde un objeto durable que hiberna entre lecturas. Una sola lectura sirve a todas las páginas. |
+| Qué es el evento | La posición que transmite cada aeronave, con su propio instante. Cuenta como viva si tenía a lo más 15 segundos cuando la fuente la entregó; las más viejas se mandan marcadas y no cuentan. |
+| Reloj de la fuente | Por evento. Se declaran 23 segundos: los 15 de una posición viva más los 8 del plazo de una lectura. Cada minuto se reporta la edad de la posición viva más vieja al terminar de leerla. |
+| Cómo se mide la entrega | Con el reloj del servidor y con la regla estricta: la latencia de una entrega no es cuánto tardó en llegar, sino **qué tan vieja llegó a ser la posición más vieja que esa persona tuvo en pantalla** antes de que la lectura nueva la sustituyera (en la primera entrega, la de esa misma lectura). Con lecturas cada 20 segundos ronda los 30 (a lo más, 36); si una lectura falla, hasta 56; si fallan dos, pasa del minuto y el dato sale de clase esa hora. |
+| Clase | La fija el pulso (`PROTOCOLO.md` §6, vía de entrega). En las pruebas, con el pulso de producción en memoria: DPM tras una hora con alguien mirando, y fuera de clase, solo, cuando fallan dos lecturas seguidas. DPS no se alcanza con una lectura cada 20 segundos, y no se presume. |
+| Qué no sale | La matrícula, nunca. La dirección ICAO tampoco: cada aeronave lleva una huella que solo sirve ese día (SHA-256 con una sal al azar que cambia a diario). Las que la fuente marca como militares o con petición de privacidad no entran. El indicativo solo va si es de un operador (tres letras y número): una aeronave particular suele transmitir su matrícula como indicativo. |
+| Qué no se guarda | Las posiciones. Queda la última lectura (para no abrir con el mapa vacío), la estela de diez minutos de cada aeronave, el resumen de cada lectura y el registro de entregas por minuto (35 días). El historial de cada día lo trae `aeronaves-dia`. |
+| Cuando se acaba el cupo | La fuente responde 429, o dice que quedan cero: se guarda hasta cuándo, las páginas lo dicen tal cual y no se vuelve a pedir hasta esa hora. |
+| Rutas | `/api/v1/aeronaves/entrega` (última lectura, páginas mirando, cupo y latencias), `/api/v1/aeronaves/entrega/minutos` (el registro, minuto por minuto) y `/api/v1/aeronaves/comprobacion/entrega` (la del pulso). Ninguna hace que se lea la fuente: un programa que las consulte no gasta el cupo de las personas. |
+| `aeronaves-centro` | La lectura de cada 90 segundos queda apagada: el cupo de la llave no alcanza para las dos. Se puede volver a ella con `AERONAVES_CADA_90S=1`. |
+
+Lo que se midió con la fuente ya escrita (8 de diciembre de 2026, de las 17:10 a las 17:27, en `wrangler dev` y con el nivel
+sin llave de adsb.lol): 17 lecturas, ninguna fallida; de 35 a 42 aeronaves por lectura, casi todas con aerolínea y ruta;
+cada lectura, unos 19 KB; la primera llegó 1.2 segundos después de que la página dijo que miraba. Latencias medidas con la
+regla estricta, 16 entregas: mediana 30.4 s, máxima 35.4 s.
+
+**Lo que falta.** La llave (`wrangler secret put ADSB_LOL_LLAVE`, por formulario en <https://www.adsb.lol/mmb>). Ver cuánto
+dura el cupo con visitas de verdad. El resto del país: cubrirlo pide unos siete círculos, siete pedidos por lectura; con este
+cupo no alcanza. Un límite para quien deje una página abierta todo el día desde un programa. Y decir cuándo despega y
+aterriza cada aeronave, y cuánto tarda el tablero del aeropuerto en decirlo.
+
+Probarla: `pruebas/aeronaves-vivo.test.mjs`, con adsb.lol de mentira, el objeto durable sobre el SQLite de Node y el pulso de
+producción en memoria.
+
 ## Producción
 
 Desplegado el 6 de diciembre de 2026 con autorización del CEO: las tablas de `src/fuentes/schema.sql`,
@@ -333,4 +377,5 @@ Desplegado el 6 de diciembre de 2026 con autorización del CEO: las tablas de `s
   5 y 6 de diciembre (2 minutos cada corrida) y la fuente recogió el del 6 a las 05:30 UTC, 5.5 horas después de cerrar el
   día. La primera corrida programada es la del 8 de diciembre a las 04:40 UTC.
 - **Aeronaves** sigue apagada. Falta pedir la llave gratuita en <https://www.adsb.lol/mmb> y guardarla con
-  `wrangler secret put ADSB_LOL_LLAVE`; sin ella la fuente no se consulta.
+  `wrangler secret put ADSB_LOL_LLAVE`; sin ella la fuente no se consulta. Cuando la haya, su cupo se gasta en las lecturas a
+  pedido de la novena fuente, no en la lectura de cada 90 segundos.
