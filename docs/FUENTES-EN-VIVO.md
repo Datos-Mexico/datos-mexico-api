@@ -305,6 +305,31 @@ aeropuerto responde igual a la red de Cloudflare, y cuántas lecturas fallan en 
 
 Probarla: `pruebas/vuelos.test.mjs`, con un aeropuerto de mentira y dos recortes del tablero real.
 
+### Los tableros de los demás aeropuertos, evaluados el 8 de diciembre de 2026
+
+El CEO preguntó si el tablero nacional podía armarse leyendo, como se hace con el AICM, el tablero público de cada aeropuerto
+de México, sin llaves. Se leyeron las reglas de cada sitio (`robots.txt` y términos) antes de pedir datos, con el nombre del
+observatorio a la vista, y se hicieron una o dos lecturas donde las reglas no lo impedían. Resultado: **no**. Los tres grupos
+privados, que suman 34 aeropuertos y casi todo el tráfico fuera de la capital, prohíben republicar sin autorización escrita.
+
+| Operador | Aeropuertos | Tablero | Reglas (citas textuales, leídas ese día) | Veredicto |
+|---|---|---|---|---|
+| GAP | Guadalajara, Tijuana, Puerto Vallarta, Los Cabos, Bajío, Hermosillo, Mexicali, Morelia, La Paz, Aguascalientes, Los Mochis, Manzanillo | `aeropuertosgap.com.mx/?option=com_infovuelo` (formulario) | Términos, sección 5: «queda estrictamente prohibido: Utilizar robot, spider, extracción de datos, deep link, recopilación de datos automatizados similares o cualquier herramienta de extracción, programa, algoritmo o metodología para acceder, adquirir, copiar o monitorear el Sitio, la información contenida en el mismo y/o el servicio». | **No.** No se leyó el tablero. |
+| ASUR | Cancún, Cozumel, Mérida, Oaxaca, Veracruz, Villahermosa, Huatulco, Tapachula, Minatitlán | `asur.com.mx/api/flights` (JSON, sin llave; sin `robots.txt`) | Términos: «El Usuario sólo podrá transmitir, imprimir y/o copiar cualquier información […] exclusivamente para su uso personal, no comercial» y «La reimpresión, republicación, distribución […] le está expresamente prohibido al Usuario, a menos que AEROPUERTOS DEL SURESTE le haya otorgado su autorización previamente y por escrito». | **No sin permiso escrito.** Trae vuelo, aerolínea, ciudad, hora programada y esperada, terminal y estatus; sin sala. |
+| OMA | Monterrey, Acapulco, Mazatlán, Zihuatanejo, Chihuahua, Ciudad Juárez, Culiacán, Durango, Reynosa, San Luis Potosí, Tampico, Torreón, Zacatecas | `aeropuerto<ciudad>.oma.aero/…/salidas-y-llegadas.html` y un JSON sin llave; `robots.txt` no excluye nada | Términos (10 de agosto de 2023), cláusula 2: «la reproducción, modificación, distribución, transmisión, republicación, exhibición o ejecución de lo contenido en el Portal, sin la debida autorización por escrita de OMA, se encuentran estrictamente prohibidas». Cláusula 15: propuestas de colaboración, a `comunicacion@oma.aero`. | **No sin permiso escrito.** Trae vuelo, aerolínea, ciudad, hora, terminal y estatus; sin sala. Las salidas de Monterrey salieron desfasadas unas 6 horas. |
+| AIFA | Santa Lucía | `aifa.aero/vuelos/arrivals` | Términos (1 de enero de 2025): prohíben «Extraer datos o contenido del Sitio Web con fines comerciales sin autorización expresa» y piden «no reproducir, distribuir, modificar o crear obras derivadas sin autorización expresa». `robots.txt` permite todo. | **No hoy.** La tabla sale vacía: la dirección de la que toma sus datos (`aifa.fids.info`) ya no existe. |
+| AMAIT | Toluca | `aeropuertodetoluca.com.mx/wp-json/tlc-airlabs/v1/schedules` | Sin términos; `robots.txt` no excluye la ruta. | Se puede leer, pero el dato parece venir de un proveedor comercial (el módulo se llama `tlc-airlabs`), no del sistema del aeropuerto: sería escalón 3 con condiciones de un tercero que no se han leído. |
+| AIQ | Querétaro | `aiq.com.mx/load_api_itinerarios.php` | Sin `robots.txt` ni términos. | Se puede leer. Unos 20 vuelos al día: vuelo, ciudad, una hora, estatus y sala. |
+| Grupo Mundo Maya | Tulum, Puebla, Campeche, Chetumal, Palenque y otros | Solo Tulum tiene tablero (`aitulum.com/api/v1/flights/flight-info`) | `robots.txt` permite todo, con `Crawl-delay: 1`. | Tulum estaba congelado en el 4 y 5 de diciembre. Los demás no publican tablero. |
+| Marina, ASA y estatales | Ciudad del Carmen, Loreto, Tepic, Tuxtla y otros | No se les encontró tablero | — | Sin dato. |
+
+Lo que queda para un tablero nacional: pedir autorización por escrito a ASUR, GAP y OMA (y al AIFA), que es decisión del CEO.
+Y aun con todos los tableros, un tablero dice cuándo sale y cuándo llega un vuelo, no dónde va: la posición de un avión en un
+mapa tendría que calcularse, y decirse que es un cálculo.
+
+La posición real de cada aeronave, sin llave, tampoco se puede pedir desde el navegador de quien visita la página: la API de
+adsb.lol no manda cabeceras que lo permitan (`Access-Control-Allow-Origin`), comprobado ese mismo día.
+
 ## La novena fuente: aeronaves en vivo, entregadas a quien las mira
 
 `src/aeronaves/envivo.ts`, `vista.ts`, `pulso.ts` y `vivo-endpoints.ts`. Las aeronaves a 250 millas náuticas (unos 463 km)
