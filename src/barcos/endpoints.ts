@@ -25,6 +25,8 @@ const diaDelPuerto = (iso: string) => new Date(Date.parse(iso) - DESFASE_MS).toI
 const mediana = (xs: number[]) => { if (xs.length === 0) return null; const o = [...xs].sort((a, b) => a - b), m = o.length >> 1; return o.length % 2 ? o[m] : (o[m - 1] + o[m]) / 2; };
 const cuantil = (xs: number[], q: number) => (xs.length === 0 ? null : [...xs].sort((a, b) => a - b)[Math.min(xs.length - 1, Math.floor(xs.length * q))]);
 const r1 = (v: number | null) => (v === null ? null : Math.round(v * 10) / 10);
+/** El puerto escribe las toneladas de una escala como «descarga/carga»: «5049/0». */
+const toneladas = (t: string | null) => { const m = /^(\d+)\s*\/\s*(\d+)$/.exec(t ?? ""); return { descarga_t: m ? Number(m[1]) : null, carga_t: m ? Number(m[2]) : null }; };
 const entero = (q: string | undefined, min: number, max: number, omision: number) => Math.min(max, Math.max(min, Math.trunc(Number(q ?? omision)) || omision));
 
 const AtracadoZ = z.object({
@@ -34,6 +36,8 @@ const AtracadoZ = z.object({
   pais: z.string().nullable().describe("Bandera."), agencia: z.string().nullable(), maniobrista: z.string().nullable(), carga: z.string().nullable().describe("Como la escribe el puerto."), categoria: CategoriaZ,
   eslora_m: z.number().nullable().describe("Largo del buque según el puerto; `null` si el puerto no lo ha dicho."), manga_m: z.number().nullable().describe("Ancho; el puerto solo lo da entre los programados."), trb: z.number().nullable().describe("Tonelaje de registro bruto."),
   atraque: z.string().nullable().describe("Hora de atraque según el puerto."), espera_h: z.number().nullable().describe("Horas que esperó fondeado antes de atracar, si esperó."),
+  origen: z.string().nullable().describe("De dónde viene, como lo escribe el histórico del puerto (un país); `null` si el histórico todavía no trae la escala."),
+  descarga_t: z.number().int().nullable().describe("Toneladas que baja en esta escala, según el histórico."), carga_t: z.number().int().nullable().describe("Toneladas que sube."),
   salida_registrada: z.string().nullable().describe("Si el histórico del puerto ya le anota una hora de salida de ese muelle, aunque siga en la lista."),
   visto_en: z.string().describe("Lectura en que el observatorio lo vio en la lista por primera vez."), inicial: z.boolean().describe("`true` si ya estaba en la primera lectura del observatorio."),
 });
@@ -65,11 +69,11 @@ export class BarcosVeracruzAhora extends OpenAPIRoute {
     const db = c.env.DB_PLATAFORMA, ahora = Date.now(), iso = (ms: number) => new Date(ms).toISOString();
     const lectura = await fila<{ leido_en: string; reporte_en: string | null }>(db, "SELECT leido_en, reporte_en FROM barcos_lecturas ORDER BY leido_en DESC LIMIT 1");
     const otras = await fila<{ h: string | null; p: string | null }>(db, "SELECT MAX(CASE WHEN historico = 1 THEN leido_en END) AS h, MAX(CASE WHEN programados IS NOT NULL THEN leido_en END) AS p FROM barcos_lecturas");
-    const lista = await filas<{ viaje: string; muelle: string; buque: string; pais: string | null; agencia: string | null; atraque: string | null; trb: number | null; maniobrista: string | null; inicio_fondeo: string | null; fin_fondeo: string | null; carga: string | null; visto_en: string; inicial: number; eslora_m: number | null; manga_m: number | null; salida: string | null }>(db,
-      "SELECT a.viaje, a.muelle, a.buque, a.pais, a.agencia, a.atraque, a.trb, a.maniobrista, a.inicio_fondeo, a.fin_fondeo, a.carga, a.visto_en, a.inicial, b.eslora_m, b.manga_m, e.desatraque AS salida FROM barcos_atracados a LEFT JOIN barcos_buques b ON b.buque = a.buque LEFT JOIN barcos_escalas e ON e.viaje = a.viaje AND e.muelle = a.muelle AND e.atraque = a.atraque WHERE a.en_lista = 1 ORDER BY a.atraque DESC, a.buque");
+    const lista = await filas<{ viaje: string; muelle: string; buque: string; pais: string | null; agencia: string | null; atraque: string | null; trb: number | null; maniobrista: string | null; inicio_fondeo: string | null; fin_fondeo: string | null; carga: string | null; visto_en: string; inicial: number; eslora_m: number | null; manga_m: number | null; salida: string | null; origen: string | null; toneladas: string | null }>(db,
+      "SELECT a.viaje, a.muelle, a.buque, a.pais, a.agencia, a.atraque, a.trb, a.maniobrista, a.inicio_fondeo, a.fin_fondeo, a.carga, a.visto_en, a.inicial, b.eslora_m, b.manga_m, e.desatraque AS salida, e.origen, e.toneladas FROM barcos_atracados a LEFT JOIN barcos_buques b ON b.buque = a.buque LEFT JOIN barcos_escalas e ON e.viaje = a.viaje AND e.muelle = a.muelle AND e.atraque = a.atraque WHERE a.en_lista = 1 ORDER BY a.atraque DESC, a.buque");
     const atracados = lista.map((a) => ({
       viaje: a.viaje, buque: a.buque, muelle: a.muelle, bahia: MUELLES[a.muelle]?.bahia ?? null, ubicacion: ubicacionDe(a.muelle), pais: a.pais, agencia: a.agencia, maniobrista: a.maniobrista, carga: a.carga,
-      categoria: categoria(a.carga, a.muelle, a.maniobrista), eslora_m: a.eslora_m, manga_m: a.manga_m, trb: a.trb, atraque: a.atraque, espera_h: horas(a.inicio_fondeo, a.fin_fondeo), salida_registrada: a.salida, visto_en: a.visto_en, inicial: a.inicial === 1,
+      categoria: categoria(a.carga, a.muelle, a.maniobrista), eslora_m: a.eslora_m, manga_m: a.manga_m, trb: a.trb, atraque: a.atraque, espera_h: horas(a.inicio_fondeo, a.fin_fondeo), origen: a.origen, ...toneladas(a.toneladas), salida_registrada: a.salida, visto_en: a.visto_en, inicial: a.inicial === 1,
     }));
     const movimientos = await filas<z.infer<typeof MovimientoZ>>(db, "SELECT tipo, cuando, buque, muelle, viaje, visto_en, retraso_s FROM barcos_movimientos WHERE cuando >= ? AND cuando <= ? ORDER BY cuando DESC, tipo LIMIT ?", [iso(ahora - 48 * HORA_MS), iso(ahora + HORA_MS), MOVIMIENTOS_MAX]);
     // Los 30 días terminan hoy, en el día del puerto.
@@ -151,6 +155,32 @@ export class BarcosVeracruzResumen extends OpenAPIRoute {
       estancia: { escalas: estancias.length, mediana_h: r1(mediana(estancias)) },
       por_mes: [...meses].sort(([a], [b]) => a.localeCompare(b)).map(([mes, atraques]) => ({ mes, atraques })),
       por_categoria: [...grupos].sort(([x, a], [y, b]) => b.escalas - a.escalas || x.localeCompare(y)).map(([cat, g]) => ({ categoria: cat, escalas: g.escalas, espera_mediana_h: r1(mediana(g.esperas)) })),
+    };
+  }
+}
+
+export class BarcosVeracruzProgramados extends OpenAPIRoute {
+  schema = {
+    tags: TAG, operationId: "barcos_veracruz_programados", summary: "Los buques que el puerto de Veracruz espera",
+    description: "Los buques programados con hora estimada de llegada en las próximas `horas` (1 a 240; por omisión 72), en el orden en que llegan, según la última lectura del reporte de programados del puerto. No van los que ya están en la lista de atracados. Es un programa, no una posición: el puerto no publica dónde viene cada buque. La hora estimada la pone el puerto y puede cambiar.",
+    request: { query: z.object({ horas: z.number().int().min(1).max(240).default(72).optional() }) },
+    responses: { "200": { description: "Los programados.", ...contentJson(z.object({
+      procedencia: Procedencia, dpm: Dpm, leido_en: z.string().nullable().describe("Lectura del reporte de programados."), hasta: z.string(),
+      programados: z.array(z.object({
+        viaje: z.string(), buque: z.string(), eta: z.string().describe("Hora estimada de llegada, según el puerto."), eslora_m: z.number().nullable(), manga_m: z.number().nullable(), calado_m: z.number().nullable(), trb: z.number().nullable(), pais: z.string().nullable(),
+        carga: z.string().nullable(), categoria: CategoriaZ, muelle_planeado: z.string().nullable(), origen: z.string().nullable(), destino: z.string().nullable(), agencia: z.string().nullable(),
+      })),
+    })) }, ...RESP_429 },
+  };
+  async handle(c: AppContext) {
+    const db = c.env.DB_PLATAFORMA, ahora = Date.now(), horasQ = entero(c.req.query("horas"), 1, 240, 72), hasta = new Date(ahora + horasQ * HORA_MS).toISOString();
+    const leido = await fila<{ t: string | null }>(db, "SELECT MAX(leido_en) AS t FROM barcos_programados");
+    const ps = await filas<{ viaje: string; buque: string; eta: string; eslora_m: number | null; manga_m: number | null; calado_m: number | null; trb: number | null; pais: string | null; carga: string | null; muelle: string | null; muelle_planeado: string | null; origen: string | null; destino: string | null; permisionaria: string | null; agencia: string | null }>(db,
+      "SELECT viaje, buque, eta, eslora_m, manga_m, calado_m, trb, pais, carga, muelle, muelle_planeado, origen, destino, permisionaria, agencia FROM barcos_programados WHERE eta >= ? AND eta <= ? AND viaje NOT IN (SELECT viaje FROM barcos_atracados WHERE en_lista = 1) ORDER BY eta, buque", [new Date(ahora).toISOString(), hasta]);
+    const dato = (s: string | null) => (s && s !== "N/P" && s !== "N/D" ? s : null);
+    return {
+      procedencia, dpm, leido_en: leido?.t ?? null, hasta,
+      programados: ps.map(({ muelle, permisionaria, ...p }) => ({ ...p, muelle_planeado: dato(p.muelle_planeado), origen: dato(p.origen), destino: dato(p.destino), categoria: categoria(p.carga, dato(p.muelle_planeado) ?? muelle, permisionaria) })),
     };
   }
 }
