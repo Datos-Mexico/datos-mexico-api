@@ -2887,6 +2887,53 @@ a la mano habla hasta 2025-11-25, y la vigente se probó con pedidos escritos se
 **Pendiente inmediato.** Con autorización: crear la tabla `uso_conector`, fusionar, desplegar y verificar en producción.
 Después, en el sitio: decir que el conector existe (índice para asistentes y la página `/uso`).
 
+## 2026-12-08 — El conector para asistentes, en producción; y el índice que hizo rápida la búsqueda por cercanía
+
+**Autorización.** El CEO, el 8 de diciembre de 2026, a las preguntas numeradas del reporte (¿publico el conector?; ¿dejo fuera
+las rutas con nombres de servidores públicos?; ¿hago el índice del directorio, en un cambio aparte?): «ok dale».
+
+**El conector (UTC).** 11:50:56, tabla `uso_conector` creada en `datosmexico-api-plataforma`. 11:51:09, `#45` fusionado
+(`75e240c`). 11:51:35, API desplegada, versión `0cecd3fa`. Este repositorio no tiene comprobaciones automáticas al fusionar:
+la verificación en producción fue completa.
+
+| Qué se comprobó en producción | Resultado |
+|---|---|
+| `server/discover` y `tools/list` | Las cuatro revisiones, las cuatro herramientas en su orden, con lo que la revisión vigente exige. |
+| `lugares_cerca`, «hospitales del sector público» cerca del Zócalo | 1.1 s. El más cercano, el Hospital Dr. Gregorio Salas, a 690 m. Edición del directorio: 05/2026. |
+| `bicicletas_cerca` | 0.25 s, con un dato de 5 segundos de antigüedad. |
+| `buscar_datos` («¿tembló hoy?») y `consultar` | La ruta de sismos primero; la lectura, con su fuente y su dirección para citarla. |
+| Lo que no se ofrece | Una ruta con nombres de personas, una latitud fuera de México: se dice, y por qué. |
+| Errores del protocolo | Cabecera distinta: 400 y `-32020`. Versión que no se habla: 400 y `-32022`, con las que sí. Método que no existe: 404 y `-32601`. GET: 405. Origen que no es una dirección: 403. |
+| Navegador | El permiso previo deja pasar POST y las cabeceras del protocolo; el permiso de origen sale una sola vez. |
+| El cliente oficial de MCP (SDK 1.24.3) | Saludo, lista, llamadas, `ping` y cierre contra producción, sin errores. |
+| La cuenta | Las llamadas de verificación no se contaron. Una llamada con otro nombre sí quedó escrita; era de prueba y se borró, así que la cuenta pública arrancó en cero. |
+| Lo que ya existía | Trece rutas de la API, el documento público (259 rutas) y el permiso de solo lectura de la API, iguales. Las fuentes en vivo siguieron leyendo sin fallas y sus clases en el pulso no cambiaron. |
+
+**Sin probar.** Con un asistente real: falta conectarlo en ChatGPT o en Claude y hacerle una pregunta.
+
+**El índice del directorio.** `idx_ue_act_pos` sobre `unidades_economicas (codigo_act, latitud, longitud)`.
+- Antes: se anotó el punto de restauración de la base (`000002dd-00000000-0000513b-cdecd599b747ad96446cf339dd9a2ee4`, 11:56:13).
+  La base no cambia entre ediciones (cero escrituras en 24 horas), así que restaurarla no pierde nada.
+- 11:56:24, la sentencia. A los 35 segundos la API de Cloudflare contestó un error: «D1 DB storage operation exceeded
+  timeout which caused object to be reset» (código 7429). No se repitió. Al mirar la base, el índice estaba creado: la
+  sentencia terminó del lado de la base aunque la respuesta venció. La base pasó de 3.82 a 4.02 GB.
+- Comprobado: el índice tiene 6,138,075 entradas, una por establecimiento; la misma búsqueda da lo mismo por el índice viejo
+  y por el nuevo (229 farmacias en un cuadro del Centro, mismos extremos) leyendo 2,502 filas en lugar de 67,920; la base lo
+  elige sola para la búsqueda de la ruta («USING COVERING INDEX idx_ue_act_pos»), sin `PRAGMA optimize`, que en una tabla de
+  este tamaño no se corrió. Los 2,775 hospitales generales públicos siguen ahí y las rutas del directorio responden.
+- La ruta pública, en vivo: farmacias a 5 km, de 3.5 s a 0.19 s; abarrotes, de 18 s a 0.27 s.
+- Costo: una fila escrita por cada fila indexada (6.1 millones, dentro de los 50 millones mensuales que incluye el plan o,
+  si ya se hubieran gastado, unos 6 dólares) y 0.2 GB de almacenamiento.
+- Los índices quedaron escritos en `src/denue/indices.sql`, con cómo se creó este.
+
+**Lo que cambia en el conector (este cambio).** Ya no hace falta el tope de abundancia: `lugares_cerca` busca cualquier
+actividad, también las ocho más abundantes. 222 pruebas.
+
+**Lo que se vio y no se tocó.** La base del directorio leyó 972 millones de filas en 24 horas para 1,751 consultas: la ruta
+pública, sin código exacto, recorre los 6.1 millones de filas. Un segundo índice, por posición, lo arreglaría. Es decisión
+del CEO.
+
+**Pendiente inmediato.** Con autorización: fusionar y desplegar este cambio. En el sitio, decir que el conector existe.
 
 ## 2026-12-08 — Vuelos del AICM: la octava fuente, escrita y probada con el tablero de verdad; sin publicar
 
@@ -2940,3 +2987,20 @@ que no es ASCII («el día publicado»).
 
 **Pendiente inmediato.** Con autorización: crear las tablas de `src/vuelos/schema.sql` en la base `datosmexico-api-plataforma`,
 fusionar, desplegar y verificar en producción. Después, la página en el sitio.
+
+## 2026-12-08 — Vuelos del AICM: las decisiones del CEO
+
+**Autorización.** El CEO, el 8 de diciembre de 2026, a las preguntas numeradas del reporte (¿publico la fuente de vuelos, con
+el aviso de derechos del pie del sitio a la vista?; ¿cada 5 minutos o cada 10?; ¿publico `#46`?; ¿creo el segundo índice del
+directorio?): «sin derechos de aicm, no es necesario, si dale ok».
+
+**Cómo se leyó.** La fuente se publica. La ficha no reproduce el aviso de derechos del pie del sitio. Lee cada 5 minutos, que
+era lo recomendado. Sí a `#46` (fusionado a las 17:44:39 UTC, `284b181`) y al segundo índice del directorio, que va después y
+aparte.
+
+**Qué dice ahora la ficha.** Lo que se comprobó: el sitio del AICM no publica condiciones ni una licencia para reutilizar el
+tablero, no tiene página de términos de uso y su `robots.txt` solo excluye `/wp-admin/`. Se usa con crédito a la fuente.
+246 pruebas con las de `#46`, `tsc` limpio.
+
+**Pendiente inmediato.** Crear las tablas de `src/vuelos/schema.sql` en `datosmexico-api-plataforma`, fusionar, desplegar y
+verificar en producción. Después, el segundo índice del directorio y la página en el sitio.

@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { afterEach, describe, test } from "node:test";
 import { API, montar } from "./pulso.mjs";
 import { E, META_CAPACIDADES, META_CLIENTE, META_SERVIDOR, META_VERSION, VERSIONES, VERSION_ACTUAL, origenValido, saludo } from "../src/mcp/protocolo.ts";
-import { HERRAMIENTAS, MAX_ACTIVIDADES, MAX_EN_EL_PAIS, TOPE_DEL_CUADRO, TOPE_TEXTO, ErrorDeUso, argumentosDe, distanciaM, lugarDe, olvidar, radiosDe, raicesDe, recortar, rutaPedida } from "../src/mcp/herramientas.ts";
+import { HERRAMIENTAS, MAX_ACTIVIDADES, TOPE_DEL_CUADRO, TOPE_TEXTO, ErrorDeUso, argumentosDe, distanciaM, lugarDe, olvidar, radiosDe, raicesDe, recortar, rutaPedida } from "../src/mcp/herramientas.ts";
 import { buscar, indiceDe, motivoCerrada, palabrasDe } from "../src/mcp/catalogo.ts";
 import { identificadorDe, nombreDeIdentificador, valorDeCabecera } from "../src/mcp/servidor.ts";
 import { CLIENTE_DE_VERIFICACION, SIN_NOMBRE, clienteDe } from "../src/uso/conector.ts";
@@ -529,15 +529,13 @@ describe("lugares_cerca", () => {
     assert.deepEqual(lejos.datos.lugares.map((l) => l.nombre), ["FARMACIA MEDIA", "FARMACIA LEJANA"]);
     assert.deepEqual([radiosDe(2000, 80_320), radiosDe(300, 80_320), radiosDe(5000, 80_320), radiosDe(5000, TOPE_DEL_CUADRO), radiosDe(1000, 2992)], [[2000], [300], [2000, 5000], [5000], [1000]]);
   });
-  test("lo más abundante del país (abarrotes) no se busca: tardaría demasiado, y se dice con sus cifras", async () => {
-    const d = directorio([unidad(1, "461110", "ABARROTES LUPITA", 80)]);
-    const r = await lugares(d, { tipo: "abarrotes" });
-    assert.equal(r.error, true);
-    assert.match(r.datos.error, /De lo pedido hay 688,469 establecimientos en el país, y esta herramienta busca por cercanía hasta 100,000/);
-    assert.deepEqual(r.datos.opciones, [{ codigo: "461110", actividad: "Comercio al por menor en tiendas de abarrotes, ultramarinos y misceláneas", establecimientos_en_el_pais: 682_918 }, { codigo: "431110", actividad: "Comercio al por mayor de abarrotes", establecimientos_en_el_pais: 5_551 }]);
-    assert.equal(d.cerca().length, 0);
-    assert.equal((await lugares(d, { actividades: ["431110"] })).error, undefined);   // la menos abundante sí
-    assert.equal(MAX_EN_EL_PAIS, 100_000);
+  test("lo más abundante del país (abarrotes) también se busca, por el índice de código y posición: primero a 2 kilómetros", async () => {
+    const d = directorio([unidad(1, "461110", "ABARROTES LUPITA", 80), unidad(2, "431110", "ABARROTES AL MAYOREO", 3000)]);
+    const r = await lugares(d, { tipo: "abarrotes", radio_m: 5000, limite: 2 });
+    assert.equal(r.error, undefined);
+    assert.deepEqual(r.datos.se_busco.actividades.map((a) => a.codigo), ["461110", "431110"]);
+    assert.deepEqual(d.cerca().map((p) => [p.q.radio, p.q.codigo_act]), [["2000", "461110"], ["2000", "431110"], ["5000", "461110"], ["5000", "431110"]]);
+    assert.deepEqual(r.datos.lugares.map((l) => [l.nombre, l.distancia_m]), [["ABARROTES LUPITA", 80], ["ABARROTES AL MAYOREO", 3000]]);
   });
   test("`nombre` afina dentro del tipo; nunca se busca solo por nombre, que obligaría a recorrer todo el directorio", async () => {
     const d = directorio([unidad(1, "622112", "HOSPITAL GENERAL DE ZONA IMSS", 700), unidad(2, "622112", "HOSPITAL DE LA MUJER", 400)]);
