@@ -2719,3 +2719,36 @@ contra un barco de medida conocida.
 **Pendiente inmediato.** Fusionar, correr el flujo a mano para publicar la primera pasada, comprobar que la fuente la recoge
 y publicar el sitio.
 
+## 2026-12-08 — Barcos por radar: la primera pasada, publicada y en el sitio
+
+**El arreglo, en `main`.** Con autorización del CEO («acepto tu recomendación con calidad […] dale de una antes de publicar
+para tener calidad», 8 de diciembre de 2026): se fusionó #42 (`f69bb44`, 03:23:53 UTC). No toca la API desplegada: no hubo
+despliegue. El repositorio no tiene checks. La recomendación aceptada era correr el radar en un equipo propio; al prepararlo
+se vio que eso pedía guardar ahí una llave para publicar, y que una máquina Mac de GitHub lo hace sin llaves ni instalar nada.
+Se hizo así y se le informó.
+
+**La primera pasada.** El flujo, corrido a mano desde `main` (03:24:00 UTC, `macos-latest`, 44 segundos): pasada
+`20261207T121652`, 14 barcos en el mar, 13 a menos de 50 km del puerto. Publicó `20261207T121652.radar.webp` (398,276 bytes)
+y `20261207T121652.resumen.json` en el «release» `barcos-radar-2026-12`, y el índice en `barcos-radar`. La imagen publicada
+es idéntica, byte por byte, a la de la máquina de desarrollo (SHA-256 `da9818abad2d…`).
+
+**La fuente la recogió sola.** Ciclo de las 03:30:15 UTC: «entró la pasada 20261207T121652: 14 barcos en el mar, 13 a 50 km
+o menos del puerto; llegó 15.2 h después de la pasada». En producción: `/api/v1/barcos/veracruz/radar` responde 200;
+`/radar/ultima` da la pasada con sus 14 barcos, las tres comparadas (11, 15 y 14) y el crédito a Copernicus; la imagen sale
+como `image/webp`, 398,276 bytes, con caché de una semana, su huella en la cabecera e idéntica a la publicada.
+
+**El sitio.** Se fusionó `datos-mexico-site#197` (`6f76fa6`, 03:32:40 UTC); su compilación y su verificación después del
+despliegue pasaron (03:36 UTC). Revisado en datosmexico.org, en escritorio y en celular: la portada (primer cuadro y página
+entera), la sección en sus dos escenas y `/barcos` en sus dos escenas. Sin errores de página, sin recursos fallidos y sin
+desborde a lo ancho.
+
+**Lo que enseñó.** Un guion que pide un permiso y no mira la respuesta falla lejos de la causa: el almacén dijo 409 y el
+problema estaba un paso antes. Probar el flujo en GitHub antes de fusionar habría mostrado la falla: un flujo ya puede
+correrse desde su rama si existe en `main`, y con el ensayo no publica nada.
+
+**Sin probar.** La corrida programada (la siguiente, a las 06:25 UTC). Una pasada nueva recogida sin intervención: la
+próxima es la del 10 de diciembre a las 00:31 UTC, de la otra órbita. El largo contra un barco de medida conocida.
+
+**Pendiente.** En la imagen de la órbita 107 queda una cuña de mar más clara en la orilla norte. Dos barcos de esa órbita
+miden 20 y 30 m: decidir si por debajo de 50 m se publica el largo.
+
