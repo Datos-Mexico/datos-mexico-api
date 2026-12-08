@@ -2654,6 +2654,13 @@ mar, uno fijo en las tres pasadas (20.169° N, 96.571° O): 14 barcos, 13 de ell
 salían además Isla de Sacrificios, Isla Verde e Isla de Enmedio (fijas en las tres pasadas) y los arrecifes de Antón Lizardo
 (menos de cuatro veces el mar). Imagen para el mapa: 2400 × 2293 px, 389 KB.
 
+**Dentro de workerd** (`wrangler dev --local --test-scheduled`, con `BARCOS_RADAR_PUBLICACION_URL` apuntando a una copia local
+de lo que dejó el guion en su corrida de verdad). Sin pasadas en custodia, `/radar/ultima` responde 404 y `/programados`, 200.
+En el ciclo de las 02:30 UTC del 8 de diciembre la fuente leyó el índice y recogió la pasada: «entró la pasada
+20261207T121652: 14 barcos en el mar, 13 a 50 km o menos del puerto; llegó 14.2 h después de la pasada». `/radar/ultima` la
+sirve con sus 14 barcos, las tres pasadas comparadas y el crédito a Copernicus; la imagen sale como `image/webp`, con caché
+de una semana, su huella en la cabecera, e idéntica byte por byte a la publicada (398,276 bytes).
+
 **Lo que enseñó.** Una ventana de la red sin IPv4 dejó sin resolver el almacén de imágenes, que solo tiene IPv4: el guion
 acepta su dirección a mano. Medir el largo por el borde de la mancha lo inflaba (hasta 340 m); por el reparto del brillo sale
 entre 10 y 40 m menos. Doce de los catorce barcos apuntan entre 4° y 31°, que es a la vez la dirección de vuelo del satélite
