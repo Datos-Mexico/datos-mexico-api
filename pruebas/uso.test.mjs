@@ -91,11 +91,11 @@ describe("la puerta de la API", () => {
   });
 });
 
-describe("la fuente: lecturas de asistentes, contadas cada veinte segundos", () => {
-  test("está en el catálogo: escalón 1, por evento, tres cuentas por minuto", async () => {
+describe("la fuente: lecturas de asistentes, anotadas cuando ocurren y puestas al día dos veces por minuto", () => {
+  test("está en el catálogo: escalón 1, por evento, dos cuentas por minuto", async () => {
     mundo = await montar("2026-12-08T15:00:00.000Z");
     const f = (await mundo.api("/api/v1/fuentes")).fuentes.find((x) => x.dato === "asistentes-lecturas");
-    assert.deepEqual([f.escalon.numero, f.activa, f.relojes.fuente_tipo, f.relojes.fuente_ms, f.relojes.latencia_fuente_ms, f.relojes.refresco_ms, f.cupo], [1, true, "evento", null, 30_000, 20_000, { diario: null, pedidos_por_dia: 4320 }]);
+    assert.deepEqual([f.escalon.numero, f.activa, f.relojes.fuente_tipo, f.relojes.fuente_ms, f.relojes.latencia_fuente_ms, f.relojes.refresco_ms, f.cupo], [1, true, "evento", null, 45_000, 30_000, { diario: null, pedidos_por_dia: 2880 }]);
     assert.match(f.escalon.motivo, /Cloudflare/);
     assert.equal(f.dpm.comprobacion, "https://api.datosmexico.org/api/v1/fuentes/asistentes-lecturas/comprobacion");
   });
@@ -110,6 +110,12 @@ describe("la fuente: lecturas de asistentes, contadas cada veinte segundos", () 
     assert.deepEqual((await todas("SELECT ruta, contado_en FROM uso_asistentes ORDER BY id")).map((f) => [f.ruta, f.contado_en?.slice(17, 19) ?? null]), [["/unam", "40"], ["/api/v1/ecobici/ahora", "40"], ["/", null]]);
     assert.deepEqual(await contarLecturas(mundo.env, t(60)), { items: 1, nuevos: 1, evento: { n: 1, latencia_max_ms: 19_000 }, detalle: "1 lectura de asistentes; la más antigua esperó 19.0 s" });
     assert.equal((await contarLecturas(mundo.env, t(80))).items, 0);
+    // Es una sola sentencia por cuenta, haya o no lecturas nuevas.
+    const sentencias = [], base = mundo.env.DB_PLATAFORMA;
+    const espia = { ...mundo.env, DB_PLATAFORMA: new Proxy(base, { get: (o, k) => (k === "prepare" ? (sql) => { sentencias.push(sql.split(" ")[0]); return o.prepare(sql); } : o[k]) }) };
+    await anotarLectura(base, { ocurrio: t(90), sitio: "datosmexico.org", agente: "ChatGPT-User", ruta: "/unam" });
+    assert.equal((await contarLecturas(espia, t(100))).items, 1); assert.equal((await contarLecturas(espia, t(120))).items, 0);
+    assert.deepEqual(sentencias, ["UPDATE", "UPDATE"]);
   });
   test("con el pulso de producción: una hora de lecturas, clase DPM, la comprobación coincide y las cifras públicas son las contadas", async () => {
     mundo = await montar("2026-12-08T12:00:00.000Z");
@@ -121,13 +127,13 @@ describe("la fuente: lecturas de asistentes, contadas cada veinte segundos", () 
       if (minuto.getUTCMinutes() % 5 === 0) await anotarLectura(db, { ocurrio, sitio: SITIO_API, agente: "Claude-User", ruta: "/api/v1/ecobici/ahora" });
     });   // 12:00 a 13:07
     assert.equal(ciclos.filter((r) => r.fallas.length).length, 0);
-    assert.deepEqual(ciclos.at(-1), { dato: "asistentes-lecturas", minuto: "2026-12-08T13:07:00.000Z", intentos: 3, refrescos: 3, observaciones: 1, fallas: [], pulso: "200" });
-    assert.deepEqual(ciclos.find((r) => r.minuto.slice(14, 16) === "06"), { dato: "asistentes-lecturas", minuto: "2026-12-08T12:06:00.000Z", intentos: 3, refrescos: 3, observaciones: 2, fallas: [], pulso: "200" });
+    assert.deepEqual(ciclos.at(-1), { dato: "asistentes-lecturas", minuto: "2026-12-08T13:07:00.000Z", intentos: 2, refrescos: 2, observaciones: 1, fallas: [], pulso: "200" });
+    assert.deepEqual(ciclos.find((r) => r.minuto.slice(14, 16) === "06"), { dato: "asistentes-lecturas", minuto: "2026-12-08T12:06:00.000Z", intentos: 2, refrescos: 2, observaciones: 2, fallas: [], pulso: "200" });
     // Lo que recibió el pulso: cada lectura es un evento, y esperó 15.25 s a que la cuenta la incluyera.
     const reportes = mundo.pedidos.filter((p) => p.metodo === "POST" && p.ruta === "/dpm/v1/resumenes" && p.estado === 200).map((p) => p.cuerpo.resumenes[0]);
     assert.deepEqual([reportes.length, reportes.reduce((n, r) => n + (r.eventos ?? 0), 0), Math.max(...reportes.map((r) => r.latencia_fuente_max_ms ?? 0))], [68, 81, 15_250]);
     const dato = await mundo.leer("/datos/datos-mexico/asistentes-lecturas");
-    assert.deepEqual([dato.clase, dato.fuente_tipo, dato.relojes.refresco_peor_intervalo_ms, dato.relojes.fuente_ms, dato.modo, dato.via], ["DPM", "evento", 20_000, 30_000, "custodiado", "consulta"]);
+    assert.deepEqual([dato.clase, dato.fuente_tipo, dato.relojes.refresco_peor_intervalo_ms, dato.relojes.fuente_ms, dato.modo, dato.via], ["DPM", "evento", 30_000, 45_000, "custodiado", "consulta"]);
     const c = (await mundo.leer("/datos/datos-mexico/asistentes-lecturas/comprobaciones")).comprobaciones;
     assert.deepEqual(c.map((k) => k.resultado).filter((x) => x !== "coincide"), []);
 
@@ -143,7 +149,7 @@ describe("la fuente: lecturas de asistentes, contadas cada veinte segundos", () 
     const s = await mundo.api("/api/v1/uso/asistentes/serie?horas=3");
     assert.deepEqual(s.serie, [{ hora: "2026-12-08T11:00:00.000Z", lecturas: 0 }, { hora: "2026-12-08T12:00:00.000Z", lecturas: 72 }, { hora: "2026-12-08T13:00:00.000Z", lecturas: 9 }]);
     assert.equal((await mundo.interno(`${API}/api/v1/uso/asistentes/serie?horas=200`)).status, 422);
-    assert.equal((await mundo.interno(`${API}/api/v1/uso/asistentes`)).headers.get("cache-control"), "public, max-age=20");
+    assert.equal((await mundo.interno(`${API}/api/v1/uso/asistentes`)).headers.get("cache-control"), "public, max-age=30");
   });
 });
 
@@ -229,6 +235,10 @@ describe("el cierre de cada día y su reporte al pulso", () => {
     assert.deepEqual([(await todas("SELECT COUNT(*) AS n FROM uso_personas"))[0].n, (await todas("SELECT COUNT(*) AS n FROM uso_sales"))[0].n], [0, 0]);
     assert.deepEqual((await dias()).at(-1), { fecha: "2026-12-09", personas: 3, completo: 1, reportado: 1, respuesta: "201" });
     assert.deepEqual(await cerrar("2026-12-10T06:17:00.000Z"), []);                                  // ya reportado: no se repite
+    // Cuando no hay nada que hacer (casi siempre), el cierre es una sola consulta y no escribe nada.
+    const sentencias = [], base = mundo.env.DB_PLATAFORMA;
+    assert.deepEqual(await cerrarDias({ ...mundo.env, DB_PLATAFORMA: new Proxy(base, { get: (o, k) => (k === "prepare" ? (sql) => { sentencias.push(sql.split(" ")[0]); return o.prepare(sql); } : o[k]) }) }, new Date("2026-12-10T07:07:00.000Z"), mundo.interno), []);
+    assert.deepEqual(sentencias, ["SELECT"]);
 
     // Un día sin nadie también se dice: cero.
     assert.deepEqual(await cerrar("2026-12-11T06:07:00.000Z"), [{ fecha: "2026-12-10", personas: 0, completo: true, pulso: "201" }]);

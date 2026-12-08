@@ -49,17 +49,18 @@ export async function anotarLectura(db: D1Database, l: LecturaDeAsistente): Prom
 
 const TOPE_POR_CUENTA = 5000;
 
-/** La cuenta: toma las lecturas que ocurrieron hasta `instante` y aún no estaban contadas, y las marca. La latencia de cada
- *  una es lo que pasó entre que ocurrió y que la cuenta la incluyó. */
+/** La cuenta: toma las lecturas que ocurrieron hasta `instante` y aún no estaban contadas, y las marca. Es una sola
+ *  sentencia: marca y devuelve lo que marcó, así que ninguna lectura se cuenta dos veces ni se queda sin contar, y cuando no
+ *  hay nada nuevo (casi siempre) no lee ni escribe ninguna fila. La latencia de cada lectura es lo que pasó entre que ocurrió
+ *  y que la cuenta la incluyó. */
 export async function contarLecturas(env: Env, instante: Date): Promise<Lectura> {
   const hasta = instante.toISOString();
-  const pend = await fila<{ n: number; primera: string | null; ultimo: number | null }>(env.DB_PLATAFORMA,
-    "SELECT COUNT(*) AS n, MIN(ocurrio) AS primera, MAX(id) AS ultimo FROM (SELECT id, ocurrio FROM uso_asistentes WHERE contado_en IS NULL AND ocurrio <= ? ORDER BY ocurrio LIMIT ?)", [hasta, TOPE_POR_CUENTA]);
-  const n = pend?.n ?? 0;
-  if (!n || !pend?.primera) return { items: 0, nuevos: 0, detalle: "sin lecturas de asistentes desde la cuenta anterior" };
-  // Se marcan justo las que se contaron: las mismas, por su orden.
-  await env.DB_PLATAFORMA.prepare("UPDATE uso_asistentes SET contado_en = ? WHERE id IN (SELECT id FROM uso_asistentes WHERE contado_en IS NULL AND ocurrio <= ? ORDER BY ocurrio LIMIT ?)").bind(hasta, hasta, TOPE_POR_CUENTA).run();
-  const latencia = Math.max(0, instante.getTime() - Date.parse(pend.primera));
+  const marcadas = await filas<{ ocurrio: string }>(env.DB_PLATAFORMA,
+    "UPDATE uso_asistentes SET contado_en = ? WHERE id IN (SELECT id FROM uso_asistentes WHERE contado_en IS NULL AND ocurrio <= ? ORDER BY ocurrio LIMIT ?) RETURNING ocurrio", [hasta, hasta, TOPE_POR_CUENTA]);
+  const n = marcadas.length;
+  if (!n) return { items: 0, nuevos: 0, detalle: "sin lecturas de asistentes desde la cuenta anterior" };
+  const primera = marcadas.reduce((m, f) => (f.ocurrio < m ? f.ocurrio : m), marcadas[0].ocurrio);
+  const latencia = Math.max(0, instante.getTime() - Date.parse(primera));
   return { items: n, nuevos: n, evento: { n, latencia_max_ms: latencia }, detalle: `${n} ${n === 1 ? "lectura" : "lecturas"} de asistentes; la más antigua esperó ${(latencia / 1000).toFixed(1)} s` };
 }
 
@@ -76,10 +77,13 @@ export const ASISTENTES: Fuente = {
     atribucion: "Observatorio Datos México",
     fuente_tipo: "evento",
     reloj_fuente_ms: null,
-    // El evento es la lectura; el observatorio la tiene en su cuenta en la siguiente vuelta, veinte segundos después como mucho,
-    // más lo que tarde en llegar el disparador del minuto. Si una vuelta falla, la siguiente la recoge y la latencia medida lo dice.
-    latencia_fuente_ms: 30_000,
-    cadencia_ms: 20_000,
+    // La lectura se anota una sola vez, cuando ocurre: eso no se repite. Lo que sí se repite es la cuenta, que es el latido con
+    // que el observatorio le demuestra al pulso que el número está al día. Para poder decir «por minuto» el protocolo exige que
+    // nunca pasen más de 60 segundos entre dos latidos (§4 y §5); con uno por minuto, un disparador que llegue un segundo tarde
+    // ya lo rompe. Dos por minuto es lo mínimo que lo sostiene, y cada uno es una sola sentencia que casi siempre no toca nada.
+    // Una lectura espera a entrar en la cuenta medio minuto como mucho, más lo que tarde el disparador.
+    latencia_fuente_ms: 45_000,
+    cadencia_ms: 30_000,
     cupo_diario: null,
     declara_minuto: 47,
     ruta_comprobacion: "/api/v1/fuentes/asistentes-lecturas/comprobacion",

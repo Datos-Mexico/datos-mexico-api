@@ -246,7 +246,7 @@ operador lo documenta y le pone nombre propio a ese agente (`ChatGPT-User`, `Cla
 | Qué no cuenta | Los robots que leen para entrenar modelos («AI Crawler»), los que arman índices de búsqueda («AI Search», «Search Engine Crawler»), y cualquier visita que diga ser un asistente sin que Cloudflare lo verifique. |
 | Qué guarda | De cada lectura: cuándo ocurrió, en qué sitio, qué asistente fue y qué ruta leyó, sin la consulta (que puede traer texto de quien pregunta). Ni dirección ni navegador. |
 | Escalón | 1: el observatorio cuenta en su propia puerta. Lo que no es de primera mano es la verificación, y se dice de quién es. |
-| Relojes | Fuente por evento: el evento es la lectura. La cuenta se rehace cada 20 segundos; la latencia es lo que una lectura espera a que la cuenta la incluya (declarada, 30 segundos). |
+| Relojes | Fuente por evento: el evento es la lectura, que se anota una sola vez, cuando ocurre. La cuenta se pone al día dos veces por minuto: es el latido con que el observatorio le demuestra al pulso que el número está al día, y es lo mínimo que sostiene «por minuto» (con uno solo, un disparador que llegue un segundo tarde ya deja más de 60 segundos entre dos latidos). Cada latido es una sola sentencia que, cuando no hay lecturas nuevas, no toca ninguna fila. La latencia es lo que una lectura espera a entrar en la cuenta (declarada, 45 segundos). |
 | Dónde entra | En la API, `contarUso` (`src/uso/medio.ts`) anota después de responder, con la respuesta ya entregada. En el sitio, su propio Worker anota en la misma tabla. |
 | Rutas | `/api/v1/uso/asistentes` (cuántas, por asistente, por sitio y las rutas más leídas) y `/api/v1/uso/asistentes/serie` (hora por hora). Solo publican lo que la cuenta ya incluyó: lo mismo que se reportó al pulso. |
 
@@ -257,7 +257,7 @@ operador lo documenta y le pone nombre propio a ese agente (`ChatGPT-User`, `Cla
 | A quién cuenta | A quien recibió un dato en clase (hoy, ECOBICI) con respuesta correcta, desde una página del observatorio abierta en un navegador, y que no es un robot verificado. |
 | Cómo sabe que son distintas | De cada pedido guarda solo una huella que sirve ese día: SHA-256 de la dirección y el navegador con una sal al azar de 32 bytes. La dirección y el navegador no se guardan nunca. En el navegador no se guarda nada. |
 | Qué pasa al cerrar el día | Se cuentan las huellas, y las huellas y la sal se borran. Queda el número. Con la sal borrada, una huella no se puede rehacer; la del día siguiente es otra, así que nadie se puede seguir de un día a otro. |
-| Qué reporta | El número del día al pulso (`POST /dpm/v1/usuarios`), con el método escrito. El día en que se enciende queda a medias y no se reporta. Si el pulso no acepta, el número se guarda y se reintenta hasta siete días. |
+| Qué reporta | El número del día al pulso (`POST /dpm/v1/usuarios`), con el método escrito. El día en que se enciende queda a medias y no se reporta. Si el pulso no acepta, el número se guarda y se reintenta hasta siete días. Se revisa una vez por hora, con una sola consulta que casi siempre dice que no hay nada que hacer. |
 | Qué deja fuera | A quien consulta la API con un programa propio y a quien solo recibió el clima en vivo. Una persona con dos navegadores, o que cambia de red, cuenta dos veces; dos personas con la misma red y el mismo navegador pueden contar una. Es un conteo corto, no largo. |
 | Ruta | `/api/v1/uso/personas`: el método y los días contados. La cifra pública la enuncia el pulso, en `/dpm/v1/estado`. |
 

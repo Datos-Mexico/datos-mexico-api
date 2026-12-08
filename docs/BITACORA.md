@@ -2770,7 +2770,8 @@ de un robot solo su familia y la categoría que le pone Cloudflare: `request.cf.
 gratuito, y una visita real de `ChatGPT-User` (06:16:10 UTC) llegó marcada «AI Assistant»; Bing, «Search Engine Crawler».
 
 **Qué se hizo** (`src/uso/`, sin cambiar ninguna ruta ni fuente existente).
-- Séptima fuente del molde, `asistentes-lecturas`: escalón 1, por evento, la cuenta se rehace cada 20 segundos. Solo entran
+- Séptima fuente del molde, `asistentes-lecturas`: escalón 1, por evento. La lectura se anota una sola vez, cuando ocurre; la
+  cuenta se pone al día dos veces por minuto (ver «Eficiencia», abajo). Solo entran
   las visitas que Cloudflare verifica como de un asistente. Se guarda cuándo, en qué sitio, qué asistente y qué ruta, sin la
   consulta.
 - Personas: una huella por pedido que sirve solo ese día (SHA-256 de dirección y navegador con sal al azar); al cerrar el día
@@ -2781,11 +2782,20 @@ gratuito, y una visita real de `ChatGPT-User` (06:16:10 UTC) llegó marcada «AI
   (`src/uso/schema.sql`).
 
 **Evidencia.** `npm test`: 177 pruebas, todas pasan (163 de antes y 14 nuevas). `tsc --noEmit` sin errores. Con el pulso de
-producción en memoria, una hora de lecturas: clase DPM, peor intervalo 20 s, 81 eventos reportados, latencia máxima 15.25 s,
+producción en memoria, una hora de lecturas: clase DPM, peor intervalo 30 s, 81 eventos reportados, latencia máxima 15.25 s,
 todas las comprobaciones coinciden. Dentro de workerd (`wrangler dev --local --test-scheduled`): cuatro visitas de dos
 personas dejaron dos huellas de 64 caracteres y una sal, sin dirección ni navegador en la base; un programa y un falso
-ChatGPT no contaron; el ciclo de las 06:19 UTC contó tres veces (06:19:02, :22 y :42) y tomó dos lecturas anotadas doce
-segundos antes («la más antigua esperó 12.0 s»); las tres rutas responden y están en el documento público.
+ChatGPT no contaron; el ciclo de las 06:47 UTC, ya con la versión eficiente, contó dos veces (06:47:02 y 06:47:32) y tomó dos
+lecturas anotadas doce segundos antes («la más antigua esperó 12.2 s»); las tres rutas responden y están en el documento
+público.
+
+**Eficiencia.** El CEO pidió que el diseño fuera eficiente por naturaleza y preguntó por la cuenta cada 20 segundos (8 de
+diciembre de 2026). Se revisó dónde había trabajo de más y se quitó: 1) la cuenta bajó de tres a dos veces por minuto, que es
+lo mínimo que sostiene la clase «por minuto» (el protocolo exige que nunca pasen más de 60 segundos entre dos latidos; con uno
+por minuto, un disparador un segundo tarde ya lo rompe); 2) cada cuenta es una sola sentencia que marca y devuelve lo marcado,
+así que cuando no hay lecturas nuevas no lee ni escribe ninguna fila (antes eran dos sentencias, y entre una y otra podía
+colarse una lectura); 3) el cierre de cada día se revisa una vez por hora, no cada diez minutos, y sale con una sola consulta
+cuando no hay nada que hacer. En ninguna parte interviene un modelo de inteligencia artificial: es código del observatorio.
 
 **Decisiones que son del CEO.** El método para contar personas (huella del día en el servidor, nada en el navegador) y el
 texto que lo explique en el aviso de privacidad del sitio. Contar también a quien solo recibe el clima en vivo exigiría

@@ -28,7 +28,7 @@ export class UsoAsistentes extends OpenAPIRoute {
   schema = {
     tags: TAG, operationId: "uso_asistentes",
     summary: "Lecturas del observatorio hechas por asistentes de inteligencia artificial a nombre de una persona",
-    description: "Cuántas veces un asistente (ChatGPT, Claude, Perplexity u otro) vino a leer datosmexico.org o api.datosmexico.org porque una persona le preguntó algo. El observatorio las cuenta en su propia puerta y vuelve a contar cada 20 segundos; solo entran las visitas que Cloudflare verifica como de un asistente. La unidad es la lectura: no es un número de personas ni de preguntas.",
+    description: "Cuántas veces un asistente (ChatGPT, Claude, Perplexity u otro) vino a leer datosmexico.org o api.datosmexico.org porque una persona le preguntó algo. El observatorio anota cada una en su propia puerta en el momento en que ocurre, y dos veces por minuto pone la cuenta al día; solo entran las visitas que Cloudflare verifica como de un asistente. La unidad es la lectura: no es un número de personas ni de preguntas.",
     responses: {
       "200": { description: "Las lecturas contadas.", ...contentJson(z.object({
         procedencia: Procedencia, dpm: Dpm,

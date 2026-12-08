@@ -76,8 +76,12 @@ export type Cierre = { fecha: string; personas: number; completo: boolean; pulso
  *  dice. Si el pulso no acepta el reporte, el número queda guardado y se vuelve a intentar hasta siete días después. */
 export async function cerrarDias(env: Env, ahora: Date, fetchImpl: typeof fetch = (u, i) => fetch(u, i)): Promise<Cierre[]> {
   const db = env.DB_PLATAFORMA, hoy = fechaMx(ahora), ayer = sumarDias(hoy, -1), limite = sumarDias(hoy, -MAX_ATRASO_DIAS);
-  await db.prepare("INSERT OR IGNORE INTO uso_estado (clave, valor) VALUES ('contando_desde', ?)").bind(ahora.toISOString()).run();
-  const desde = (await fila<{ valor: string }>(db, "SELECT valor FROM uso_estado WHERE clave = 'contando_desde'"))?.valor ?? ahora.toISOString();
+  // Una sola consulta dice si hay algo que hacer. Casi siempre no: ayer ya está cerrado y reportado, y se sale sin tocar nada.
+  const hay = await fila<{ desde: string | null; ayer_cerrado: number; huellas_viejas: number; por_reportar: number }>(db,
+    "SELECT (SELECT valor FROM uso_estado WHERE clave = 'contando_desde') AS desde, (SELECT COUNT(*) FROM uso_dias WHERE fecha = ?) AS ayer_cerrado, EXISTS (SELECT 1 FROM uso_personas WHERE fecha < ?) AS huellas_viejas, (SELECT COUNT(*) FROM uso_dias WHERE completo = 1 AND reportado_en IS NULL AND fecha >= ? AND fecha < ?) AS por_reportar", [ayer, hoy, limite, hoy]);
+  if (hay?.desde && hay.ayer_cerrado && !hay.huellas_viejas && !hay.por_reportar) return [];
+  if (!hay?.desde) await db.prepare("INSERT OR IGNORE INTO uso_estado (clave, valor) VALUES ('contando_desde', ?)").bind(ahora.toISOString()).run();
+  const desde = hay?.desde ?? (await fila<{ valor: string }>(db, "SELECT valor FROM uso_estado WHERE clave = 'contando_desde'"))?.valor ?? ahora.toISOString();
 
   // Por cerrar: ayer (aunque nadie haya venido: cero también es un conteo) y cualquier día anterior a hoy que conserve huellas.
   const conHuellas = (await filas<{ fecha: string }>(db, "SELECT DISTINCT fecha FROM uso_personas WHERE fecha < ?", [hoy])).map((f) => f.fecha);

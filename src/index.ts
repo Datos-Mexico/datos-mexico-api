@@ -564,7 +564,8 @@ export default {
     if (m === 42) ctx.waitUntil(custodiarAire(env, ahora).then((r) => console.log("clima aire", JSON.stringify(r))).catch((e) => console.error("clima aire", e)));
     if (m === 19) ctx.waitUntil(actualizarPronosticoSmn(env, ahora).then((r) => { if (r.some((x) => x.estado !== "sin cambio")) console.log("clima pronostico smn", JSON.stringify(r)); }).catch((e) => console.error("clima pronostico smn", e)));
     if (m % 5 === 1) ctx.waitUntil(actualizarSatelite(env, ahora).then((r) => { if (r !== "nada") console.log("clima satelite", r); }).catch((e) => console.error("clima satelite", e)));
-    // Personas que recibieron un dato en clase: cada diez minutos se cierran los días que ya terminaron y se reporta su conteo al pulso.
-    if (m % 10 === 7) ctx.waitUntil(cerrarDias(env, ahora).then((r) => { if (r.length) console.log("uso personas", JSON.stringify(r)); }).catch((e) => console.error("uso personas", e)));
+    // Personas que recibieron un dato en clase: una vez por hora se mira si hay un día que cerrar o un conteo que reportar al
+    // pulso. Casi siempre no lo hay, y es una sola consulta.
+    if (m === 7) ctx.waitUntil(cerrarDias(env, ahora).then((r) => { if (r.length) console.log("uso personas", JSON.stringify(r)); }).catch((e) => console.error("uso personas", e)));
   },
 };
