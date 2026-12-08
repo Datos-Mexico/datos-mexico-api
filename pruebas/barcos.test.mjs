@@ -316,6 +316,21 @@ describe("la fuente completa: lectura, custodia, retraso medido y cara pública"
     assert.deepEqual(ahora.movimientos.slice(0, 2).map((m) => [m.tipo, m.buque, m.cuando.slice(11, 16), m.visto_en.slice(11, 16), m.retraso_s !== null]), [["cruce_salida", "PANAMA EXPRESS", "18:45", "19:00", true], ["desatraque", "PANAMA EXPRESS", "18:25", "18:30", true]]);
   });
 
+  test("lo que trae cada atracado y los que vienen: el origen y las toneladas del histórico, y los programados que aún no llegan", async () => {
+    mundo = await montar(INICIO); fuente(mundo, puerto());
+    await leer();
+    const ahora = await mundo.api("/api/v1/barcos/veracruz/ahora"), de = (b) => ahora.atracados.find((a) => a.buque === b);
+    assert.deepEqual([de("SIDER MOMPOX").origen, de("SIDER MOMPOX").descarga_t, de("SIDER MOMPOX").carga_t], ["ESPAÑA", 5000, 0]);
+    // El remolcador no tiene escala en el histórico: de él no se sabe.
+    assert.deepEqual([de("SAAM HUASTECA").origen, de("SAAM HUASTECA").descarga_t, de("SAAM HUASTECA").carga_t], [null, null, null]);
+    // Los que vienen, en el orden en que llegan. El PANAMA EXPRESS sigue entre los programados del puerto, pero ya atracó: no va.
+    const p = await mundo.api("/api/v1/barcos/veracruz/programados");
+    assert.deepEqual(p.programados.map((x) => [x.buque, x.eta, x.eslora_m, x.manga_m, x.categoria, x.muelle_planeado, x.origen, x.destino]), [["MSC ZONDA III", iso(T0 + 3 * HORA), 231, 32.28, "contenedores", null, "MEXICO", "BAHAMAS"], ["AMALIA", iso(T0 + 30 * HORA), 231, 30, "contenedores", null, "MEXICO", "BAHAMAS"]]);
+    assert.equal(p.leido_en, INICIO); assert.ok(Date.parse(p.hasta) - (T0 + 72 * HORA) >= 0 && Date.parse(p.hasta) - (T0 + 72 * HORA) < 60_000);
+    assert.deepEqual((await mundo.api("/api/v1/barcos/veracruz/programados?horas=12")).programados.map((x) => x.buque), ["MSC ZONDA III"]);
+    assert.match(p.procedencia.aviso, /no un conteo propio ni posiciones medidas/);
+  });
+
   test("las rutas: las escalas con sus horas, el resumen de esperas y estancias, y los muelles", async () => {
     mundo = await montar(INICIO); const pto = fuente(mundo, puerto());
     zarpa(pto, "TORRENS", T0 - 74 * HORA, { deLaLista: false });

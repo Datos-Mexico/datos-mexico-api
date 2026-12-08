@@ -206,6 +206,30 @@ Lo que ya dice el histórico (leído el 7 de diciembre de 2026): 2,109 escalas e
 día; 22% de las escalas esperó fondeada antes de atracar, con una mediana de 43 horas y una de cada diez por encima de 153;
 la estancia mediana en muelle fue de 37 horas.
 
+## La sexta fuente: barcos en el mar, vistos por radar
+
+`src/barcos/radar.ts`, `scripts/barcos_radar.mjs` y `.github/workflows/barcos-radar.yml`. El puerto dice qué buques tiene
+atracados, pero no dónde están los que esperan mar adentro. El radar del satélite Sentinel-1 (Copernicus) sí los ve: un barco
+devuelve mucha más señal que el mar que lo rodea, de día o de noche y con nubes. Es la primera fuente de escalón 1: la medición
+es del satélite; decidir qué es un barco es trabajo del observatorio.
+
+| | |
+|---|---|
+| De dónde sale | Las imágenes de radar de Sentinel-1 (producto GRD, banda VH), que sirve sin llave el Planetary Computer de Microsoft con un permiso de lectura anónimo. El satélite pasa sobre Veracruz cada tres días, alternando dos órbitas (12:17 y 00:31 UTC); cada órbita repite cada seis días. |
+| Quién la procesa | Una imagen completa pesa 415 MB y no cabe en un Worker. La procesa el guion en las máquinas de GitHub, cada seis horas: si hay una pasada nueva, deja su resumen y su imagen en el «release» de su mes (`barcos-radar-AAAA-MM`) y actualiza el índice (`barcos-radar/indice.json`). No lee la imagen entera: usa el tamaño de 80 m por pixel (5.6 MB) de las tres últimas pasadas de la misma órbita, y de la más reciente solo los mosaicos completos donde hay barcos (unos 12 MB). No instala nada: trae su propio lector de GeoTIFF en la nube. |
+| Qué es un barco | 1) El mar: lo oscuro unido al mar abierto, apartado 1.3 km de la costa. 2) Un punto más de seis desviaciones por encima del mar que lo rodea (ventana de 3.3 km) y al menos cuatro veces más brillante: lo que sobresale menos suele ser un arrecife donde rompe la ola. 3) Que no esté a menos de 250 m en las tres pasadas: un barco se mueve; un islote o una plataforma, no. |
+| Qué mide de cada barco | Dónde está, a cuántos km de la boca del puerto y cuánto mide. El largo sale de cómo se reparte el brillo a lo largo del barco en la imagen de 10 m, descontando los 20 m que el radar no separa. Es una estimación: puede fallar por decenas de metros y todavía no hay con qué compararla. |
+| Qué no dice | Qué barco es ni qué lleva. Un barco de menos de unos 50 m puede no verse. Puede haber ecos falsos. No se publica hacia dónde apunta cada barco: la orientación de la mancha coincide con la dirección de vuelo del satélite y no se puede separar del efecto del propio radar. |
+| La fuente en la API | Consulta el índice cada 30 minutos y recoge la pasada más antigua que le falte entre las ocho más recientes, una por lectura. Antes de guardarla comprueba que el resumen es el de esa pasada, que sus barcos caen en el mar de Veracruz y que la imagen es la que el resumen describe (bytes y huella). Fuente por evento; no declara latencia (el dato queda fuera de clase) y mide la de cada pasada. |
+| Rutas | `/api/v1/barcos/veracruz/radar` (las pasadas), `/radar/:pasada` (o `ultima`: los barcos, los puntos fijos descartados, las pasadas comparadas y la huella) y `/radar/:pasada/imagen` (WebP en proyección de Mercator; la dirección lleva la huella de la imagen). |
+| Custodia | Una fila por pasada en `barcos_radar_pasadas` (con el resumen tal como lo dejó el guion) y la imagen en el almacén, en `barcos/radar/<pasada>/radar.webp`. |
+| Crédito | «Contiene datos modificados de Copernicus Sentinel (año)», como pide el aviso legal de los datos Sentinel. |
+| Probarla | `pruebas/barcos-radar.test.mjs`: un mar de mentira con barcos, un islote, un arrecife, una laguna y una esquina sin dato, guardado como un GeoTIFF en mosaicos igual a los reales; la pasada que la fuente recoge la produce el mismo guion. De verdad: `node scripts/barcos_radar.mjs --salida /tmp/radar` (un minuto; hace falta `cwebp` o `ffmpeg` para la imagen). Si la red no tiene IPv4, el almacén de imágenes no resuelve: `ALMACEN_IP` acepta su dirección. |
+
+Con la misma rama entraron dos cosas de la quinta fuente que el sitio necesita: `/api/v1/barcos/veracruz/programados` (los
+buques que el puerto espera en las próximas horas, en el orden en que llegan) y, en `/ahora`, el origen y las toneladas que
+baja y sube cada atracado (del histórico).
+
 ## Producción
 
 Desplegado el 6 de diciembre de 2026 con autorización del CEO: las tablas de `src/fuentes/schema.sql`,

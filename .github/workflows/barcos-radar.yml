@@ -1,0 +1,60 @@
+# Los barcos en el mar frente a Veracruz, vistos por radar. El satélite Sentinel-1 (Copernicus) pasa sobre Veracruz cada tres
+# días, a las 12:17 o a las 00:31 UTC, y su imagen tarda unas horas en publicarse. Este flujo pregunta cada seis horas si hay
+# una pasada nueva; si la hay, la procesa con scripts/barcos_radar.mjs y publica el resultado (el resumen y la imagen) como
+# archivos del «release» de su mes en este mismo repositorio, y actualiza el índice de pasadas en el «release» barcos-radar.
+# La API del observatorio lo recoge de ahí (src/barcos/radar.ts).
+# No usa llaves ni secretos propios: las imágenes son públicas y solo hace falta el permiso de este repositorio para publicar
+# sus «releases».
+name: Barcos · radar frente a Veracruz
+
+on:
+  schedule:
+    - cron: "25 */6 * * *"
+  workflow_dispatch:
+    inputs:
+      hasta:
+        description: "Buscar la pasada más reciente hasta este instante (AAAA-MM-DDTHH:MM:SSZ). Vacío: ahora."
+        required: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: barcos-radar
+  cancel-in-progress: false
+
+jobs:
+  pasada:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: El índice de lo ya publicado
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release download barcos-radar --pattern indice.json --dir . 2>/dev/null || echo '{"pasadas":[]}' > indice.json
+      - name: Con qué convertir la imagen
+        run: command -v cwebp >/dev/null || command -v ffmpeg >/dev/null || { sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends webp; }
+      - name: Procesar la pasada más reciente
+        env:
+          HASTA: ${{ inputs.hasta }}
+        run: |
+          [[ -z "$HASTA" || "$HASTA" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$ ]] || { echo "instante inválido: $HASTA"; exit 2; }
+          node scripts/barcos_radar.mjs --indice indice.json --salida salida ${HASTA:+--hasta "$HASTA"}
+      - name: Publicar
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          [ -f salida/pasada.txt ] || { echo "no hay pasada nueva que publicar"; exit 0; }
+          pasada="$(cat salida/pasada.txt)"
+          [[ "$pasada" =~ ^[0-9]{8}T[0-9]{6}$ ]] || { echo "pasada inválida: $pasada"; exit 2; }
+          etiqueta="barcos-radar-${pasada:0:4}-${pasada:4:2}"
+          gh release view "$etiqueta" >/dev/null 2>&1 || gh release create "$etiqueta" --latest=false --title "Barcos frente a Veracruz, vistos por radar · ${pasada:0:4}-${pasada:4:2}" --notes "Los barcos en el mar frente al puerto de Veracruz que vio el radar del satélite Sentinel-1 en cada pasada: un resumen (dónde está cada barco y cuánto mide) y la imagen del radar. Contiene datos modificados de Copernicus Sentinel. Lo procesa scripts/barcos_radar.mjs."
+          gh release view barcos-radar >/dev/null 2>&1 || gh release create barcos-radar --latest=false --title "Barcos frente a Veracruz, vistos por radar · índice" --notes "El índice de las pasadas del radar ya procesadas. Los archivos de cada pasada están en el «release» de su mes (barcos-radar-AAAA-MM)."
+          cp salida/radar.webp "salida/$pasada.radar.webp"; cp salida/resumen.json "salida/$pasada.resumen.json"
+          gh release upload "$etiqueta" "salida/$pasada.radar.webp" "salida/$pasada.resumen.json" --clobber
+          # El índice se sube al final: es lo que la API consulta para saber que la pasada ya está completa.
+          gh release upload barcos-radar salida/indice.json --clobber

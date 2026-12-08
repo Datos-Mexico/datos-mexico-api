@@ -19,6 +19,10 @@ function valor(path: string, metodo: string): string | null {
   if (path.startsWith("/api/v1/ecobici")) return "public, max-age=10";
   // Barcos en Veracruz: la lista se lee cada 5 minutos. Los muelles no cambian; el resumen del año, una vez por hora.
   if (path === "/api/v1/barcos/veracruz/muelles") return "public, max-age=3600";
+  // Barcos por radar: la imagen de una pasada fija su propia caché (su dirección lleva la huella); lo demás cambia cuando
+  // llega una pasada nueva, cada tres días.
+  if (/^\/api\/v1\/barcos\/veracruz\/radar\/[^/]+\/imagen$/.test(path)) return null;
+  if (path.startsWith("/api/v1/barcos/veracruz/radar")) return "public, max-age=300";
   if (path === "/api/v1/barcos/veracruz/resumen") return "public, max-age=900";
   if (path.startsWith("/api/v1/barcos")) return "public, max-age=60";
   // Pulso DPM (§9): lecturas públicas con caché de 60 s; los reportes y la administración nunca se guardan.

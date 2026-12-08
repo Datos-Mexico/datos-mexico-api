@@ -2619,3 +2619,56 @@ reintento en producción: falta desplegarlo y que ocurra otro corte.
 **Pendiente inmediato.** Con uno o dos días de lecturas, decir cuánto tarda el puerto en capturar cada movimiento, y con
 ese número decidir qué latencia se declara. Confirmar la ubicación de los muelles de la bahía nueva con un plano oficial.
 
+## 2026-12-07 — Barcos: el reintento en producción, y los barcos en el mar vistos por radar
+
+**El reintento, desplegado.** Con autorización del CEO se fusionó #40 (`590ea6e`, 23:23:21 UTC) y se desplegó desde el checkout
+de `main` con las 137 pruebas pasando (23:23:30 UTC). Versión `b9cf2601`; la anterior era `777f63e6`. La lectura de las
+23:25:16 UTC entró bien; las cuatro rutas de barcos, la comprobación del pulso, ECOBICI, focos, aeronaves, `/api/v1/fuentes` y
+`/dpm/v1/estado` respondieron 200. Los checks del PR no registraban (el repositorio no tiene): por eso la verificación completa
+en producción. Sin probar: el reintento mismo, que necesita otro corte.
+
+**Qué se buscó después.** Datos de barcos en altamar frente a México, abiertos y sin llave (7 de diciembre de 2026). La
+posición en vivo de cada barco está cerrada: aisstream.io no da llaves nuevas, Global Fishing Watch pide una personal, lo demás
+cobra. CONAPESCA publica la posición de los pesqueros, pero de 2026 solo ha subido enero y su servidor respondió 403 a un
+cliente identificado; no se insistió. Abierto y útil: el radar Sentinel-1 (cada tres días), la boya 42055 de la NOAA en la
+bahía de Campeche (cada 10 minutos) y las llegadas por día a 30 puertos mexicanos del FMI (10 días de retraso). El CEO eligió
+el radar.
+
+**Qué se hizo.**
+1. *El guion* (`scripts/barcos_radar.mjs`): lee la pasada más reciente y las dos anteriores de su misma órbita, separa el mar,
+   detecta, descarta lo fijo, mide cada barco y arma el resumen y la imagen para el mapa. Trae su propio lector de GeoTIFF en
+   la nube (TIFF clásico y BigTIFF, mosaicos con Zstandard o Deflate, puntos de control): no instala nada.
+2. *El flujo* (`.github/workflows/barcos-radar.yml`): cada seis horas; si hay pasada nueva, la publica en los «releases».
+3. *La fuente* (`src/barcos/radar.ts`): sexta del molde, escalón 1, por evento. Tabla nueva `barcos_radar_pasadas`
+   (`src/barcos/schema_radar.sql`) e imagen en el almacén.
+4. *Rutas*: `/api/v1/barcos/veracruz/radar`, `/radar/:pasada` y `/radar/:pasada/imagen`.
+5. *De la quinta fuente*: `/api/v1/barcos/veracruz/programados`, y el origen y las toneladas de cada atracado en `/ahora`.
+
+**Evidencia.** `npm test`: 158 pruebas, todas pasan (137 de antes y 21 nuevas: 19 del radar, la de programados y la que exige a
+cada ficha del catálogo que su cadencia quepa en su cupo). `tsc --noEmit` sin errores.
+
+**Corrida de verdad** (el guion, en la máquina de desarrollo, 74 segundos): pasada del 7 de diciembre a las 12:17:06 UTC
+(Sentinel-1C, órbita 70, descendente), comparada con las del 1 de diciembre y el 25 de noviembre. 15 puntos brillantes en el
+mar, uno fijo en las tres pasadas (20.169° N, 96.571° O): 14 barcos, 13 de ellos a menos de 50 km de la boca del puerto y uno a
+83 km; 15 barcos el 1 de diciembre y 11 el 25 de noviembre. Largos estimados de 120 a 310 m. Antes del filtro de contraste
+salían además Isla de Sacrificios, Isla Verde e Isla de Enmedio (fijas en las tres pasadas) y los arrecifes de Antón Lizardo
+(menos de cuatro veces el mar). Imagen para el mapa: 2400 × 2293 px, 389 KB.
+
+**Dentro de workerd** (`wrangler dev --local --test-scheduled`, con `BARCOS_RADAR_PUBLICACION_URL` apuntando a una copia local
+de lo que dejó el guion en su corrida de verdad). Sin pasadas en custodia, `/radar/ultima` responde 404 y `/programados`, 200.
+En el ciclo de las 02:30 UTC del 8 de diciembre la fuente leyó el índice y recogió la pasada: «entró la pasada
+20261207T121652: 14 barcos en el mar, 13 a 50 km o menos del puerto; llegó 14.2 h después de la pasada». `/radar/ultima` la
+sirve con sus 14 barcos, las tres pasadas comparadas y el crédito a Copernicus; la imagen sale como `image/webp`, con caché
+de una semana, su huella en la cabecera, e idéntica byte por byte a la publicada (398,276 bytes).
+
+**Lo que enseñó.** Una ventana de la red sin IPv4 dejó sin resolver el almacén de imágenes, que solo tiene IPv4: el guion
+acepta su dirección a mano. Medir el largo por el borde de la mancha lo inflaba (hasta 340 m); por el reparto del brillo sale
+entre 10 y 40 m menos. Doce de los catorce barcos apuntan entre 4° y 31°, que es a la vez la dirección de vuelo del satélite
+y la del viento del norte de ese día: no se publica como rumbo.
+
+**Sin probar.** El flujo en GitHub (corre desde `main`: hasta fusionar). La fuente recogiendo una pasada de verdad. La otra
+órbita (107, ascendente, 00:31 UTC), que cubre otro pedazo de mar. El largo contra un barco de medida conocida.
+
+**Pendiente inmediato.** Con autorización del CEO: crear la tabla de `src/barcos/schema_radar.sql`, fusionar, desplegar y
+correr el flujo a mano una vez para publicar la primera pasada.
+
