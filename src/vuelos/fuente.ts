@@ -214,7 +214,7 @@ export const VUELOS_AICM: Fuente = {
     fuente_url: TABLERO_URL,
     escalon: 2,
     escalon_motivo: "Lo publica el aeropuerto, que es quien asigna la sala y la terminal y opera el tablero. El escalón 1 sería ver cada despegue y cada aterrizaje por cuenta propia.",
-    licencia: "El sitio del AICM no publica condiciones para reutilizar el tablero. Su pie dice «© 2026 AICM. Todos los derechos reservados» y su `robots.txt` solo excluye `/wp-admin/` (leídos el 8 de diciembre de 2026, UTC). Es información que una entidad paraestatal federal publica sin restricción de acceso. Se usa con crédito a la fuente.",
+    licencia: "El sitio del AICM no publica condiciones ni una licencia para reutilizar el tablero, ni tiene página de términos de uso; su `robots.txt` solo excluye `/wp-admin/` (leídos el 8 de diciembre de 2026, UTC). Es información que una entidad paraestatal federal publica sin restricción de acceso. Se usa con crédito a la fuente.",
     licencia_url: "https://www.aicm.com.mx/robots.txt",
     atribucion: ATRIBUCION,
     fuente_tipo: "evento",

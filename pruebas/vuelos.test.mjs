@@ -104,12 +104,13 @@ describe("la fuente de vuelos del AICM", () => {
   const cambiosDe = async (vuelo) => (await db().prepare("SELECT campo, antes, despues, visto_en, anterior_en FROM vuelos_aicm_cambios WHERE vuelo = ? ORDER BY visto_en, campo").bind(vuelo).all()).results.map((x) => ({ ...x }));
   const paginas = (aicm) => aicm.pedidos.map((p) => { const u = new URL(p.url); return `${u.searchParams.get("da")}${u.searchParams.get("cpage") ?? 1}`; }).sort();
 
-  test("está en el catálogo: escalón 2, por evento, una lectura cada 5 minutos, sin latencia declarada, y dice lo que el sitio dice de sus derechos", async () => {
+  test("está en el catálogo: escalón 2, por evento, una lectura cada 5 minutos, sin latencia declarada, y dice que el sitio no publica licencia", async () => {
     mundo = await montar(INICIO);
     const f = (await mundo.api("/api/v1/fuentes")).fuentes.find((x) => x.dato === "vuelos-aicm");
     assert.deepEqual([f.escalon.numero, f.activa, f.relojes.fuente_tipo, f.relojes.fuente_ms, f.relojes.latencia_fuente_ms, f.relojes.refresco_ms, f.cupo], [2, true, "evento", null, null, 300_000, { diario: null, pedidos_por_dia: 288 }]);
     assert.match(f.condiciones.licencia, /no publica condiciones/);
-    assert.match(f.condiciones.licencia, /Todos los derechos reservados/);
+    assert.match(f.condiciones.licencia, /ni una licencia/);
+    assert.match(f.condiciones.licencia, /robots\.txt/);
     assert.match(f.condiciones.atribucion, /Aeropuerto Internacional de la Ciudad de México/);
     assert.equal(VUELOS_AICM.ficha.plazo_ms, 45_000);
   });
