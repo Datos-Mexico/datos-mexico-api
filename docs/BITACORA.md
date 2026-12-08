@@ -2752,3 +2752,58 @@ próxima es la del 10 de diciembre a las 00:31 UTC, de la otra órbita. El largo
 **Pendiente.** En la imagen de la órbita 107 queda una cuña de mar más clara en la orilla norte. Dos barcos de esa órbita
 miden 20 y 30 m: decidir si por debajo de 50 m se publica el largo.
 
+## 2026-12-08 — Quién usa el observatorio: lecturas de asistentes y personas, contadas en la puerta
+
+**Por qué.** El CEO fijó para qué nació el observatorio: responder preguntas genuinas de la gente, también cuando se las
+hace a un asistente, y poder decir quién lo usa. El protocolo ya pide una de las dos cifras (usuarios DPM diarios, §7) y
+Datos México no la reportaba: su ficha decía que contar personas «exigiría un identificador anónimo en el navegador, y esa
+decisión es del CEO».
+
+**Lo que se revisó antes de tocar nada.** El protocolo (§2, §3, §4, §6, §7, §8), el pulso (`POST /dpm/v1/usuarios`: un
+conteo por día completo, hasta siete días atrás, con su método; «nunca identificadores»), el molde, la entrega en vivo del
+clima («sin datos de visitantes: ni conexiones ni direcciones») y el sitio. En Cloudflare (AI Crawl Control, últimos siete
+días hasta el 7 de diciembre): 12 mil lecturas de robots de inteligencia artificial en datosmexico.org; de ellas, 597 de
+`ChatGPT-User`, el agente que OpenAI usa cuando una persona le pregunta algo.
+
+**Lo que se comprobó en producción, solo mirando.** Con `wrangler tail` sobre el Worker del sitio, anotando de cada visita
+de un robot solo su familia y la categoría que le pone Cloudflare: `request.cf.verifiedBotCategory` llega en el plan
+gratuito, y una visita real de `ChatGPT-User` (06:16:10 UTC) llegó marcada «AI Assistant»; Bing, «Search Engine Crawler».
+
+**Qué se hizo** (`src/uso/`, sin cambiar ninguna ruta ni fuente existente).
+- Séptima fuente del molde, `asistentes-lecturas`: escalón 1, por evento. La lectura se anota una sola vez, cuando ocurre; la
+  cuenta se pone al día dos veces por minuto (ver «Eficiencia», abajo). Solo entran
+  las visitas que Cloudflare verifica como de un asistente. Se guarda cuándo, en qué sitio, qué asistente y qué ruta, sin la
+  consulta.
+- Personas: una huella por pedido que sirve solo ese día (SHA-256 de dirección y navegador con sal al azar); al cerrar el día
+  se cuenta, se borran huellas y sal, y el número se reporta al pulso. Nada en el navegador. El día en que se enciende no se
+  reporta.
+- `contarUso` anota después de responder; si anotar falla, la respuesta ya salió.
+- Rutas `/api/v1/uso/asistentes`, `/api/v1/uso/asistentes/serie` y `/api/v1/uso/personas`. Tablas nuevas `uso_*`
+  (`src/uso/schema.sql`).
+
+**Evidencia.** `npm test`: 177 pruebas, todas pasan (163 de antes y 14 nuevas). `tsc --noEmit` sin errores. Con el pulso de
+producción en memoria, una hora de lecturas: clase DPM, peor intervalo 30 s, 81 eventos reportados, latencia máxima 15.25 s,
+todas las comprobaciones coinciden. Dentro de workerd (`wrangler dev --local --test-scheduled`): cuatro visitas de dos
+personas dejaron dos huellas de 64 caracteres y una sal, sin dirección ni navegador en la base; un programa y un falso
+ChatGPT no contaron; el ciclo de las 06:47 UTC, ya con la versión eficiente, contó dos veces (06:47:02 y 06:47:32) y tomó dos
+lecturas anotadas doce segundos antes («la más antigua esperó 12.2 s»); las tres rutas responden y están en el documento
+público.
+
+**Eficiencia.** El CEO pidió que el diseño fuera eficiente por naturaleza y preguntó por la cuenta cada 20 segundos (8 de
+diciembre de 2026). Se revisó dónde había trabajo de más y se quitó: 1) la cuenta bajó de tres a dos veces por minuto, que es
+lo mínimo que sostiene la clase «por minuto» (el protocolo exige que nunca pasen más de 60 segundos entre dos latidos; con uno
+por minuto, un disparador un segundo tarde ya lo rompe); 2) cada cuenta es una sola sentencia que marca y devuelve lo marcado,
+así que cuando no hay lecturas nuevas no lee ni escribe ninguna fila (antes eran dos sentencias, y entre una y otra podía
+colarse una lectura); 3) el cierre de cada día se revisa una vez por hora, no cada diez minutos, y sale con una sola consulta
+cuando no hay nada que hacer. En ninguna parte interviene un modelo de inteligencia artificial: es código del observatorio.
+
+**Decisiones que son del CEO.** El método para contar personas (huella del día en el servidor, nada en el navegador) y el
+texto que lo explique en el aviso de privacidad del sitio. Contar también a quien solo recibe el clima en vivo exigiría
+tocar la entrega del clima; no se tocó.
+
+**Sin probar.** En producción. Una visita real de un asistente a la API (las observadas fueron al sitio). El conteo de
+personas con tráfico real.
+
+**Pendiente inmediato.** Con autorización: crear las tablas de `src/uso/schema.sql`, fusionar y desplegar. Después, el Worker
+del sitio, que anota en la misma tabla, y la ficha de Datos México en el protocolo.
+
