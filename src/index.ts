@@ -67,6 +67,7 @@ import { FocosAhora, FocosSerie } from "./focos/endpoints";
 import { EcobiciAhora, EcobiciEstacion, EcobiciSerie } from "./ecobici/endpoints";
 import { BarcosVeracruzAhora, BarcosVeracruzEscalas, BarcosVeracruzMuelles, BarcosVeracruzProgramados, BarcosVeracruzResumen } from "./barcos/endpoints";
 import { BarcosRadarImagen, BarcosRadarPasada, BarcosRadarPasadas } from "./barcos/radar-endpoints";
+import { VuelosAicmAhora, VuelosAicmDia, VuelosAicmVuelo } from "./vuelos/endpoints";
 import { cicloDelMinuto } from "./fuentes/molde";
 import { refrescarClima, CLIMA_CADA_MIN } from "./clima/refresco";
 import { ErrorHttp, respuestaError } from "./lib/errores";
@@ -189,6 +190,7 @@ const openapi = fromHono(app, {
       { name: "focos", description: "Focos de calor detectados por satélite sobre las 32 entidades, de NASA FIRMS (VIIRS en NOAA-20 y NOAA-21, MODIS en Aqua). Escalón 2 de la jerarquía de fuentes: lo publica quien lo produce. Un foco es una anomalía térmica en un píxel, no necesariamente un incendio. Fuente por evento y fuera de clase: los satélites pasan en general dos veces al día y la fuente publica cada paso a más tardar unas horas después; el observatorio pregunta cada 5 minutos y mide esa latencia. Cada foco va con su entidad según el Marco Geoestadístico 2025 del INEGI." },
       { name: "ecobici", description: "Bicicletas y anclajes disponibles en cada cicloestación de ECOBICI (Ciudad de México), leídos cada 20 segundos de la fuente pública en tiempo real del sistema (GBFS). Escalón 2 de la jerarquía de fuentes: lo publica el propio sistema. La fuente no da historia: la serie de cambios por estación existe desde que el observatorio la guarda. La fuente no declara licencia; se usa con crédito." },
       { name: "barcos", description: "Buques atracados en el puerto de Veracruz y las horas de cada escala (llegada, espera fondeado, atraque, salida), leídos de los reportes públicos del sistema del puerto (MEDI-PORT, de la ASIPONA Veracruz): la lista de atracados cada 5 minutos, y el histórico y los programados una vez por hora. Escalón 2 de la jerarquía de fuentes: lo publica la administración del puerto. No trae posiciones: dice en qué muelle está cada buque. No es un dato por minuto: el puerto no declara en cuánto tiempo captura cada movimiento, y el observatorio mide ese retraso. Aparte, los barcos en el mar frente al puerto, vistos por el radar del satélite Sentinel-1 (Copernicus) cada tres días: escalón 1, la medición es del satélite y la detección, del observatorio." },
+      { name: "vuelos", description: "Salidas y llegadas del Aeropuerto Internacional de la Ciudad de México (AICM), leídas de su tablero público cada 5 minutos: aerolínea, número de vuelo, hora programada, destino u origen, terminal, sala y estatus. Escalón 2 de la jerarquía de fuentes: lo publica el aeropuerto. El tablero no trae la hora real ni dice cuándo cambió cada cosa: el observatorio anota en qué lectura vio cada cambio de estatus y de sala. No es un dato por minuto ni la estadística oficial de puntualidad." },
       { name: "dpm", description: "El pulso del Protocolo DPM · Datos Por Minuto (github.com/Datos-Mexico/datos-mexico-dpm): los sistemas adheridos reportan resúmenes por minuto, ingestas y usuarios por día; el pulso calcula por reloj la clase de cada dato (DPM, DPS, DPMS o fuera de clase), el caudal y los usuarios DPM diarios, y sirve la insignia viva. Ninguna cifra del protocolo se enuncia en público si no la produjo el pulso." },
       { name: "erratas", description: "Registro público de posibles errores en datos oficiales: quién lo reportó, qué se observó, qué se propone, revisión y edición en que se corrigió. El dato publicado nunca cambia por esta vía." },
       { name: "auth", description: "Autenticación OAuth2 (password flow → JWT). Las cuentas las provisiona el observatorio; el registro público está deshabilitado." },
@@ -456,6 +458,9 @@ openapi.get("/api/v1/barcos/veracruz/programados", BarcosVeracruzProgramados);
 openapi.get("/api/v1/barcos/veracruz/radar", BarcosRadarPasadas);
 openapi.get("/api/v1/barcos/veracruz/radar/:pasada", BarcosRadarPasada);
 openapi.get("/api/v1/barcos/veracruz/radar/:pasada/imagen", BarcosRadarImagen);
+openapi.get("/api/v1/vuelos/aicm", VuelosAicmAhora);
+openapi.get("/api/v1/vuelos/aicm/dia", VuelosAicmDia);
+openapi.get("/api/v1/vuelos/aicm/vuelo/:vuelo", VuelosAicmVuelo);
 
 // Pulso del Protocolo DPM (ruta propia /dpm/v1, contrato en datos-mexico-dpm/PULSO.md)
 openapi.get("/dpm/v1/estado", DpmEstado);

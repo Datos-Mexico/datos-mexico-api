@@ -71,7 +71,8 @@ pulso de producción, no a una imitación: una hora del protocolo pasa en milise
 
 `pruebas/en-vivo-aeronaves.mjs` hace una lectura de verdad de adsb.lol (un pedido); `pruebas/en-vivo-focos.mjs`, una de
 NASA FIRMS (los tres archivos, unos 300 KB); `pruebas/en-vivo-ecobici.mjs`, tres de ECOBICI separadas 20 segundos; y
-`pruebas/en-vivo-barcos.mjs`, una del puerto de Veracruz (sus tres reportes, 2.7 MB). No forman parte de `npm test`. El día de aeronaves se procesa de verdad con `scripts/aeronaves_dia.mjs AAAA-MM-DD` (baja unos
+`pruebas/en-vivo-barcos.mjs`, una del puerto de Veracruz (sus tres reportes, 2.7 MB); y `pruebas/en-vivo-vuelos.mjs`, una del
+tablero del AICM (sus páginas de salidas y llegadas; con `--dos`, otra a los cinco minutos). No forman parte de `npm test`. El día de aeronaves se procesa de verdad con `scripts/aeronaves_dia.mjs AAAA-MM-DD` (baja unos
 3 GB) y `pruebas/r2.mjs` es el almacén de archivos de mentira que usan sus pruebas.
 
 ## La primera fuente: aeronaves
@@ -263,6 +264,46 @@ operador lo documenta y le pone nombre propio a ese agente (`ChatGPT-User`, `Cla
 | Ruta | `/api/v1/uso/personas`: el método y los días contados. La cifra pública la enuncia el pulso, en `/dpm/v1/estado`. |
 
 Probarla: `pruebas/uso.test.mjs`, contra el Worker completo y el pulso de producción en memoria.
+
+## La octava fuente: vuelos en el aeropuerto de la Ciudad de México
+
+`src/vuelos/`. Lo que dice el tablero público de salidas y llegadas del Aeropuerto Internacional de la Ciudad de México
+(AICM): cada vuelo con su aerolínea, su hora programada, su destino u origen, su terminal, su sala y su estatus. El tablero
+no dice a qué hora cambió cada cosa. Lo que el observatorio agrega es ese reloj: en qué lectura vio cada cambio.
+
+| | |
+|---|---|
+| Escalón | 2. Lo publica el aeropuerto, que asigna la sala y la terminal y opera el tablero. El escalón 1 sería ver cada despegue y cada aterrizaje por cuenta propia. |
+| Condiciones | El sitio del AICM no publica condiciones para reutilizar el tablero. Su pie dice «© 2026 AICM. Todos los derechos reservados»; su `robots.txt` solo excluye `/wp-admin/`; no tiene página de términos de uso (leídos el 8 de diciembre de 2026). Es información que una entidad paraestatal federal publica sin restricción de acceso. Se usa con crédito a la fuente. **Publicarla con ese pie a la vista es decisión del CEO.** |
+| Cómo llega | Una página del sitio (`/pasajeros/vuelos`), sin llave: una tabla de 20 vuelos por página, 85 KB cada una. Muestra una ventana alrededor de la hora, de unos 75 minutos atrás a unos 60 adelante. Las salidas y las llegadas se piden aparte. |
+| Lo que le cuesta a la fuente | Cada página le toma a su servidor unos 6 segundos (siete páginas medidas el 8 de diciembre de 2026, una por una: de 5.5 a 6.7 s; pedidas de dos en dos, de 5.3 a 8.3 s). Una lectura de la mañana son de cinco a siete páginas: entre 1,700 y 2,000 páginas al día, y de cada 5 minutos, unos 45 segundos de trabajo de su servidor. Se piden de dos en dos, nunca más, y el observatorio se presenta con su nombre (`user-agent`). **Leer cada 10 minutos costaría la mitad y dejaría cada cambio acotado en 10 minutos en vez de 5: es una decisión abierta.** Con `busca=` en la dirección el sitio redirige y cuesta un pedido más: se usa la dirección que el propio sitio escribe en sus enlaces. |
+| Por qué de dos en dos | Una tras otra, seis páginas son 36 segundos y no caben en el minuto del ciclo, que arranca unos 16 segundos tarde. De dos en dos, cuatro lecturas de verdad tardaron de 21 a 30 segundos (de cinco a siete páginas). La ficha pide un plazo de 45 segundos (`plazo_ms`). Con siete páginas la lectura termina hacia el segundo 45 del minuto: si el tablero pasara de ocho o nueve páginas, dejaría de caber y el registro lo diría. |
+| Una lectura es el tablero completo | Si una página falla, la lectura falla entera, no se guarda nada y se vuelve a intentar a los 5 minutos. Una página sin tabla (el sitio en mantenimiento), el sentido equivocado, una columna que falta, más de 8 páginas por sentido o un sentido vacío cuando había vuelos todavía por delante son fallas, y el registro dice cuál. |
+| Qué es el dato | Cada vuelo que el tablero ha mostrado (una fila por hora programada, sentido y número de vuelo), cada cambio de estatus, sala, terminal o ciudad con la lectura en que se vio y la lectura anterior, y el resumen de cada lectura. Solo se escribe lo que cambió. |
+| Lo que el tablero no dice | La hora real: trae la programada, y un vuelo demorado conserva su hora de origen. Tampoco cuándo cambió cada cosa. Una lectura tarda unos 20 segundos y no se sabe en qué momento de ella se leyó cada página: un cambio visto en una lectura ocurrió entre que empezó la anterior y que terminó esa, y los dos instantes quedan escritos. «CERRADO» en una salida es el cierre del vuelo en el tablero, no el despegue. |
+| Cuándo sale un vuelo del tablero | Cuando falta en dos lecturas seguidas, con la hora de la primera. Mientras se leen las páginas el tablero se mueve, y un vuelo puede pasar de una página a otra sin ser visto: faltar una vez no es salir. |
+| Reloj de la fuente | Por evento, **sin latencia declarada**: el aeropuerto no dice en cuánto tiempo actualiza el tablero, y el tablero no da con qué medirlo. |
+| Clase | Fuera de clase. No es un dato por minuto y no se presume. |
+| Las horas | El tablero las da en hora del centro (UTC−6) y sin día. A cada una se le pone el día que la deja más cerca de la lectura. Todo se guarda en UTC. Un vuelo que siguiera en el tablero más de 12 horas después de su hora quedaría en el día equivocado: no se ha visto. |
+| La aerolínea | El tablero no escribe su nombre: pone su logotipo. Se guarda el código de tres letras con que el sitio nombra el archivo del logotipo («AMX», «VOI»). |
+| Rutas | `/api/v1/vuelos/aicm` (el tablero de la última lectura, con filtros), `/api/v1/vuelos/aicm/vuelo/{vuelo}` (cada aparición de un vuelo y sus cambios) y `/api/v1/vuelos/aicm/dia` (un día: vuelos, demorados, y cuántos minutos después de su hora se vio cerrar cada salida y aterrizar cada llegada). Las cifras del día no cuentan lo que se vio después de un hueco de lecturas. No es la estadística oficial de puntualidad. |
+
+Lo que se midió antes de escribirla (8 de diciembre de 2026). En 40 minutos, con la primera página leída cada 2 minutos y sin
+una falla: una salida pasó de «A TIEMPO» a «CERRADO» con una mediana de 7 minutos después de su hora programada (de 8 antes
+a 17 después); una llegada pasó a «ATERRIZO» con una mediana de 5 después; 20 de 70 salidas cambiaron de sala. En ocho
+lecturas completas, de las 6:14 a las 9:30 de la mañana: entre 62 y 72 salidas en cuatro páginas y entre 22 y 40 llegadas
+en dos; cuatro estatus («A TIEMPO», «CERRADO», «ATERRIZO», «DEMORADO»); 14 aerolíneas; ningún vuelo repetido.
+
+Lecturas de verdad con la fuente ya escrita (8 de diciembre de 2026, de las 9:48 a las 10:00 de la mañana): dos con
+`pruebas/en-vivo-vuelos.mjs` y tres dentro de workerd (`wrangler dev --local --test-scheduled`, con el disparador 16 segundos
+tarde, como en producción). Las cinco, correctas: de 97 a 105 vuelos en cinco a siete páginas, en 21 a 30 segundos, con dos
+pedidos abiertos como mucho. Entre dos lecturas seguidas se vieron seis vuelos que entraron, un cierre y un aterrizaje.
+
+**Lo que falta saber.** La tarde y la noche, que pueden traer más páginas. La madrugada: a la 1:10 el sitio decía estar en
+mantenimiento. El cruce de la medianoche. Qué otros estatus usa el tablero (cancelado, desviado). Y si el servidor del
+aeropuerto responde igual a la red de Cloudflare, y cuántas lecturas fallan en un día.
+
+Probarla: `pruebas/vuelos.test.mjs`, con un aeropuerto de mentira y dos recortes del tablero real.
 
 ## Producción
 

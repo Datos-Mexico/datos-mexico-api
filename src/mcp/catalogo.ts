@@ -79,7 +79,7 @@ const raiz = (p: string) => (p.length > 5 && p.endsWith("es") ? p.slice(0, -2) :
  *  y los valores van sin acentos y sin plural. Cada puente lleva a un tema o a una palabra que sí está en las rutas. */
 const PUENTES: Record<string, string[]> = {
   temblo: ["sismo"], temblor: ["sismo"], terremoto: ["sismo"], sismico: ["sismo"],
-  vuelo: ["aeronave"], avion: ["aeronave"], aereo: ["aeronave"],
+  vuelo: ["aeronave"], avion: ["aeronave", "vuelo"], aereo: ["aeronave"], aerolinea: ["vuelo"],
   bici: ["ecobici"], bicicleta: ["ecobici"],
   incendio: ["foco"], fuego: ["foco"], quema: ["foco"],
   barco: ["buque"], naviera: ["buque", "barco"], puerto: ["barco"],
