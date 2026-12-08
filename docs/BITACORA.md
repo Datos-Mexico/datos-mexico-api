@@ -2807,3 +2807,83 @@ personas con tráfico real.
 **Pendiente inmediato.** Con autorización: crear las tablas de `src/uso/schema.sql`, fusionar y desplegar. Después, el Worker
 del sitio, que anota en la misma tabla, y la ficha de Datos México en el protocolo.
 
+## 2026-12-08 — Quién usa el observatorio, en producción: la primera lectura real de un asistente
+
+**Autorización.** El CEO, el 8 de diciembre de 2026: «decide con calidad máxima, acepto tus recomendaciones y cuando esté
+listo publica y continúa con lo que sigue» (la API y el Worker del sitio) y, después de ver la página, «ok dale» (la página
+`/uso` y la ficha en el protocolo).
+
+**Orden en que se publicó (UTC).**
+
+| Hora | Qué |
+|---|---|
+| 06:48:50 | Tablas de `src/uso/schema.sql` creadas en `datosmexico-api-plataforma`. |
+| 06:48:53 | `#44` fusionado (`3cc3526`). |
+| 06:49:07 | API desplegada, versión `46e6febe`. |
+| 06:58:57 | Sitio: `datos-mexico-site#201` (su Worker anota las lecturas en la misma tabla) y `#202` (mapa del sitio e índice para asistentes al día); versión `220eb4d0`. Las páginas siguen saliendo de la caché. |
+| 07:03:15 | **Primera lectura real contada**: ChatGPT leyó la portada de datosmexico.org porque alguien le preguntó algo. |
+| 07:07:14 | El cierre de personas corre por primera vez y fija desde cuándo se cuenta. El 7 de diciembre queda cerrado como día a medias y no se reporta. |
+| 07:11:07 | Sitio: `#203`, la página `/uso` (`aba50a1`); construcción y verificación automática correctas a las 07:15. |
+| 07:11:18 | Protocolo: `datos-mexico-dpm#21`, la ficha de Datos México con las siete fuentes de diciembre y el método de usuarios (`6b57862`). |
+
+Este repositorio no tiene comprobaciones automáticas al fusionar, así que la verificación en producción fue completa: las
+tres rutas de uso responden y están en el documento público, el dato `asistentes-lecturas` quedó declarado en el pulso y las
+fuentes anteriores siguieron leyendo sin fallas.
+
+**Cómo va, cuatro horas y media después (11:26 UTC).** Nueve lecturas, todas de ChatGPT: siete a la portada, una a
+`/publicaciones/salario-minimo-2026` y una a la ficha de una carrera de la UNAM. El dato está en clase **DPM**. 555 latidos de
+la cuenta, ninguno fallido.
+
+**Pendiente.** El primer día completo de personas es el 9 de diciembre: se cierra y se reporta al pulso el 10, hacia las
+06:07 UTC.
+
+## 2026-12-08 — El conector para asistentes: cuatro herramientas sobre la API, por Model Context Protocol
+
+**Por qué.** Es el tercer paso de lo que el CEO fijó como propósito: que la pregunta que alguien le hace a su asistente («¿dónde
+está el hospital público más cercano?») llegue al observatorio, se responda con un dato que dice de dónde viene, y se cuente.
+Hasta hoy un asistente solo podía leer páginas. Con el conector le pregunta a la API.
+
+**Lo que se revisó antes de tocar nada.**
+- La especificación de MCP. La revisión vigente es la **2026-07-28** y cambió de fondo: ya no hay saludo ni sesiones, cada
+  pedido lleva su versión y sus capacidades, `server/discover` es obligatorio y las cabeceras repiten el cuerpo. Se leyeron
+  sus páginas de transporte, versiones, descubrimiento, herramientas y cambios, y el esquema oficial de cuatro revisiones.
+- La API: sus 258 rutas, el límite de peticiones, la caché y la cuenta de uso. Cuáles rutas devuelven nombres de personas.
+- El directorio del INEGI, que es de donde sale la pregunta del hospital. Aquí estuvo el hallazgo (abajo).
+
+**Lo que se hizo** (`src/mcp/`, `src/uso/conector.ts`; documento: [`CONECTOR.md`](CONECTOR.md)).
+- `POST /mcp`: un mensaje por pedido, una respuesta JSON, sin estado. Atiende la revisión vigente y, en la misma dirección,
+  a los clientes de las tres anteriores.
+- Cuatro herramientas de solo lectura: `buscar_datos` (el índice sale del documento que la propia API publica),
+  `consultar`, `lugares_cerca` y `bicicletas_cerca`. Ninguna calcula un dato: leen rutas que ya existen, dentro del propio
+  Worker, sin salir a la red.
+- La cuenta: una fila por llamada (cuándo, qué herramienta, cómo se llama el programa, si hubo datos), publicada en
+  `/api/v1/uso/conector`. Los argumentos no se guardan nunca: pueden traer la ubicación de una persona.
+- De lo que ya existía se tocaron tres cosas, las tres acotadas: el permiso de navegador de `/mcp` (POST), una marca en el
+  límite de peticiones para no cobrar dos veces lo que una herramienta lee por su cuenta, y la tabla nueva en el esquema de uso.
+
+**El hallazgo: la búsqueda por cercanía del directorio recorre toda la tabla salvo con un código exacto.** Los índices de
+`unidades_economicas` son por código de actividad, por entidad y municipio, y por código postal (`EXPLAIN QUERY PLAN` contra
+producción). Con un código de seis dígitos la ruta usa el índice; con uno más corto, con solo un nombre o sin filtro, lee los
+6.1 millones de filas: unos dos segundos por pedido, sea cual sea el radio. Cuatro pedidos así seguidos, hechos al probar,
+bastaron para que la ruta contestara 500 durante unos segundos. El conector se diseñó para no hacerlo nunca: busca siempre por
+códigos exactos, resuelve las palabras contra el clasificador del propio directorio y no busca las ocho actividades con más
+de 100 mil establecimientos (abarrotes tardó 18 segundos). La ruta pública sigue como estaba.
+
+**Decisiones que son del CEO.**
+1. Publicarlo.
+2. Las rutas que devuelven nombres de servidores públicos quedaron fuera del conector (siguen en la API). Abrirlas es suya.
+3. Un índice por código y posición en la tabla del directorio haría rápida la búsqueda por cercanía, también en la ruta
+   pública, y levantaría el límite de las ocho actividades. Es un cambio en una base de 6.1 millones de filas: no se hizo.
+
+**Cómo se comprobó.** 222 pruebas (45 nuevas), `tsc` limpio. Los resultados, contra las interfaces del esquema oficial de las
+cuatro revisiones: así apareció que el `id` de un pedido no puede ser nulo. El cliente oficial de MCP (SDK de TypeScript
+1.24.3, que ya estaba en la máquina) conectado al conector en el motor de Cloudflare en local: saludo, lista, llamadas y
+cierre sin errores. Las herramientas, contra los datos reales de producción, solo leyendo: los hospitales públicos más
+cercanos al Zócalo en 1.3 segundos.
+
+**Sin probar.** En producción. Con un asistente real (ChatGPT, Claude). Con un cliente oficial de la revisión vigente: el SDK
+a la mano habla hasta 2025-11-25, y la vigente se probó con pedidos escritos según la especificación.
+
+**Pendiente inmediato.** Con autorización: crear la tabla `uso_conector`, fusionar, desplegar y verificar en producción.
+Después, en el sitio: decir que el conector existe (índice para asistentes y la página `/uso`).
+

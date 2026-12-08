@@ -1,4 +1,4 @@
--- Quién usa el observatorio. Dos cuentas distintas, que nunca se suman:
+-- Quién usa el observatorio. Tres cuentas distintas, que nunca se suman:
 --
 --   1. Las lecturas que un asistente de inteligencia artificial hace a nombre de una persona (`uso_asistentes`).
 --      De cada una se guarda cuándo ocurrió, en qué sitio, qué asistente fue y qué ruta leyó. Nada de la persona: el
@@ -7,6 +7,10 @@
 --   2. Las personas distintas que recibieron un dato en clase (`uso_personas`). Lo único que se guarda de cada una es una
 --      huella que solo sirve ese día: SHA-256 de su dirección y su navegador con una sal al azar (`uso_sales`). Al cerrar el
 --      día se cuenta, y las huellas y la sal se borran: queda el número (`uso_dias`). Nunca se guarda una dirección.
+--
+--   3. Las llamadas que un asistente le hace al conector del observatorio, `/mcp` (`uso_conector`). De cada una se guarda
+--      cuándo ocurrió, qué herramienta fue, cómo se llama a sí mismo el programa que llamó y si la herramienta entregó datos.
+--      Los argumentos no se guardan nunca: pueden traer la ubicación de una persona.
 --
 -- Base: datosmexico-api-plataforma.
 
@@ -44,3 +48,12 @@ CREATE TABLE IF NOT EXISTS uso_estado (
   clave TEXT PRIMARY KEY,
   valor TEXT NOT NULL
 ) WITHOUT ROWID;
+
+CREATE TABLE IF NOT EXISTS uso_conector (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  ocurrio TEXT NOT NULL,        -- instante de la llamada (UTC, con milisegundos)
+  herramienta TEXT NOT NULL,    -- de la lista fija de herramientas del conector
+  cliente TEXT NOT NULL,        -- cómo se llama a sí mismo el programa que llamó (no verificado); 'sin nombre' si no lo dijo
+  con_datos INTEGER NOT NULL    -- 1 si la herramienta entregó datos; 0 si contestó con un error
+);
+CREATE INDEX IF NOT EXISTS uso_conector_ocurrio ON uso_conector (ocurrio);

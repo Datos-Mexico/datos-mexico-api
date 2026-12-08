@@ -5,6 +5,7 @@ import { RESP_429 } from "../lib/comun";
 import { API_PUBLICA, PULSO, SISTEMA } from "../fuentes/molde";
 import { AGENTES, ASISTENTES, CATEGORIA_ASISTENTE, resumenAsistentes, serieAsistentes } from "./asistentes";
 import { DATOS_CONTADOS, METODO, diasPublicos } from "./personas";
+import { CLIENTE_DE_VERIFICACION, resumenConector } from "./conector";
 
 const TAG = ["uso"];
 const DATO = ASISTENTES.ficha.dato;
@@ -86,6 +87,34 @@ export class UsoPersonas extends OpenAPIRoute {
       metodo: METODO, datos: [...new Set(DATOS_CONTADOS.map((d) => d.dato))],
       que_no: "No cuenta a quien consulta la API con un programa propio, ni a quien solo recibió el clima en vivo, ni a los robots. Una persona con dos navegadores, o que cambia de red, cuenta dos veces; dos personas con la misma red y el mismo navegador pueden contar una.",
       ...(await diasPublicos(c.env.DB_PLATAFORMA)), pulso: `${PULSO}/estado`,
+    };
+  }
+}
+
+export class UsoConector extends OpenAPIRoute {
+  schema = {
+    tags: TAG, operationId: "uso_conector",
+    summary: "Llamadas al conector del observatorio para asistentes de inteligencia artificial",
+    description: "Cuántas veces un programa (un asistente de inteligencia artificial, casi siempre) usó una herramienta del conector del observatorio (`/mcp`, Model Context Protocol) para contestar: buscar datos, leer una ruta, lugares cerca de un punto, bicicletas cerca de un punto. Cada llamada se anota una vez, cuando ocurre. De la llamada se guarda cuándo fue, qué herramienta, cómo se llama a sí mismo el programa y si la herramienta entregó datos; los argumentos no se guardan nunca, porque pueden traer la ubicación de una persona. La unidad es la llamada: no es un número de personas ni de preguntas, y no se suma con las lecturas de asistentes.",
+    responses: {
+      "200": { description: "Las llamadas contadas.", ...contentJson(z.object({
+        quien_cuenta: z.string(), que_cuenta: z.string(), que_no: z.string(), conector: z.string(),
+        desde: z.string().nullable().describe("Instante de la primera llamada contada: antes de esa fecha no hay conteo."),
+        ultima: z.string().nullable(),
+        llamadas: z.object({ ultima_hora: z.number().int(), ultimas_24_horas: z.number().int(), ultimos_7_dias: z.number().int(), total: z.number().int() }),
+        por_herramienta: z.array(z.object({ herramienta: z.string(), llamadas: z.number().int(), con_datos: z.number().int().describe("En cuántas la herramienta entregó datos; en las demás contestó con un error (un argumento que no servía, un dato que no existe).") })).describe("Últimos 7 días."),
+        por_cliente: z.array(z.object({ cliente: z.string(), llamadas: z.number().int() })).describe("Últimos 7 días. El nombre es el que el programa declara de sí mismo: no está verificado."),
+      })) },
+      ...RESP_429,
+    },
+  };
+  async handle(c: AppContext) {
+    return {
+      quien_cuenta: "Observatorio Datos México, en sus propios servidores",
+      que_cuenta: "Cada llamada a una herramienta del conector que llegó bien formada, haya entregado datos o no.",
+      que_no: `No es un número de personas ni de preguntas: una pregunta puede traer varias llamadas. Nadie verifica quién llama: el conector es público y cualquier programa puede usarlo, así que el nombre del cliente es lo que el programa dice de sí. No se cuentan las comprobaciones del propio observatorio (cliente «${CLIENTE_DE_VERIFICACION}»). No se suma con las lecturas de asistentes, que son visitas verificadas por Cloudflare.`,
+      conector: `${API_PUBLICA}/mcp`,
+      ...(await resumenConector(c.env.DB_PLATAFORMA, new Date())),
     };
   }
 }

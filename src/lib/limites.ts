@@ -44,11 +44,21 @@ function cupo(ruta: string): number {
   return 60;
 }
 
+/** El limitador de `n` pedidos por minuto (los cupos que existen: 5, 10, 15, 20, 30, 60, 120 y 600; cualquier otro es 60). */
+export const limitadorDe = (env: Env, n: number): RateLimit | undefined =>
+  n === 5 ? env.RL_5 : n === 10 ? env.RL_10 : n === 15 ? env.RL_15 : n === 20 ? env.RL_20 : n === 30 ? env.RL_30 : n === 120 ? env.RL_120 : n === 600 ? env.RL_600 : env.RL_60;
+
+// Los pedidos que el propio Worker se hace a sí mismo: así lee la API el conector para asistentes (src/mcp). Los que una
+// herramienta decide por su cuenta ya se cobraron en la puerta del conector, por herramienta y por dirección, y aquí no se
+// cobran otra vez. La marca es el objeto del pedido, no una cabecera: desde fuera no se puede poner.
+const propios = new WeakSet<Request>();
+export const marcarPropio = (pedido: Request): Request => { propios.add(pedido); return pedido; };
+
 export const limitarPeticiones: MiddlewareHandler<{ Bindings: Env }> = async (c, next) => {
+  if (propios.has(c.req.raw)) return next();
   const ruta = new URL(c.req.url).pathname;
   const ip = c.req.header("cf-connecting-ip") ?? "desconocida";
-  const n = cupo(ruta);
-  const limitador = n === 5 ? c.env.RL_5 : n === 10 ? c.env.RL_10 : n === 15 ? c.env.RL_15 : n === 20 ? c.env.RL_20 : n === 30 ? c.env.RL_30 : n === 120 ? c.env.RL_120 : n === 600 ? c.env.RL_600 : c.env.RL_60;
+  const limitador = limitadorDe(c.env, cupo(ruta));
   if (limitador) {
     const { success } = await limitador.limit({ key: `${ip}:${ruta}` });
     if (!success) return respuestaError(429, "Rate limit exceeded. Try again later.");

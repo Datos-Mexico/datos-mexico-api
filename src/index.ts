@@ -59,7 +59,8 @@ import { FuentesCatalogo, FuentesComprobacion } from "./fuentes/endpoints";
 import { FUENTES } from "./fuentes/catalogo";
 import { contarUso } from "./uso/medio";
 import { cerrarDias } from "./uso/personas";
-import { UsoAsistentes, UsoAsistentesSerie, UsoPersonas } from "./uso/endpoints";
+import { UsoAsistentes, UsoAsistentesSerie, UsoConector, UsoPersonas } from "./uso/endpoints";
+import { atender as atenderConector } from "./mcp/servidor";
 import { AeronavesAhora, AeronavesSerie } from "./aeronaves/endpoints";
 import { AeronavesDia, AeronavesDiaCorredores, AeronavesDiaInstante, AeronavesDias } from "./aeronaves/dia-endpoints";
 import { FocosAhora, FocosSerie } from "./focos/endpoints";
@@ -69,7 +70,7 @@ import { BarcosRadarImagen, BarcosRadarPasada, BarcosRadarPasadas } from "./barc
 import { cicloDelMinuto } from "./fuentes/molde";
 import { refrescarClima, CLIMA_CADA_MIN } from "./clima/refresco";
 import { ErrorHttp, respuestaError } from "./lib/errores";
-import { limitarPeticiones } from "./lib/limites";
+import { limitadorDe, limitarPeticiones, marcarPropio } from "./lib/limites";
 
 export type Env = {
   DB_CONSAR: D1Database;
@@ -118,6 +119,8 @@ export type Env = {
 export type AppContext = Context<{ Bindings: Env }>;
 
 const app = new Hono<{ Bindings: Env }>();
+// El conector para asistentes se usa con POST: su permiso va antes que el general, que solo deja leer.
+app.use("/mcp", cors({ origin: "*", allowMethods: ["POST", "OPTIONS"], exposeHeaders: ["*"], maxAge: 86400 }));
 app.use("*", cors({ origin: "*", allowMethods: ["GET", "OPTIONS"], exposeHeaders: ["*"] }));
 // Quién usa el observatorio: se anota con la respuesta ya entregada (asistentes que leen a nombre de una persona y personas que
 // reciben un dato en clase). Va antes que lo demás para ver el estado final de cada respuesta.
@@ -181,7 +184,7 @@ const openapi = fromHono(app, {
       { name: "clima", description: "Clima actual de las 32 capitales estatales, custodiado por el observatorio desde Open-Meteo (fuente de 15 minutos; refresco cada 5) y reportado al pulso del Protocolo DPM como el dato datos-mexico/clima-capitales." },
       { name: "sismos", description: "Sismos recientes del Servicio Sismológico Nacional (UNAM), leídos del canal RSS una vez por minuto con la latencia medida entre el origen y su publicación: la sonda del Protocolo DPM para saber si México tiene un dato público que llegue en segundos." },
       { name: "fuentes", description: "Las fuentes en vivo que el observatorio va a buscar, custodia y reporta al pulso del Protocolo DPM: quién produce cada dato, en qué escalón de la jerarquía de fuentes cae, bajo qué condiciones se usa y sus tres relojes. Y la cara pública con la que el pulso comprueba lo reportado." },
-      { name: "uso", description: "Quién usa el observatorio, contado por el propio observatorio en su puerta. Dos cuentas que nunca se suman: las lecturas que un asistente de inteligencia artificial hace a nombre de una persona, y las personas distintas que cada día recibieron un dato en clase. Sin identificar a nadie." },
+      { name: "uso", description: "Quién usa el observatorio, contado por el propio observatorio en su puerta. Tres cuentas que nunca se suman: las lecturas que un asistente de inteligencia artificial hace a nombre de una persona, las personas distintas que cada día recibieron un dato en clase, y las llamadas al conector para asistentes (`/mcp`). Sin identificar a nadie." },
       { name: "aeronaves", description: "Aeronaves en vuelo a 250 millas náuticas de la Ciudad de México, leídas cada 90 segundos de adsb.lol, una red de receptores ADS-B de voluntarios (ODbL 1.0). Escalón 3 de la jerarquía de fuentes: no se encontró una publicación oficial mexicana de estas posiciones en tiempo real. No se publican matrículas ni aeronaves militares o con petición de privacidad. Además, día por día: el archivo diario de la misma red, procesado por el observatorio (aeronaves distintas sobre México, cuántas a la vez en cada minuto, por entidad, y la imagen de los corredores del día)" },
       { name: "focos", description: "Focos de calor detectados por satélite sobre las 32 entidades, de NASA FIRMS (VIIRS en NOAA-20 y NOAA-21, MODIS en Aqua). Escalón 2 de la jerarquía de fuentes: lo publica quien lo produce. Un foco es una anomalía térmica en un píxel, no necesariamente un incendio. Fuente por evento y fuera de clase: los satélites pasan en general dos veces al día y la fuente publica cada paso a más tardar unas horas después; el observatorio pregunta cada 5 minutos y mide esa latencia. Cada foco va con su entidad según el Marco Geoestadístico 2025 del INEGI." },
       { name: "ecobici", description: "Bicicletas y anclajes disponibles en cada cicloestación de ECOBICI (Ciudad de México), leídos cada 20 segundos de la fuente pública en tiempo real del sistema (GBFS). Escalón 2 de la jerarquía de fuentes: lo publica el propio sistema. La fuente no da historia: la serie de cambios por estación existe desde que el observatorio la guarda. La fuente no declara licencia; se usa con crédito." },
@@ -433,6 +436,7 @@ openapi.get("/api/v1/fuentes/:dato/comprobacion", FuentesComprobacion);
 openapi.get("/api/v1/uso/asistentes", UsoAsistentes);
 openapi.get("/api/v1/uso/asistentes/serie", UsoAsistentesSerie);
 openapi.get("/api/v1/uso/personas", UsoPersonas);
+openapi.get("/api/v1/uso/conector", UsoConector);
 openapi.get("/api/v1/aeronaves/ahora", AeronavesAhora);
 openapi.get("/api/v1/aeronaves/serie", AeronavesSerie);
 openapi.get("/api/v1/aeronaves/dias", AeronavesDias);
@@ -504,6 +508,24 @@ for (const col of ["servidores", "sectores", "personas", "nombramientos"]) {
   app.get(`/api/v1/${col}`, (c) => { const u = new URL(c.req.url); u.pathname += "/"; return c.redirect(u.toString(), 307); });
 }
 app.get("/", (c) => c.redirect("/docs", 302));
+
+// El conector para asistentes de inteligencia artificial (Model Context Protocol): cuatro herramientas de solo lectura sobre
+// esta misma API. Lee las rutas dentro del propio Worker, sin salir a la red. Qué es y cómo se conecta: docs/CONECTOR.md.
+app.all("/mcp", (c) => atenderConector(c.req.raw, {
+  db: c.env.DB_PLATAFORMA,
+  ahora: new Date(),
+  despues: (tarea) => c.executionCtx.waitUntil(tarea),
+  limitar: async (clave, cupo) => { const l = limitadorDe(c.env, cupo); return l ? (await l.limit({ key: clave })).success : true; },
+  leer: (ruta, opciones) => {
+    // La ruta que eligió quien llama gasta el cupo de esa ruta para su dirección, igual que si la pidiera directo. Las que una
+    // herramienta decide por su cuenta ya se cobraron en la puerta del conector.
+    const cabeceras = new Headers({ accept: "application/json" });
+    const direccion = c.req.header("cf-connecting-ip");
+    if (direccion) cabeceras.set("cf-connecting-ip", direccion);
+    const interno = new Request(new URL(ruta, c.req.url), { headers: cabeceras });
+    return Promise.resolve(app.fetch(opciones?.propia ? marcarPropio(interno) : interno, c.env, c.executionCtx));
+  },
+}));
 
 app.onError(async (err, c) => {
   if (err instanceof ErrorHttp) return respuestaError(err.status, err.detail, err.headers);
