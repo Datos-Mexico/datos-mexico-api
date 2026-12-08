@@ -3004,3 +3004,49 @@ tablero, no tiene página de términos de uso y su `robots.txt` solo excluye `/w
 
 **Pendiente inmediato.** Crear las tablas de `src/vuelos/schema.sql` en `datosmexico-api-plataforma`, fusionar, desplegar y
 verificar en producción. Después, el segundo índice del directorio y la página en el sitio.
+
+## 2026-12-08 — Vuelos del AICM y `#46`, en producción; el segundo índice del directorio no se creó, y por qué
+
+**Lo que se hizo (UTC).** 17:44:39, `#46` fusionado (`284b181`). 17:45:41, las tres tablas de `src/vuelos/schema.sql`, creadas
+en `datosmexico-api-plataforma`. 17:45:53, `#47` fusionado (`cec8d5d`). 17:46:29, API desplegada, versión `8e9d90cd`. Este
+repositorio no tiene comprobaciones automáticas al fusionar: la verificación en producción fue completa. El observador de
+media hora se detuvo antes del despliegue: lo que el tablero haga de tarde, de noche y de madrugada queda desde ahora en el
+registro de la fuente.
+
+| Qué se comprobó en producción | Resultado |
+|---|---|
+| La primera lectura, desde la red de Cloudflare | De 17:50:15 a 17:50:42 (27.1 s): 49 salidas y 62 llegadas en 7 páginas. |
+| La segunda | De 17:55:15 a 17:55:42 (26.9 s): 50 salidas y 64 llegadas en 7 páginas. Entraron 5 vuelos y hubo 4 cambios: AM1051 y VB1323 pasaron a «ATERRIZO», AM1048 y VB1182 a «CERRADO», cada uno con sus dos instantes (17:50:15 y 17:55:42). |
+| `/api/v1/vuelos/aicm` | El tablero de la última lectura, con su antigüedad en segundos; el filtro de llegadas demoradas dio cuatro vuelos. |
+| `/api/v1/vuelos/aicm/vuelo/AM1051` | Su entrada al tablero y su paso a «ATERRIZO», con la lectura de cada uno. Un número mal escrito: 422, con el ejemplo. |
+| `/api/v1/vuelos/aicm/dia` | 50 salidas y 66 llegadas vistas; 7 demorados; dos cierres y dos aterrizajes medidos. Un día mal escrito: 422. |
+| El catálogo de fuentes | Ocho fuentes. La de vuelos: escalón 2, por evento, sin latencia declarada, una lectura cada 5 minutos, y la licencia como quedó decidida. |
+| El pulso | La ficha existe y la comprobación responde. A los seis minutos su clase era `sin-ventana`: la clase se asigna con una hora de lecturas. |
+| El documento de la API | 262 rutas; las tres de vuelos, dentro. |
+| El conector, con el cliente oficial de MCP | «¿Ya aterrizó mi vuelo en el aeropuerto de la Ciudad de México?» da primero `/api/v1/vuelos/aicm`, y `consultar` la lee. `lugares_cerca` con abarrotes en Guadalajara, que antes topaba: 0.9 s, sin error. Farmacias y hospitales públicos cerca del Zócalo: menos de 0.1 s. |
+| Lo que ya existía | Las otras seis fuentes activas siguieron leyendo sin una falla y sus clases en el pulso no cambiaron. |
+
+**El segundo índice del directorio no se creó.** Estaba autorizado, pero la razón con que se propuso era equivocada, y se
+detuvo antes de escribir nada. La entrada anterior decía que la base del directorio leía cientos de millones de filas porque
+la ruta de cercanía, sin código exacto, recorre todo el directorio, y que un índice por posición lo arreglaría. Al ir a
+crearlo, la base contestó «D1 DB is overloaded» y se miró qué la cargaba (`wrangler d1 insights`, las doce consultas más
+pesadas de cada periodo):
+
+| Qué recorre el directorio completo | Últimos 7 días | Últimas 24 horas |
+|---|---|---|
+| El listado por código corto (`codigo_act LIKE`), la cuenta y la página | 891 consultas, 4,244 millones de filas (54 %) | — |
+| El listado por nombre (`q`), la cuenta y la página | 472 consultas, 2,696 millones (34 %) | 170 consultas, 1,031 millones (88 %) |
+| La cercanía sin código exacto | 11 consultas, 68 millones (0.9 %) | 10 consultas, 61 millones (5 %) |
+
+El índice por posición habría costado 6.1 millones de filas escritas y 0.2 GB para aliviar menos del 1 % de la carga de la
+semana. La sobrecarga duró alrededor de un minuto; la base volvió sola. La corrección quedó también en `docs/CONECTOR.md`.
+
+**Lo que sí la arreglaría.** El código corto, sin índice nuevo: pedirlo como un rango (`codigo_act >= '4641' AND codigo_act
+< '4642'`) deja que la base use el índice que ya tiene. Comprobado con `EXPLAIN QUERY PLAN`, sin ejecutar nada: la cuenta
+pasa de recorrer el índice entero a leer solo las filas de ese código. La página, además, tiene que ordenar lo que encuentra:
+con un código de dos dígitos puede no convenir y hay que medirlo antes. El nombre es otra cosa: buscar «contiene» no usa
+ningún índice, y cada pedido recorre el directorio dos veces. Las salidas son un índice de texto o dejar de contar el total
+exacto en esas búsquedas. Es decisión del CEO.
+
+**Pendiente.** La clase de la fuente en el pulso, con una hora de lecturas. La tarde, la noche, la madrugada y el cruce de
+la medianoche, en el registro. La página de vuelos en el sitio.
