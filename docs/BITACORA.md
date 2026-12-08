@@ -2935,3 +2935,72 @@ del CEO.
 
 **Pendiente inmediato.** Con autorización: fusionar y desplegar este cambio. En el sitio, decir que el conector existe.
 
+## 2026-12-08 — Vuelos del AICM: la octava fuente, escrita y probada con el tablero de verdad; sin publicar
+
+**Qué es.** El tablero público de salidas y llegadas del Aeropuerto Internacional de la Ciudad de México
+(`https://www.aicm.com.mx/pasajeros/vuelos`), leído completo cada 5 minutos: `src/vuelos/`. Responde lo que la gente
+pregunta de un vuelo —¿va a tiempo?, ¿ya aterrizó?, ¿de qué sala sale?— y guarda lo que el tablero no guarda: en qué lectura
+se vio cada cambio. Rama `fuente/vuelos-aicm`.
+
+**Lo que se midió antes de escribir** (8 de diciembre de 2026, hora del centro). Cuarenta minutos con la primera página cada
+2 minutos (21 lecturas, ninguna falla) y ocho lecturas completas de las 6:14 a las 9:30:
+- La ventana va de unos 75 minutos atrás a unos 60 adelante: de 62 a 72 salidas en cuatro páginas y de 22 a 40 llegadas en dos.
+- Trae la hora programada, no la real: un vuelo demorado conserva su hora y cambia de estatus. Cuatro estatus vistos:
+  «A TIEMPO», «CERRADO», «ATERRIZO», «DEMORADO».
+- Una salida pasó a «CERRADO» con una mediana de 7 minutos después de su hora; una llegada a «ATERRIZO», 5 después.
+- Cada página le toma al servidor del aeropuerto unos 6 segundos. Con `busca=` en la dirección, WordPress redirige y cuesta un
+  pedido más; sin el signo de igual, como en los enlaces del propio sitio, no.
+- El sitio responde igual a un programa que se presenta con su nombre.
+
+**Cómo quedó.**
+- Una lectura es el tablero completo: la primera página de cada sentido y luego las demás, de dos en dos como mucho. Si una
+  página falla, no se guarda nada.
+- Cada vuelo es una fila (hora programada, sentido, número). Cada cambio de estatus, sala, terminal o ciudad queda con dos
+  instantes: cuándo empezó la lectura anterior y cuándo terminó la que lo vio. Entre los dos ocurrió.
+- Un vuelo se da por salido del tablero cuando falta en dos lecturas seguidas: mientras se leen las páginas el tablero se
+  mueve y un vuelo puede cambiar de página sin ser visto.
+- Solo se escribe lo que cambió: en una lectura sin novedades, una fila.
+- Tres rutas: `/api/v1/vuelos/aicm` (el tablero de la última lectura), `/api/v1/vuelos/aicm/vuelo/{vuelo}` (cada aparición de
+  un vuelo y sus cambios) y `/api/v1/vuelos/aicm/dia` (un día: vuelos, demorados, y los minutos entre la hora programada y la
+  lectura que vio cerrar cada salida y aterrizar cada llegada; lo visto después de un hueco de lecturas no entra).
+- Por evento y sin latencia declarada: fuera de clase. El conector para asistentes la encuentra sola, porque su índice sale
+  del documento de la API; se agregó el puente de «avión» y «aerolínea» hacia «vuelo».
+
+**Cómo se comprobó.** 245 pruebas (22 nuevas, con un aeropuerto de mentira y dos recortes del tablero real), `tsc` limpio.
+Cinco lecturas de verdad entre las 15:48 y las 16:00 UTC, todas correctas: dos con `pruebas/en-vivo-vuelos.mjs` y tres dentro
+de workerd con el disparador 16 segundos tarde. De 97 a 105 vuelos en cinco a siete páginas, de 21 a 30 segundos cada una,
+nunca más de dos pedidos abiertos. Entre dos lecturas seguidas: seis vuelos entraron, AM614 pasó a «CERRADO» y AA2006 a
+«ATERRIZO».
+
+**Decisiones que son del CEO.**
+1. Publicarla. El sitio del AICM no tiene términos de uso y su `robots.txt` solo excluye `/wp-admin/`, pero su pie dice
+   «© 2026 AICM. Todos los derechos reservados». La ficha lo dice tal cual.
+2. La cadencia. Cada 5 minutos son entre 1,700 y 2,000 páginas al día, y de cada 5 minutos unos 45 segundos de trabajo del
+   servidor del aeropuerto. Cada 10 minutos costaría la mitad y dejaría cada cambio acotado en 10 minutos.
+
+**Sin probar.** Desde la red de Cloudflare. La tarde y la noche (más páginas: con siete, la lectura termina hacia el segundo
+45 del minuto), la madrugada (a la 1:10 el sitio decía estar en mantenimiento), el cruce de la medianoche y otros estatus. Un
+observador ligero sigue tomando una lectura cada media hora hasta la madrugada del 9 de diciembre para verlo.
+
+**Visto de paso, sin tocar.** workerd avisa que la cabecera `user-agent` de la fuente de aeronaves por día lleva un carácter
+que no es ASCII («el día publicado»).
+
+**Pendiente inmediato.** Con autorización: crear las tablas de `src/vuelos/schema.sql` en la base `datosmexico-api-plataforma`,
+fusionar, desplegar y verificar en producción. Después, la página en el sitio.
+
+## 2026-12-08 — Vuelos del AICM: las decisiones del CEO
+
+**Autorización.** El CEO, el 8 de diciembre de 2026, a las preguntas numeradas del reporte (¿publico la fuente de vuelos, con
+el aviso de derechos del pie del sitio a la vista?; ¿cada 5 minutos o cada 10?; ¿publico `#46`?; ¿creo el segundo índice del
+directorio?): «sin derechos de aicm, no es necesario, si dale ok».
+
+**Cómo se leyó.** La fuente se publica. La ficha no reproduce el aviso de derechos del pie del sitio. Lee cada 5 minutos, que
+era lo recomendado. Sí a `#46` (fusionado a las 17:44:39 UTC, `284b181`) y al segundo índice del directorio, que va después y
+aparte.
+
+**Qué dice ahora la ficha.** Lo que se comprobó: el sitio del AICM no publica condiciones ni una licencia para reutilizar el
+tablero, no tiene página de términos de uso y su `robots.txt` solo excluye `/wp-admin/`. Se usa con crédito a la fuente.
+245 pruebas con `#46` ya dentro, `tsc` limpio.
+
+**Pendiente inmediato.** Crear las tablas de `src/vuelos/schema.sql` en `datosmexico-api-plataforma`, fusionar, desplegar y
+verificar en producción. Después, el segundo índice del directorio y la página en el sitio.

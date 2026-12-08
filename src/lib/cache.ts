@@ -25,6 +25,8 @@ function valor(path: string, metodo: string): string | null {
   if (path.startsWith("/api/v1/barcos/veracruz/radar")) return "public, max-age=300";
   if (path === "/api/v1/barcos/veracruz/resumen") return "public, max-age=900";
   if (path.startsWith("/api/v1/barcos")) return "public, max-age=60";
+  // Vuelos del AICM: el tablero se lee cada 5 minutos.
+  if (path.startsWith("/api/v1/vuelos")) return "public, max-age=60";
   // Quién usa el observatorio: la cuenta de asistentes se pone al día cada 30 s; los días de personas, una vez al día.
   if (path === "/api/v1/uso/personas") return "public, max-age=300";
   if (path.startsWith("/api/v1/uso")) return "public, max-age=30";
