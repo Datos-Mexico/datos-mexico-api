@@ -2,7 +2,7 @@
 # días, a las 12:17 o a las 00:31 UTC, y su imagen tarda unas horas en publicarse. Este flujo pregunta cada seis horas si hay
 # una pasada nueva; si la hay, la procesa con scripts/barcos_radar.mjs y publica el resultado (el resumen y la imagen) como
 # archivos del «release» de su mes en este mismo repositorio, y actualiza el índice de pasadas en el «release» barcos-radar.
-# La API del observatorio lo recoge de ahí (src/barcos/radar.ts).
+# La API del observatorio lo recoge de ahí (src/barcos/radar.ts). A mano se puede correr como ensayo: procesa y no publica.
 # No usa llaves ni secretos propios: las imágenes son públicas y solo hace falta el permiso de este repositorio para publicar
 # sus «releases».
 name: Barcos · radar frente a Veracruz
@@ -15,6 +15,10 @@ on:
       hasta:
         description: "Buscar la pasada más reciente hasta este instante (AAAA-MM-DDTHH:MM:SSZ). Vacío: ahora."
         required: false
+      ensayo:
+        description: "Ensayo: procesa la pasada y no publica nada."
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -25,7 +29,10 @@ concurrency:
 
 jobs:
   pasada:
-    runs-on: ubuntu-latest
+    # En las máquinas Linux de GitHub el servicio que da las imágenes no entrega el permiso de lectura: contesta 502 a cada
+    # pedido (8 de diciembre de 2026, dos regiones). En las Mac, que salen a internet por otra red, sí. El repositorio es
+    # público: estas corridas no cuestan.
+    runs-on: macos-latest
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
@@ -37,14 +44,23 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: gh release download barcos-radar --pattern indice.json --dir . 2>/dev/null || echo '{"pasadas":[]}' > indice.json
       - name: Con qué convertir la imagen
-        run: command -v cwebp >/dev/null || command -v ffmpeg >/dev/null || { sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends webp; }
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: "1"
+          HOMEBREW_NO_INSTALL_CLEANUP: "1"
+        run: command -v cwebp >/dev/null || command -v ffmpeg >/dev/null || brew install --quiet webp
       - name: Procesar la pasada más reciente
         env:
           HASTA: ${{ inputs.hasta }}
         run: |
           [[ -z "$HASTA" || "$HASTA" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$ ]] || { echo "instante inválido: $HASTA"; exit 2; }
           node scripts/barcos_radar.mjs --indice indice.json --salida salida ${HASTA:+--hasta "$HASTA"}
+      - name: Ensayo, sin publicar
+        if: ${{ inputs.ensayo }}
+        run: |
+          [ -f salida/pasada.txt ] || { echo "no hay pasada nueva"; exit 0; }
+          echo "ensayo: la pasada $(cat salida/pasada.txt) se procesó y no se publica"; ls -l salida
       - name: Publicar
+        if: ${{ !inputs.ensayo }}
         env:
           GH_TOKEN: ${{ github.token }}
         run: |

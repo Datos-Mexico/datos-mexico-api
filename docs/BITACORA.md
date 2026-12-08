@@ -2672,3 +2672,50 @@ y la del viento del norte de ese día: no se publica como rumbo.
 **Pendiente inmediato.** Con autorización del CEO: crear la tabla de `src/barcos/schema_radar.sql`, fusionar, desplegar y
 correr el flujo a mano una vez para publicar la primera pasada.
 
+## 2026-12-08 — Barcos por radar: en producción la API; el flujo no pudo leer desde las máquinas Linux de GitHub
+
+**Lo desplegado.** Con autorización del CEO («ok dale», 02:38 UTC del 8 de diciembre de 2026): se creó la tabla
+`barcos_radar_pasadas` en `datosmexico-api-plataforma` (02:39:53 UTC), se fusionó #41 (`e93bad1`, 02:40:05 UTC) y se
+desplegó desde el checkout de `main` (158 pruebas antes de desplegar; versión `914f2eec`, 02:40:15 UTC; la anterior,
+`b9cf2601`). El repositorio no tiene checks: se hizo la verificación completa en producción.
+
+**Verificación en producción.** Responden 200: `/api/v1/barcos/veracruz/programados` (20 buques; el primero, a las 05:00
+UTC), `/radar`, `/ahora` (22 atracados, con origen y toneladas: «ORION OCEAN, SINGAPUR, baja 3,631 t»), `/escalas`,
+`/resumen`, `/muelles`, la comprobación de `barcos-radar-veracruz`, `/api/v1/ecobici/ahora`, `/api/v1/focos/ahora`,
+`/api/v1/aeronaves/dias/ultimo`, `/api/v1/fuentes` y `/dpm/v1/estado`. `/radar/ultima` responde 404: todavía no hay pasadas.
+Después del despliegue todas las fuentes siguieron leyendo sin fallas. En su primer ciclo (03:00:15 UTC) la fuente del radar
+anotó «todavía no hay pasadas del radar publicadas», que no es una falla.
+
+**Lo que falló.** El flujo `barcos-radar.yml`, corrido a mano (02:40 y 02:44 UTC), terminó las dos veces en «el archivo
+respondió 409»: el almacén de las imágenes rechazó la lectura. El guion pedía el permiso de lectura una sola vez y no miraba
+la respuesta; sin permiso, el almacén rechaza todo y no dice por qué. Desde la máquina de desarrollo el mismo pedido sí
+entrega el permiso.
+
+**El diagnóstico.** Se corrigió el guion para comprobar el permiso, esperar y volver a pedirlo (hasta ocho veces, como el
+cliente oficial del servicio) y decir qué contestó; y al flujo se le agregó un ensayo, que procesa y no publica. El ensayo
+desde la rama, en una máquina Linux de GitHub (02:48 UTC, región westus3): ocho pedidos en tres minutos, los ocho con
+`HTTP 502: {"error":"Backend returned 400."}`. No es un límite pasajero: el servicio no les entrega el permiso a esas
+máquinas (las tres corridas, en westus y westus3). Su documentación solo dice que el trato depende de dónde viene el pedido.
+
+**El arreglo.** El flujo corre en una máquina Mac de GitHub (`macos-latest`), que sale a internet por otra red. Ensayo
+desde la rama (03:21 UTC, `macos-26-arm64`): el permiso llegó a la primera y la pasada del 7 de diciembre se procesó en 41
+segundos, con los mismos 14 barcos (13 a menos de 50 km) y una imagen de 398,276 bytes, el mismo tamaño que la de la
+máquina de desarrollo. No se publicó nada. El repositorio es público: esas corridas no cuestan.
+
+**La otra órbita.** Se procesó en la máquina de desarrollo la pasada del 4 de diciembre a las 00:31 UTC (Sentinel-1D,
+órbita 107, ascendente), comparada con las del 28 y el 22 de noviembre: 13 barcos (11 a menos de 50 km del puerto), un punto
+fijo descartado, 67 segundos, imagen de 403 KB. La huella cubre el puerto y el mar frente a él. Dos de los 13 miden 20 y
+30 m: por debajo de los 50 m el largo es poco fiable. En la orilla norte de la imagen queda una cuña de mar más clara.
+
+**Lo que se descartó.** Pasarle a la máquina Linux un permiso pedido desde otro lado: sería saltarse el rechazo del
+servicio. Correrlo en un equipo propio: pide guardar ahí una llave para publicar, y la máquina Mac de GitHub lo hace sin
+llaves.
+
+**Evidencia.** `npm test`: 162 pruebas, todas pasan (158 de antes y 4 nuevas, del permiso). `tsc --noEmit` sin errores.
+
+**Sin probar.** El flujo publicando de verdad (corre desde `main`: hasta fusionar). La fuente recogiendo esa pasada. El largo
+contra un barco de medida conocida.
+
+**Pendiente inmediato.** Fusionar, correr el flujo a mano para publicar la primera pasada, comprobar que la fuente la recoge
+y publicar el sitio.
+
