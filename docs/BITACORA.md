@@ -3295,3 +3295,27 @@ tocó: sus cuentas valen un día.
 **Sin ver todavía.** La marca de «apagado» de `aeronaves-entrega` en el pulso: se declara en el minuto 27 de cada hora, así
 que aparece a partir de las 04:27 UTC. Y el recuento de un conjunto grande al vencer su día.
 
+## 2026-12-09 — La entrada del mapa de vuelos, publicada; y la marca de «apagado», vista en el pulso
+
+**Lo que pidió el CEO.** Que en los primeros segundos, «aunque sea simulado», los aviones se vieran con más movimiento, y que
+la animación se viera de primera. Al verla en la máquina de desarrollo pidió dos segundos más, y con eso la dio por buena.
+La orden de publicar llegó aparte: «Publica».
+
+**Lo que se publicó (`datos-mexico-site#209`, `26f904c`, 04:53:16 UTC).** Al quedar a la vista, el mapa repasa la última hora
+en unos seis segundos: cada vuelo recorre su ruta como una estela de luz (de 40 minutos de largo, a lo más), los aviones
+entran de oeste a este, cada uno da un destello al llegar y la estela se recoge a la de siempre; los rótulos aparecen al
+final. Mientras dura, un letrero dice lo que es: «repaso de la última hora». Es un repaso acelerado de por dónde venía cada
+vuelo según sus horas; después, todo queda como estaba. En la tarjeta de la portada ocurre cada vez que entra a la vista;
+en `/vuelos`, al cargar. Con «reducir movimiento» no hay repaso.
+
+**Evidencia en producción.** La compilación y la verificación después del despliegue pasaron (04:58). En datosmexico.org, en
+la tarjeta de la portada: el 9 % del lienzo cambia en el primer medio segundo, el movimiento sigue hasta los 8.6 segundos y
+a los 10 ya está asentado; el letrero se ve mientras dura el repaso y se va. En `/vuelos`, la entrada arranca al cargar, con
+su letrero. Sin errores de página y sin desborde a lo ancho.
+
+**La marca de «apagado», vista.** A las 04:59 UTC el pulso ya dice de `aeronaves-entrega`: «…entregadas a quien las mira
+(apagado)», con su porqué en la fuente. Sigue «sin ventana».
+
+**El tablero nacional, en sus primeras tres horas.** 257 lecturas y 4,761 pedidos a los aeropuertos, con una sola falla, que
+se recuperó sola en la lectura siguiente: los 35 aeropuertos, leídos bien.
+
