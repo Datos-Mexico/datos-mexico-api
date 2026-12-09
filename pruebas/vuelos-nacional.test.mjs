@@ -100,9 +100,21 @@ describe("el tramo: la salida de un aeropuerto con la llegada en el otro", () =>
     assert.equal(enVuelo.length, 1);
     const [v] = enVuelo;
     assert.deepEqual([v.vuelo, v.vuelo_comercial, v.aerolinea.nombre, v.origen, v.destino, v.certeza], ["VIV683", "VB683", "VivaAerobús", "MMMY", "MMUN", "alta"]);
-    assert.deepEqual([v.despega_en, v.aterriza_en], [iso(T - 38 * M), iso(T + 75 * M)], "despega 12 minutos después de dejar la sala; aterriza 5 antes de la hora de llegada");
+    assert.deepEqual([v.despega_en, v.aterriza_en], [iso(T - 50 * M), iso(T + 75 * M)], "despegó a la hora que dijo su aeropuerto; aterriza 5 minutos antes de la hora corregida de su destino, que cuadra con la distancia");
     assert.deepEqual([v.salida.de, v.salida.tipo, v.salida.estatus, v.llegada.de, v.llegada.tipo, v.llegada.terminal], ["Monterrey", "esperada", "Despegó", "Cancún", "esperada", "2"]);
     assert.ok(v.km > 1400 && v.km < 1500);
+  });
+  test("manda la salida: una hora programada de llegada que no cuadra con la distancia no mueve el despegue", () => {
+    const { enVuelo: [v] } = tramos([
+      r({ estado: "en-vuelo", estatus: "Despegó", esperada: T - 50 * M }),
+      r({ aeropuerto: "MMUN", sentido: "llegada", otro: "MMMY", otro_nombre: "Monterrey", programada: T + 150 * M, estado: "programado", estatus: "A tiempo" }),
+    ], T);
+    assert.equal(v.despega_en, iso(T - 50 * M));
+    assert.ok(Math.abs(Date.parse(v.aterriza_en) - (T - 50 * M + duracionMs(v.km))) < 5_000, "aterriza cuando lo pide la distancia, no a la hora programada");
+  });
+  test("sin tablero de salida y con llegada programada: aterriza antes de esa hora, tanto como se midió en cada aeropuerto", () => {
+    const una = (aeropuerto) => Date.parse(tramos([r({ aeropuerto, sentido: "llegada", otro: "KDFW", programada: T + 60 * M })], T).enVuelo[0].aterriza_en);
+    assert.deepEqual([una("MMMX"), una("MMMY"), una("MMGL"), una("MMUN")].map((t) => (T + 60 * M - t) / M), [25, 12, 14, 7]);
   });
   test("si el destino dice que ya aterrizó, o el vuelo se canceló, no va en el aire", () => {
     const base = [r({ estado: "en-vuelo", esperada: T - 150 * M }), r({ aeropuerto: "MMUN", sentido: "llegada", otro: "MMMY", programada: T - 10 * M, estado: "aterrizo" })];

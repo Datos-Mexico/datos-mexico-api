@@ -3045,3 +3045,20 @@ por ahora, y aceptando que la posición de cada avión sea una estimación.
 - **Pendiente.** El visto bueno del CEO para fusionar y desplegar (crea la tabla `vuelos_mx_tableros`). La rama sale de
   `aeronaves/en-vivo` y lleva sus cambios; lo de la señal de las aeronaves queda apagado mientras no haya llave.
 
+## 2026-12-08 — El tablero nacional: medir para mejorar, y su entrada al Protocolo DPM (rama `vuelos/nacional`, sin fusionar)
+
+El CEO pidió mejorar la calidad en serio y que el dato entre al protocolo. Se midió antes de cambiar nada.
+
+- **Cuánto se equivoca la posición estimada.** Contra la posición real de 47 de esos vuelos: 140 km de mediana, y el dibujo
+  iba 5 minutos atrasado. La causa eran las horas, no la ruta: la hora programada de llegada va adelantada (32 minutos en el
+  AICM). Se cambió la cuenta para que mande la salida y la física del vuelo. Vuelto a medir con 46 vuelos: 116 km de mediana,
+  65 cuando el origen dijo que despegó, 58 con los dos tableros; sin atraso.
+- **Qué puede ser de clase.** Solo ASUR le pone hora a cada despegue y a cada aterrizaje. Se leyó Cancún y Mérida cada 30
+  segundos durante 45 minutos: 2 de 2 despegues y 2 de 5 aterrizajes se vieron dentro del minuto; los otros tres aterrizajes,
+  entre 2 y 9 minutos después de la hora que el tablero les puso. Entra al protocolo como `vuelos-asur-entrega`, medido de
+  extremo a extremo; la clase la fija el pulso, y con esos números será fuera de clase en las horas con un aviso tardío.
+- **Lo que se hizo.** Lectura cada 30 segundos donde hay un vuelo por salir o por llegar (solo mientras alguien mira), los
+  avisos de despegue y aterrizaje, su entrega por WebSocket y su reporte al pulso.
+- **Evidencia.** `npm test`: 285 pruebas, todas correctas (276 antes).
+- **Lo que sigue.** Aprender del archivo diario el camino de verdad de cada ruta, y medir cada noche el error del día.
+

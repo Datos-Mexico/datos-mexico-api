@@ -42,12 +42,39 @@ export const PUERTOS: Puerto[] = [
   P("gap", "MMLP", "LAP", "La Paz", "America/Mazatlan"), P("gap", "MMAS", "AGU", "Aguascalientes", CENTRO), P("gap", "MMLM", "LMM", "Los Mochis", "America/Mazatlan"), P("gap", "MMZO", "ZLO", "Manzanillo", CENTRO),
 ];
 export const puertoDe = (icao: string): Puerto | undefined => PUERTOS.find((p) => p.icao === icao);
-export const GRUPOS: Record<Grupo, { nombre: string; sitio: string; cada_ms: number; pedidos: number }> = {
-  aicm: { nombre: "Aeropuerto Internacional de la Ciudad de México", sitio: "https://www.aicm.com.mx/pasajeros/vuelos", cada_ms: 5 * MIN, pedidos: 0 },
-  asur: { nombre: "Grupo Aeroportuario del Sureste (ASUR)", sitio: "https://www.asur.com.mx/busca-tu-vuelo-0", cada_ms: 3 * MIN, pedidos: 4 },
-  oma: { nombre: "Grupo Aeroportuario del Centro Norte (OMA)", sitio: "https://www.oma.aero/", cada_ms: 3 * MIN, pedidos: 2 },
-  gap: { nombre: "Grupo Aeroportuario del Pacífico (GAP)", sitio: "https://www.aeropuertosgap.com.mx/", cada_ms: 10 * MIN, pedidos: 12 },
+/** Cada cuánto se vuelve a leer un aeropuerto mientras alguien mira: `activo_ms` si tiene un vuelo por salir o por llegar en
+ *  la media hora de alrededor; `cada_ms` si no. `pedidos` es lo más que cuesta leerlo una vez. */
+export const GRUPOS: Record<Grupo, { nombre: string; sitio: string; cada_ms: number; activo_ms: number; pedidos: number }> = {
+  aicm: { nombre: "Aeropuerto Internacional de la Ciudad de México", sitio: "https://www.aicm.com.mx/pasajeros/vuelos", cada_ms: 5 * MIN, activo_ms: 5 * MIN, pedidos: 0 },
+  asur: { nombre: "Grupo Aeroportuario del Sureste (ASUR)", sitio: "https://www.asur.com.mx/busca-tu-vuelo-0", cada_ms: 3 * MIN, activo_ms: MIN / 2, pedidos: 4 },
+  oma: { nombre: "Grupo Aeroportuario del Centro Norte (OMA)", sitio: "https://www.oma.aero/", cada_ms: 3 * MIN, activo_ms: MIN, pedidos: 2 },
+  gap: { nombre: "Grupo Aeroportuario del Pacífico (GAP)", sitio: "https://www.aeropuertosgap.com.mx/", cada_ms: 10 * MIN, activo_ms: 10 * MIN, pedidos: 12 },
 };
+/** ¿Está pasando algo en ese aeropuerto? Un vuelo que todavía no sale o no llega, con su hora a menos de 25 minutos. */
+export const activo = (renglones: Renglon[], ahoraMs: number) => renglones.some((r) => r.estado !== "cancelado" && r.estado !== (r.sentido === "salida" ? "en-vuelo" : "aterrizo") && Math.abs((r.esperada ?? r.programada) - ahoraMs) <= 25 * MIN);
+
+// ── Los avisos: un vuelo que su aeropuerto acaba de dar por despegado o por aterrizado ─────────────────────────────────────
+
+export type Aviso = {
+  tipo: "despego" | "aterrizo"; vuelo: string; vuelo_comercial: string | null; aerolinea: string | null;
+  aeropuerto: string; otro: string | null; otro_nombre: string;
+  /** La hora que el tablero le pone al despegue o al aterrizaje, si la da (ASUR); si no, `null`. */
+  hora: string | null;
+  /** La lectura que lo vio, y la anterior, en la que todavía no: el cambio ocurrió entre las dos. */
+  visto_en: string; anterior_en: string;
+};
+const claveRenglon = (r: Renglon) => `${r.sentido}|${r.linea ?? norma(r.linea_nombre ?? "")}|${r.numero}|${r.programada}`;
+/** Lo que cambió entre dos lecturas del mismo aeropuerto. Un vuelo que aparece ya despegado no es un aviso: nadie lo vio cambiar. */
+export function avisosDe(antes: Renglon[], despues: Renglon[], anteriorMs: number, vistoMs: number): Aviso[] {
+  const previo = new Map(antes.map((r) => [claveRenglon(r), r])), out: Aviso[] = [];
+  for (const r of despues) {
+    const a = previo.get(claveRenglon(r)), fin = r.sentido === "salida" ? "en-vuelo" : "aterrizo";
+    if (!a || a.estado === fin || r.estado !== fin) continue;
+    const linea = r.linea ? TABLAS_AEREAS.aerolineas[r.linea] : undefined, conHora = puertoDe(r.aeropuerto)?.grupo === "asur";
+    out.push({ tipo: r.sentido === "salida" ? "despego" : "aterrizo", vuelo: r.linea ? `${r.linea}${r.numero}` : `${r.linea_nombre ?? ""} ${r.numero}`.trim(), vuelo_comercial: linea?.[1] ? `${linea[1]}${r.numero}` : null, aerolinea: linea?.[0] ?? r.linea_nombre, aeropuerto: r.aeropuerto, otro: r.otro, otro_nombre: r.otro_nombre, hora: conHora ? new Date(r.esperada ?? r.programada).toISOString() : null, visto_en: new Date(vistoMs).toISOString(), anterior_en: new Date(anteriorMs).toISOString() });
+  }
+  return out;
+}
 
 // ── Las horas: cada tablero escribe en la hora de su aeropuerto, sin decir cuál es ──────────────────────────────────────────
 
@@ -259,14 +286,29 @@ export async function leerPuerto(p: Puerto, ahoraMs: number, pedir: typeof fetch
 
 // ── El tramo: la salida de un aeropuerto y la llegada en el otro, juntas ──────────────────────────────────────────────────
 
-const RODAJE_MS = 12 * MIN;       // de que el vuelo deja la sala a que despega: lo usual
-const LLEGADA_MS = 5 * MIN;       // de que aterriza a la hora que el tablero da como llegada
+// Las cuentas del tramo salen de medir: el 8 de diciembre de 2026 se comparó lo que decían los tableros con dónde iban de verdad
+// 45 de esos vuelos (la posición que transmitía cada aeronave). Lo que se vio:
+//   - En crucero van a 802 km/h sobre el suelo (mediana; de 773 a 841 la mitad de ellos).
+//   - La hora corregida de ASUR en un vuelo «despegado» es la del despegue (mediana 0 minutos). En el AICM, el avión despega
+//     unos 9 minutos después de que el tablero lo da por «cerrado». Donde solo hay hora programada, unos 12 después de ella.
+//   - La hora **programada** de llegada va muy por delante del aterrizaje: 32 minutos en el AICM, 12 a 14 en Monterrey y
+//     Tijuana, 7 en Cancún. La corregida de ASUR sí es la del aterrizaje (5 minutos después).
+// Por eso manda la salida y la física del vuelo, no la hora programada de llegada.
+const RODAJE_MS = 12 * MIN;       // de la hora programada de salida al despegue, cuando el tablero no da otra
+const RODAJE_CERRADO_MS = 9 * MIN; // en el AICM: de que el tablero lo da por cerrado a que despega
 const GRACIA_MS = 25 * MIN;       // un vuelo que ya debía haber salido y su tablero aún no lo dice: pasado esto, se da por salido
 const ESPERA_MS = 15 * MIN;       // uno que ya debía haber llegado y el tablero de destino aún no lo dice: se le espera esto
-/** Cuánto dura en el aire un vuelo de esa distancia: un cuarto de hora de subir y bajar, y el resto a 820 km/h. */
-export const duracionMs = (km: number) => 15 * MIN + (km / 820) * HORA;
+/** Cuántos minutos antes de la hora programada de llegada aterriza de verdad un vuelo, según el aeropuerto. */
+const HOLGURA_MS: Record<Grupo, number> = { aicm: 25 * MIN, oma: 12 * MIN, gap: 14 * MIN, asur: 7 * MIN };
+/** Cuánto dura en el aire un vuelo de esa distancia: 20 minutos de subir, bajar y acomodarse para aterrizar, y el resto a 800 km/h. */
+export const duracionMs = (km: number) => 20 * MIN + (km / 800) * HORA;
 
-export type Dicho = { hora: string; de: string; tipo: "programada" | "esperada" | "calculada"; estatus: string | null; terminal: string | null; sala: string | null; banda: string | null };
+export type Dicho = {
+  /** La hora que vale: la corregida si el tablero la da; si no, la programada. */
+  hora: string; de: string; tipo: "programada" | "esperada" | "calculada";
+  programada: string; esperada: string | null; estado: Estado;
+  estatus: string | null; terminal: string | null; sala: string | null; banda: string | null;
+};
 export type Tramo = {
   id: string; vuelo: string; vuelo_comercial: string | null; aerolinea: { codigo: string; nombre: string; iata: string | null } | null; numero: string;
   origen: string; destino: string; km: number;
@@ -277,7 +319,7 @@ export type Tramo = {
   /** `alta`: el aeropuerto de origen dice que despegó. `media`: se dedujo de las horas. */
   certeza: "alta" | "media";
 };
-const dicho = (r: Renglon): Dicho => ({ hora: new Date(r.esperada ?? r.programada).toISOString(), de: puertoDe(r.aeropuerto)?.nombre ?? r.aeropuerto, tipo: r.esperada !== null ? "esperada" : "programada", estatus: r.estatus || null, terminal: r.terminal, sala: r.sala, banda: r.banda });
+const dicho = (r: Renglon): Dicho => ({ hora: new Date(r.esperada ?? r.programada).toISOString(), de: puertoDe(r.aeropuerto)?.nombre ?? r.aeropuerto, tipo: r.esperada !== null ? "esperada" : "programada", programada: new Date(r.programada).toISOString(), esperada: r.esperada !== null ? new Date(r.esperada).toISOString() : null, estado: r.estado, estatus: r.estatus || null, terminal: r.terminal, sala: r.sala, banda: r.banda });
 
 /** De todos los renglones, los vuelos que según sus tableros van en el aire en `ahoraMs`, cada uno con su tramo. */
 export function tramos(renglones: Renglon[], ahoraMs: number): { enVuelo: Tramo[]; sinUbicar: number; porSalir: number; demorados: number } {
@@ -296,15 +338,20 @@ export function tramos(renglones: Renglon[], ahoraMs: number): { enVuelo: Tramo[
     const a = fichaAeropuerto(origen), b = fichaAeropuerto(destino);
     if (!a || !b || origen === destino) return;
     const km = distanciaKm(a, b), dura = duracionMs(km);
-    const deja = s ? s.esperada ?? s.programada : null, llega = l ? l.esperada ?? l.programada : null;
-    let despega = deja !== null ? deja + (s!.aeropuerto === "MMMX" && s!.estado === "en-vuelo" ? RODAJE_MS / 2 : RODAJE_MS) : llega! - LLEGADA_MS - dura;
-    let aterriza = llega !== null ? llega - LLEGADA_MS : despega + dura;
-    // Si las dos horas no cuadran con la distancia (un tablero atrasado, una escala), manda la del aeropuerto al que va.
-    if (deja !== null && llega !== null && (aterriza - despega < dura * 0.6 || aterriza - despega > dura * 1.8)) despega = aterriza - dura;
+    const deja = s ? s.esperada ?? s.programada : null, despego = s?.estado === "en-vuelo";
+    // Cuándo despegó. Si su aeropuerto lo dijo, esa hora (más el rodaje, en el AICM); si no, la programada más el rodaje.
+    const despegaPorSalida = s === null ? null : despego && s.esperada !== null ? s.esperada + (s.aeropuerto === "MMMX" ? RODAJE_CERRADO_MS : 0) : deja! + RODAJE_MS;
+    // Cuándo aterriza, según su destino: la hora corregida es la del aterrizaje; la programada va adelantada, y se le quita la holgura.
+    const aterrizaPorLlegada = l === null ? null : l.esperada !== null ? l.esperada - 5 * MIN : l.programada - HOLGURA_MS[puertoDe(l.aeropuerto)?.grupo ?? "oma"];
+    let despega: number, aterriza: number;
+    if (despegaPorSalida !== null) {
+      // Manda la salida: aterriza cuando lo pide la distancia. Si el destino dio una hora corregida que cuadra, se le cree a esa.
+      despega = despegaPorSalida; aterriza = despega + dura;
+      if (l && l.esperada !== null && Math.abs(aterrizaPorLlegada! - aterriza) < 25 * MIN) aterriza = aterrizaPorLlegada!;
+    } else { aterriza = aterrizaPorLlegada!; despega = aterriza - dura; }
     if (l?.estado === "aterrizo") return;                                  // el destino dice que ya llegó
     // Demorado y sin hora nueva: no se sabe cuándo sale ni cuándo llega, y no se inventa.
     if ((s?.estado === "demorado" && s.esperada === null) || (!s && l?.estado === "demorado" && l.esperada === null)) { demorados++; return; }
-    const despego = s?.estado === "en-vuelo";
     // Sigue en su aeropuerto. ASUR y el AICM dicen cuándo sale cada vuelo: mientras no lo digan, no salió. OMA y GAP no siempre
     // lo dicen: pasados 25 minutos de su hora, se da por salido.
     const avisa = s ? ["asur", "aicm"].includes(puertoDe(s.aeropuerto)?.grupo ?? "") : false;
@@ -338,48 +385,79 @@ export function tramos(renglones: Renglon[], ahoraMs: number): { enVuelo: Tramo[
 
 // ── La custodia: lo último que se leyó de cada aeropuerto, y a cuáles les toca ─────────────────────────────────────────────
 
-export type Tablero = { aeropuerto: string; grupo: Grupo; pedido_en: string | null; leido_en: string | null; ok: number; detalle: string | null; renglones: string | null };
+export type Tablero = { aeropuerto: string; grupo: Grupo; pedido_en: string | null; proxima_en: string | null; leido_en: string | null; ok: number; detalle: string | null; renglones: string | null };
 const iso = (ms: number) => new Date(ms).toISOString();
 
-/** Aparta los aeropuertos cuyo tablero ya está viejo, sin pasar de `tope` pedidos, y los lee. Dos pedidos a la vez no apartan
- *  el mismo aeropuerto: el que llega segundo ya lo encuentra apartado. */
-export async function refrescar(env: Env, ahoraMs: number, tope = 36, pedir?: typeof fetch): Promise<{ leidos: string[]; fallas: string[] }> {
+/** Aparta los aeropuertos a los que ya les toca, sin pasar de `tope` pedidos, y los lee. Dos pedidos a la vez no apartan el
+ *  mismo aeropuerto: el que llega segundo ya lo encuentra apartado. Devuelve además los avisos: lo que cambió en cada uno. */
+export async function refrescar(env: Env, ahoraMs: number, tope = 40, pedir?: typeof fetch): Promise<{ leidos: string[]; fallas: string[]; avisos: Aviso[]; pedidos: number }> {
   const db = env.DB_PLATAFORMA;
-  const actuales = new Map((await db.prepare("SELECT aeropuerto, pedido_en FROM vuelos_mx_tableros").all<{ aeropuerto: string; pedido_en: string | null }>()).results.map((t) => [t.aeropuerto, t.pedido_en]));
-  const tocan = PUERTOS.filter((p) => p.grupo !== "aicm").map((p) => ({ p, pedido: actuales.get(p.icao) ?? null })).filter(({ p, pedido }) => !pedido || ahoraMs - Date.parse(pedido) >= GRUPOS[p.grupo].cada_ms).sort((a, b) => (a.pedido ?? "").localeCompare(b.pedido ?? ""));
+  const actuales = new Map((await db.prepare("SELECT aeropuerto, pedido_en, proxima_en FROM vuelos_mx_tableros").all<{ aeropuerto: string; pedido_en: string | null; proxima_en: string | null }>()).results.map((t) => [t.aeropuerto, t]));
+  // Les toca a los que nunca se han leído y a los que ya pasaron su hora; y uno apartado hace más de un minuto sin terminar se suelta.
+  const tocan = PUERTOS.filter((p) => p.grupo !== "aicm").map((p) => ({ p, t: actuales.get(p.icao) ?? null }))
+    .filter(({ t }) => !t || !t.proxima_en || (Date.parse(t.proxima_en) <= ahoraMs && (!t.pedido_en || ahoraMs - Date.parse(t.pedido_en) >= 20_000)))
+    // Primero los que se leen más seguido (un aeropuerto con vuelos saliendo no espera a uno que se lee cada diez minutos);
+    // entre iguales, el que lleva más tiempo esperando.
+    .sort((a, b) => GRUPOS[a.p.grupo].activo_ms - GRUPOS[b.p.grupo].activo_ms || (a.t?.proxima_en ?? "").localeCompare(b.t?.proxima_en ?? ""));
   const elegidos: Puerto[] = []; let cupo = tope;
-  for (const { p, pedido } of tocan) {
+  for (const { p, t } of tocan) {
     if (GRUPOS[p.grupo].pedidos > cupo) continue;
-    const r = pedido === null
+    const r = t === null
       ? await db.prepare("INSERT OR IGNORE INTO vuelos_mx_tableros (aeropuerto, grupo, pedido_en, ok) VALUES (?, ?, ?, 0)").bind(p.icao, p.grupo, iso(ahoraMs)).run()
-      : await db.prepare("UPDATE vuelos_mx_tableros SET pedido_en = ? WHERE aeropuerto = ? AND pedido_en = ?").bind(iso(ahoraMs), p.icao, pedido).run();
+      : await db.prepare("UPDATE vuelos_mx_tableros SET pedido_en = ? WHERE aeropuerto = ? AND pedido_en IS ?").bind(iso(ahoraMs), p.icao, t.pedido_en).run();
     if ((r.meta?.changes ?? 0) === 1) { elegidos.push(p); cupo -= GRUPOS[p.grupo].pedidos; }
   }
-  const leidos: string[] = [], fallas: string[] = [];
+  const leidos: string[] = [], fallas: string[] = [], avisos: Aviso[] = []; let total = 0;
   // Un aeropuerto de cada grupo a la vez: nunca dos pedidos juntos al mismo sitio.
   await Promise.all((["asur", "oma", "gap"] as const).map(async (g) => {
     for (const p of elegidos.filter((x) => x.grupo === g)) {
+      const antes = await db.prepare("SELECT leido_en, renglones FROM vuelos_mx_tableros WHERE aeropuerto = ?").bind(p.icao).first<{ leido_en: string | null; renglones: string | null }>();
       try {
-        const { renglones, pedidos } = await leerPuerto(p, Date.now(), pedir);
-        await db.prepare("UPDATE vuelos_mx_tableros SET leido_en = ?, ok = 1, detalle = ?, renglones = ? WHERE aeropuerto = ?").bind(iso(Date.now()), `${renglones.length} vuelos en ${pedidos} pedidos`, JSON.stringify(renglones), p.icao).run();
+        const { renglones, pedidos } = await leerPuerto(p, Date.now(), pedir), visto = Date.now();
+        total += pedidos;
+        // Solo es un aviso si la lectura anterior es reciente: entre dos lecturas de hace una hora cabe cualquier cosa.
+        if (antes?.renglones && antes.leido_en && visto - Date.parse(antes.leido_en) <= 4 * MIN) avisos.push(...avisosDe(JSON.parse(antes.renglones) as Renglon[], renglones, Date.parse(antes.leido_en), visto));
+        // La cuenta va desde que se apartó, no desde que terminó de leerse: así el latido siguiente lo encuentra a tiempo.
+        const proxima = ahoraMs + (activo(renglones, visto) ? GRUPOS[g].activo_ms : GRUPOS[g].cada_ms) - 2_000;
+        await db.prepare("UPDATE vuelos_mx_tableros SET leido_en = ?, proxima_en = ?, ok = 1, detalle = ?, renglones = ? WHERE aeropuerto = ?").bind(iso(visto), iso(proxima), `${renglones.length} vuelos en ${pedidos} pedidos`, JSON.stringify(renglones), p.icao).run();
         leidos.push(p.iata);
       } catch (e) {
         const detalle = String(e instanceof Error ? e.message : e).slice(0, 200);
-        await db.prepare("UPDATE vuelos_mx_tableros SET ok = 0, detalle = ? WHERE aeropuerto = ?").bind(detalle, p.icao).run();
+        await db.prepare("UPDATE vuelos_mx_tableros SET ok = 0, proxima_en = ?, detalle = ? WHERE aeropuerto = ?").bind(iso(Date.now() + GRUPOS[g].cada_ms), detalle, p.icao).run();
         fallas.push(`${p.iata}: ${detalle}`);
       }
     }
   }));
-  return { leidos, fallas };
+  return { leidos, fallas, avisos, pedidos: total };
 }
 
 /** Todo lo que se tiene: los renglones de cada aeropuerto leído hace menos de `vigenciaMs`, más el AICM de sus últimas seis horas. */
 export async function renglonesVigentes(env: Env, ahoraMs: number, vigenciaMs = 30 * MIN): Promise<{ renglones: Renglon[]; tableros: Tablero[] }> {
   const db = env.DB_PLATAFORMA;
-  const tableros = (await db.prepare("SELECT aeropuerto, grupo, pedido_en, leido_en, ok, detalle, renglones FROM vuelos_mx_tableros").all<Tablero>()).results;
+  const tableros = (await db.prepare("SELECT aeropuerto, grupo, pedido_en, proxima_en, leido_en, ok, detalle, renglones FROM vuelos_mx_tableros").all<Tablero>()).results;
   const renglones: Renglon[] = [];
   for (const t of tableros) if (t.renglones && t.leido_en && ahoraMs - Date.parse(t.leido_en) <= vigenciaMs) renglones.push(...(JSON.parse(t.renglones) as Renglon[]));
   const aicm = (await db.prepare("SELECT programado, sentido, vuelo, aerolinea, ciudad, terminal, sala, estatus, estatus_desde, en_tablero FROM vuelos_aicm WHERE programado >= ? AND programado <= ?").bind(iso(ahoraMs - 6 * HORA), iso(ahoraMs + 3 * HORA)).all<FilaAicm>()).results;
   renglones.push(...renglonesAicm(aicm));
   return { renglones, tableros };
 }
+
+export const AVISO_ESTIMACION = "La posición de un vuelo en un mapa hecho con estos datos es una estimación: ningún tablero dice dónde va un avión. Aquí va de dónde salió, a dónde va y a qué hora lo dicen sus aeropuertos; el vuelo se dibuja sobre el camino más corto entre los dos, entre la hora en que despegó y la hora en que se le espera. No es su posición real.";
+
+/** El tablero nacional como se publica: los vuelos en el aire, los aeropuertos que nombran y de cuándo es cada tablero. */
+export async function estadoNacional(env: Env, ahoraMs: number) {
+  const { renglones, tableros } = await renglonesVigentes(env, ahoraMs);
+  const { enVuelo, sinUbicar, porSalir, demorados } = tramos(renglones, ahoraMs);
+  const aeropuertos: Record<string, { iata: string | null; nombre: string; ciudad: string | null; pais: string | null; lat: number; lon: number }> = {};
+  for (const t of enVuelo) for (const i of [t.origen, t.destino]) if (!aeropuertos[i]) { const a = fichaAeropuerto(i); if (a) { const { icao: _, ...resto } = a; aeropuertos[i] = resto; } }
+  const porPuerto = new Map(tableros.map((t) => [t.aeropuerto, t]));
+  return {
+    ahora: iso(ahoraMs), aviso: AVISO_ESTIMACION,
+    fuentes: (Object.entries(GRUPOS) as [Grupo, (typeof GRUPOS)[Grupo]][]).map(([grupo, g]) => ({ grupo, nombre: g.nombre, sitio: g.sitio, aeropuertos: PUERTOS.filter((p) => p.grupo === grupo).length })),
+    totales: { en_vuelo: enVuelo.length, por_salir: porSalir, demorados_sin_hora: demorados, renglones: renglones.length, sin_ubicar: sinUbicar },
+    vuelos: enVuelo, aeropuertos,
+    tableros: PUERTOS.map((p) => { const t = porPuerto.get(p.icao); return { aeropuerto: p.icao, iata: p.iata, nombre: p.nombre, grupo: p.grupo, leido_en: p.grupo === "aicm" ? null : t?.leido_en ?? null, ok: p.grupo === "aicm" ? true : t?.ok === 1, detalle: p.grupo === "aicm" ? "lo custodia el observatorio cada 5 minutos (/api/v1/vuelos/aicm)" : t?.detalle ?? null }; }),
+  };
+}
+export type EstadoNacional = Awaited<ReturnType<typeof estadoNacional>>;
+

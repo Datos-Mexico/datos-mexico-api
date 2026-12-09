@@ -71,7 +71,9 @@ import { EcobiciAhora, EcobiciEstacion, EcobiciSerie } from "./ecobici/endpoints
 import { BarcosVeracruzAhora, BarcosVeracruzEscalas, BarcosVeracruzMuelles, BarcosVeracruzProgramados, BarcosVeracruzResumen } from "./barcos/endpoints";
 import { BarcosRadarImagen, BarcosRadarPasada, BarcosRadarPasadas } from "./barcos/radar-endpoints";
 import { VuelosAicmAhora, VuelosAicmDia, VuelosAicmVuelo } from "./vuelos/endpoints";
-import { VuelosMexico } from "./vuelos/nacional-endpoints";
+import { VuelosComprobacionEntrega, VuelosEntrega, VuelosEntregaMinutos, VuelosMexico } from "./vuelos/nacional-endpoints";
+import { VuelosEnVivo, conectarVuelos } from "./vuelos/envivo";
+import { reportarVuelosEntrega } from "./vuelos/pulso";
 import { cicloDelMinuto } from "./fuentes/molde";
 import { refrescarClima, CLIMA_CADA_MIN } from "./clima/refresco";
 import { ErrorHttp, respuestaError } from "./lib/errores";
@@ -116,6 +118,8 @@ export type Env = {
   ADSB_LOL_SIN_LLAVE?: string;
   /** Entrega en vivo del clima (Durable Object con WebSockets en hibernación). */
   CLIMA_EN_VIVO: DurableObjectNamespace<ClimaEnVivo>;
+  /** El tablero nacional de vuelos en vivo: lee los tableros solo mientras alguien mira y entrega cada aviso por WebSocket. */
+  VUELOS_EN_VIVO: DurableObjectNamespace<VuelosEnVivo>;
   /** Aeronaves en vivo: lee la fuente solo mientras alguien mira y entrega cada lectura por WebSocket. */
   AERONAVES_EN_VIVO: DurableObjectNamespace<AeronavesEnVivo>;
   DATOS: R2Bucket;
@@ -483,6 +487,18 @@ openapi.get("/api/v1/barcos/veracruz/radar", BarcosRadarPasadas);
 openapi.get("/api/v1/barcos/veracruz/radar/:pasada", BarcosRadarPasada);
 openapi.get("/api/v1/barcos/veracruz/radar/:pasada/imagen", BarcosRadarImagen);
 openapi.get("/api/v1/vuelos/mexico", VuelosMexico);
+openapi.get("/api/v1/vuelos/entrega", VuelosEntrega);
+openapi.get("/api/v1/vuelos/entrega/minutos", VuelosEntregaMinutos);
+openapi.get("/api/v1/vuelos/comprobacion/entrega", VuelosComprobacionEntrega);
+// El tablero nacional en vivo: WebSocket hacia su objeto durable, solo desde las páginas del observatorio (y desarrollo local).
+app.get("/api/v1/vuelos/en-vivo", async (c) => {
+  if (c.req.header("upgrade")?.toLowerCase() !== "websocket") return respuestaError(426, "Se espera una conexión WebSocket");
+  let host = "";
+  try { host = new URL(c.req.header("origin") ?? "").hostname; } catch { /* sin origen */ }
+  const permitido = host === "datosmexico.org" || host.endsWith(".datosmexico.org") || host.endsWith(".workers.dev") || host === "localhost" || host === "127.0.0.1";
+  if (!permitido) return respuestaError(403, "Origen no permitido para la entrega en vivo");
+  return conectarVuelos(c.env, c.req.raw);
+});
 openapi.get("/api/v1/vuelos/aicm", VuelosAicmAhora);
 openapi.get("/api/v1/vuelos/aicm/dia", VuelosAicmDia);
 openapi.get("/api/v1/vuelos/aicm/vuelo/:vuelo", VuelosAicmVuelo);
@@ -583,7 +599,7 @@ app.onError(async (err, c) => {
 });
 
 // El objeto durable de la entrega en vivo del clima se exporta desde el módulo principal (wrangler.jsonc → durable_objects).
-export { ClimaEnVivo, AeronavesEnVivo };
+export { ClimaEnVivo, AeronavesEnVivo, VuelosEnVivo };
 
 // El worker atiende HTTP y, cada minuto, el pulso del Protocolo DPM (wrangler.jsonc → triggers.crons).
 export default {
@@ -606,6 +622,8 @@ export default {
     // Fuentes en vivo del molde: cada una en su propio hilo, porque una cadencia de menos de un minuto espera dentro del
     // disparo y no debe atrasar la evaluación del pulso. El ciclo nunca lanza.
     for (const f of FUENTES) ctx.waitUntil(cicloDelMinuto(env, f, ahora).then((r) => { if (r.intentos || r.pulso.startsWith("declarado")) console.log("fuente", JSON.stringify(r)); }).catch((e) => console.error("fuente", f.ficha.dato, e)));
+    // Avisos de vuelos: los minutos con entregas que su objeto durable ya cerró. Sin nadie mirando no hay nada que reportar.
+    ctx.waitUntil(reportarVuelosEntrega(env, ahora).then((p) => { if (p !== "nada que reportar") console.log("vuelos en vivo pulso", p); }).catch((e) => console.error("vuelos en vivo pulso", e)));
     // Aeronaves en vivo: los minutos con entregas que su objeto durable ya cerró. Sin nadie mirando no hay nada que reportar.
     ctx.waitUntil(reportarAeronavesEntrega(env, ahora).then((p) => { if (p !== "nada que reportar") console.log("aeronaves en vivo pulso", p); }).catch((e) => console.error("aeronaves en vivo pulso", e)));
     // La malla va aparte: sus pedidos a la NOAA tardan segundos y no deben atrasar la evaluación del pulso.
