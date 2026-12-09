@@ -3226,3 +3226,12 @@ dato; quitarlo es borrar su fila a mano, y eso no se hizo. Pendiente: que el CEO
 **Sin medir.** Un arranque en frío completo del tablero nacional con el reparto nuevo: cada vez que se intentó había alguien
 mirando.
 
+## 2026-12-09 — El arranque en frío del tablero nacional, medido
+
+Quedaba sin medir. A las 03:16 UTC nadie miraba desde hacía cinco minutos y medio y los 34 aeropuertos estaban vencidos
+(ASUR y OMA, leídos hacía 6 minutos; GAP, hacía 10 u 11). Un navegador de verdad abrió la portada y bajó a la tarjeta de
+vuelos a las 03:16:11. Según `vuelos_mx_tableros`: OMA quedó leído desde las 03:16:17 y ASUR desde las 03:16:19, en la primera
+lectura; cuatro aeropuertos de GAP, a las 03:16:48, en la segunda; los otros ocho, entre las 03:17:11 y las 03:17:14, en la
+tercera. **Los 34, en 63 segundos y tres lecturas**, como en la prueba. Con el reparto anterior, el primer llenado de GAP
+había tardado ocho minutos.
+
