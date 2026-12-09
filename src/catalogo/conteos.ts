@@ -7,7 +7,12 @@
 //
 // - Si lo guardado sigue vigente, se responde con eso: una sola consulta.
 // - Si ya venció, se responde con eso mismo y se vuelve a contar después de responder. La respuesta dice de cuándo es.
-// - Si no hay nada guardado (la primera vez), se cuenta en ese momento, todos los conjuntos a la vez.
+// - Si no hay nada guardado (la primera vez), se cuenta en ese momento, un conjunto tras otro, y cada uno queda guardado
+//   en cuanto termina.
+//
+// Nunca se cuenta todo de golpe. En producción, contar los quince conjuntos a la vez (311 tablas, 62 millones de filas)
+// sobrecargó las bases y la consulta falló dos veces antes de salir. Por eso, de lo vencido se vuelve a contar un solo
+// conjunto por consulta: el que más lo necesita.
 //
 // Vigencia: diez minutos para lo que cambia cada minuto (los conjuntos que viven en la base de la plataforma) y un día para
 // lo demás, que solo cambia cuando se carga una edición nueva.
@@ -50,16 +55,20 @@ async function guardar(env: Env, d: DatasetDef, c: Conteo): Promise<void> {
  */
 export async function conteos(env: Env, datasets: DatasetDef[], ahoraMs: number, despues: (p: Promise<unknown>) => void): Promise<Map<string, Conteo>> {
   const guardados = new Map((await filas<Guardado>(env.DB_PLATAFORMA, "SELECT dataset, contado_en, datos, refrescando_en FROM catalogo_conteos")).map((r) => [r.dataset, r]));
-  const out = new Map<string, Conteo>();
-  await Promise.all(datasets.map(async (d) => {
+  const out = new Map<string, Conteo>(), vencidos: { d: DatasetDef; g: Guardado; atraso: number }[] = [];
+  for (const d of datasets) {
     const g = guardados.get(d.clave);
-    if (!g) { const c = await contar(env, d, ahoraMs); await guardar(env, d, c); out.set(d.clave, c); return; }
+    if (!g) { const c = await contar(env, d, ahoraMs); await guardar(env, d, c); out.set(d.clave, c); continue; }
     out.set(d.clave, { ...(JSON.parse(g.datos) as Pick<Conteo, "tablas" | "corte">), contado_en: g.contado_en });
-    if (ahoraMs - Date.parse(g.contado_en) <= vigenciaMs(d)) return;
-    // Vencido: se responde con lo guardado y se vuelve a contar después. Uno solo a la vez: lo cuenta quien logra apartarlo.
-    if (g.refrescando_en && ahoraMs - Date.parse(g.refrescando_en) < SOLTAR_MS) return;
-    const r = await env.DB_PLATAFORMA.prepare("UPDATE catalogo_conteos SET refrescando_en = ? WHERE dataset = ? AND refrescando_en IS ?").bind(iso(ahoraMs), d.clave, g.refrescando_en).run();
-    if ((r.meta?.changes ?? 0) === 1) despues(contar(env, d, Date.now()).then((n) => guardar(env, d, n)).catch(() => null));
-  }));
+    const atraso = (ahoraMs - Date.parse(g.contado_en)) / vigenciaMs(d);
+    if (atraso > 1 && !(g.refrescando_en && ahoraMs - Date.parse(g.refrescando_en) < SOLTAR_MS)) vencidos.push({ d, g, atraso });
+  }
+  // De lo vencido, uno por consulta: el que lleva más tiempo vencido para lo que dura su vigencia. Lo cuenta quien logra
+  // apartarlo, así que varias consultas a la vez no lo cuentan dos veces.
+  const v = vencidos.sort((a, b) => b.atraso - a.atraso)[0];
+  if (v) {
+    const r = await env.DB_PLATAFORMA.prepare("UPDATE catalogo_conteos SET refrescando_en = ? WHERE dataset = ? AND refrescando_en IS ?").bind(iso(ahoraMs), v.d.clave, v.g.refrescando_en).run();
+    if ((r.meta?.changes ?? 0) === 1) despues(contar(env, v.d, Date.now()).then((n) => guardar(env, v.d, n)).catch(() => null));
+  }
   return out;
 }
