@@ -3278,3 +3278,20 @@ consulta, el que más lo necesita. Lo demás se responde con lo guardado, que di
 **Sin ver todavía.** `aeronaves-entrega` se declara una vez por hora, en el minuto 27: su marca de «apagado» aparece en el
 pulso a partir de las 04:27 UTC.
 
+## 2026-12-09 — El catálogo, corregido y medido en producción
+
+**En `main` y en producción.** 03:32 UTC: fusionado `#54` (`0c43502`); el repositorio no tiene checks. 304 pruebas sobre el
+commit de `main` y `npm run deploy`: versión `e8693999` (la anterior, `57c47285`).
+
+**Evidencia.** El catálogo responde 200 en 0.13 a 0.8 segundos (antes, de 9 a 16), con los quince conjuntos. Las rutas de
+vuelos, el tablero del AICM, las fuentes, el pulso, clima, aeronaves, barcos y el conector responden 200; las lecturas
+automáticas, sin una falla en la última hora.
+
+**El recuento de lo vencido, visto.** Sismos y clima, que cambian cada minuto, vencieron a las 03:39:31. La consulta de las
+03:39:42 respondió con lo guardado y volvió a contar solo sismos (03:39:43); la de las 03:39:51, solo clima; la de las
+03:39:59 ya traía las dos cuentas nuevas (clima pasó de 303,535 a 303,540 filas). El DENUE, con 22 millones de filas, no se
+tocó: sus cuentas valen un día.
+
+**Sin ver todavía.** La marca de «apagado» de `aeronaves-entrega` en el pulso: se declara en el minuto 27 de cada hora, así
+que aparece a partir de las 04:27 UTC. Y el recuento de un conjunto grande al vencer su día.
+
