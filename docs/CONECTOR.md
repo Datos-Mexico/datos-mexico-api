@@ -73,10 +73,14 @@ pedido no hay más de 20 mil en todo el país, ese tope no se puede alcanzar y s
 más, se busca primero a 2 kilómetros como mucho, y el radio solo crece si ahí no hubo suficientes. De la actividad más
 abundante del país hay 4,754 establecimientos a 5 kilómetros del Zócalo: lejos del tope.
 
-**Lo que sigue lento, y no es del conector.** La ruta pública, cuando se le pide sin código exacto (un código corto, solo un
-nombre o nada), todavía recorre todo el directorio: unos dos segundos por pedido, y varias seguidas la dejan sin responder
-unos segundos. La base del directorio leyó 972 millones de filas en 24 horas para 1,751 consultas. Lo arreglaría un segundo
-índice, por posición; no se hizo.
+**Lo que sigue lento, y no es del conector.** La ruta pública de cercanía, cuando se le pide sin código exacto (un código
+corto, solo un nombre o nada), todavía recorre todo el directorio. Pero casi nadie la pide así: en siete días, 11 de las
+consultas más pesadas, menos del 1 % de las filas leídas. Lo que carga la base del directorio es otra ruta, la del listado
+(`/api/v1/denue/unidades`): buscar por nombre (`q`) y por código corto (`codigo_act` de menos de seis dígitos) recorre los
+6.1 millones de filas, dos veces por pedido (la cuenta y la página). Medido el 8 de diciembre de 2026 con
+`wrangler d1 insights`: en siete días, el 54 % de las filas leídas fue de códigos cortos y el 34 % de nombres; en las últimas
+24 horas, el 88 % fue de nombres. Varias seguidas dejan la base sin responder unos segundos («D1 DB is overloaded»). Un índice
+por posición no arregla eso y no se creó.
 
 El directorio dice dónde está cada establecimiento. No dice si está abierto ahora ni si atiende urgencias, y la herramienta
 lo repite en cada respuesta.

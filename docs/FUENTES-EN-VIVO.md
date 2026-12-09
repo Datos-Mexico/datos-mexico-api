@@ -451,6 +451,10 @@ Desplegado el 6 de diciembre de 2026 con autorización del CEO: las tablas de `s
 - **Aeronaves, día por día** está en producción desde el 7 de diciembre de 2026. La receta de GitHub publicó a mano los días
   5 y 6 de diciembre (2 minutos cada corrida) y la fuente recogió el del 6 a las 05:30 UTC, 5.5 horas después de cerrar el
   día. La primera corrida programada es la del 8 de diciembre a las 04:40 UTC.
-- **Aeronaves** sigue apagada. Falta pedir la llave gratuita en <https://www.adsb.lol/mmb> y guardarla con
-  `wrangler secret put ADSB_LOL_LLAVE`; sin ella la fuente no se consulta. Cuando la haya, su cupo se gasta en las lecturas a
-  pedido de la novena fuente, no en la lectura de cada 90 segundos.
+- **Aeronaves** sigue apagada, y con ella la novena fuente: no hay llave de adsb.lol y, por decisión del CEO (8 de diciembre
+  de 2026), no se pide. Sin ella la fuente no se consulta.
+- **El tablero nacional de vuelos** (la décima fuente) está en producción desde el 9 de diciembre de 2026 a las 01:56 UTC,
+  sin llaves. Lee solo mientras alguien mira. En su primera vez, ASUR y OMA quedaron leídos en un minuto y GAP en ocho; en
+  once minutos, 25 lecturas y 499 pedidos sin una falla. `vuelos-asur-entrega` quedó declarado en el pulso con su primer
+  reporte y esa hora salió fuera de clase: el tablero de Veracruz dio por despegado un vuelo 13 minutos después de la hora
+  que él mismo le puso. Falta acortar el primer llenado de GAP.

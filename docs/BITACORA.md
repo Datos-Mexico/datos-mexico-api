@@ -3005,6 +3005,57 @@ tablero, no tiene página de términos de uso y su `robots.txt` solo excluye `/w
 **Pendiente inmediato.** Crear las tablas de `src/vuelos/schema.sql` en `datosmexico-api-plataforma`, fusionar, desplegar y
 verificar en producción. Después, el segundo índice del directorio y la página en el sitio.
 
+## 2026-12-08 — Vuelos del AICM y `#46`, en producción; el segundo índice del directorio no se creó, y por qué
+
+**Lo que se hizo (UTC).** 17:44:39, `#46` fusionado (`284b181`). 17:45:41, las tres tablas de `src/vuelos/schema.sql`, creadas
+en `datosmexico-api-plataforma`. 17:45:53, `#47` fusionado (`cec8d5d`). 17:46:29, API desplegada, versión `8e9d90cd`. Este
+repositorio no tiene comprobaciones automáticas al fusionar: la verificación en producción fue completa. El observador de
+media hora se detuvo antes del despliegue: lo que el tablero haga de tarde, de noche y de madrugada queda desde ahora en el
+registro de la fuente.
+
+| Qué se comprobó en producción | Resultado |
+|---|---|
+| La primera lectura, desde la red de Cloudflare | De 17:50:15 a 17:50:42 (27.1 s): 49 salidas y 62 llegadas en 7 páginas. |
+| La segunda | De 17:55:15 a 17:55:42 (26.9 s): 50 salidas y 64 llegadas en 7 páginas. Entraron 5 vuelos y hubo 4 cambios: AM1051 y VB1323 pasaron a «ATERRIZO», AM1048 y VB1182 a «CERRADO», cada uno con sus dos instantes (17:50:15 y 17:55:42). |
+| `/api/v1/vuelos/aicm` | El tablero de la última lectura, con su antigüedad en segundos; el filtro de llegadas demoradas dio cuatro vuelos. |
+| `/api/v1/vuelos/aicm/vuelo/AM1051` | Su entrada al tablero y su paso a «ATERRIZO», con la lectura de cada uno. Un número mal escrito: 422, con el ejemplo. |
+| `/api/v1/vuelos/aicm/dia` | 50 salidas y 66 llegadas vistas; 7 demorados; dos cierres y dos aterrizajes medidos. Un día mal escrito: 422. |
+| El catálogo de fuentes | Ocho fuentes. La de vuelos: escalón 2, por evento, sin latencia declarada, una lectura cada 5 minutos, y la licencia como quedó decidida. |
+| El pulso | La ficha existe y la comprobación responde. A los seis minutos su clase era `sin-ventana`; con la primera hora de lecturas, a las 18:51, el pulso la fijó en `fuera-de-clase`, y su comprobación coincide con lo reportado. |
+| El documento de la API | 262 rutas; las tres de vuelos, dentro. |
+| El conector, con el cliente oficial de MCP | «¿Ya aterrizó mi vuelo en el aeropuerto de la Ciudad de México?» da primero `/api/v1/vuelos/aicm`, y `consultar` la lee. `lugares_cerca` con abarrotes en Guadalajara, que antes topaba: 0.9 s, sin error. Farmacias y hospitales públicos cerca del Zócalo: menos de 0.1 s. |
+| Lo que ya existía | Las otras seis fuentes activas siguieron leyendo sin una falla y sus clases en el pulso no cambiaron. |
+
+**El segundo índice del directorio no se creó.** Estaba autorizado, pero la razón con que se propuso era equivocada, y se
+detuvo antes de escribir nada. La entrada anterior decía que la base del directorio leía cientos de millones de filas porque
+la ruta de cercanía, sin código exacto, recorre todo el directorio, y que un índice por posición lo arreglaría. Al ir a
+crearlo, la base contestó «D1 DB is overloaded» y se miró qué la cargaba (`wrangler d1 insights`, las doce consultas más
+pesadas de cada periodo):
+
+| Qué recorre el directorio completo | Últimos 7 días | Últimas 24 horas |
+|---|---|---|
+| El listado por código corto (`codigo_act LIKE`), la cuenta y la página | 891 consultas, 4,244 millones de filas (54 %) | — |
+| El listado por nombre (`q`), la cuenta y la página | 472 consultas, 2,696 millones (34 %) | 170 consultas, 1,031 millones (88 %) |
+| La cercanía sin código exacto | 11 consultas, 68 millones (0.9 %) | 10 consultas, 61 millones (5 %) |
+
+El índice por posición habría costado 6.1 millones de filas escritas y 0.2 GB para aliviar menos del 1 % de la carga de la
+semana. La sobrecarga duró alrededor de un minuto; la base volvió sola. La corrección quedó también en `docs/CONECTOR.md`.
+
+**Lo que sí la arreglaría.** El código corto, sin índice nuevo: pedirlo como un rango (`codigo_act >= '4641' AND codigo_act
+< '4642'`) deja que la base use el índice que ya tiene. Comprobado con `EXPLAIN QUERY PLAN`, sin ejecutar nada: la cuenta
+pasa de recorrer el índice entero a leer solo las filas de ese código. La página, además, tiene que ordenar lo que encuentra:
+con un código de dos dígitos puede no convenir y hay que medirlo antes. El nombre es otra cosa: buscar «contiene» no usa
+ningún índice, y cada pedido recorre el directorio dos veces. Las salidas son un índice de texto o dejar de contar el total
+exacto en esas búsquedas. Es decisión del CEO.
+
+**La primera hora (17:50 a 18:55 UTC).** 14 lecturas, ninguna falla. De 100 a 114 vuelos en 6 o 7 páginas, de 17.8 a 27.1
+segundos cada una. Entraron 52 vuelos, salieron 48 y hubo 53 cambios: 22 llegadas pasaron de «A TIEMPO» a «ATERRIZO» y 18
+salidas a «CERRADO»; 2 vuelos pasaron a «DEMORADO», 4 demorados aterrizaron o cerraron y 1 volvió a «A TIEMPO»; 6 cambios de
+sala. Las demás fuentes, sin una falla en esa hora.
+
+**Pendiente.** La tarde, la noche, la madrugada y el cruce de la medianoche, en el registro. La página de vuelos en el sitio
+está escrita y espera validación visual (`datos-mexico-site#205`); la ficha del protocolo, en `datos-mexico-dpm`.
+
 ## 2026-12-08 — Aeronaves en vivo, a pedido: cómo hacer de clase los vuelos sin gastar (rama `aeronaves/en-vivo`, sin fusionar)
 
 Lo pidió el CEO ese día, con el tablero del aeropuerto ya en producción: «antes de publicar creo podemos mejorar tanto el
@@ -3076,4 +3127,102 @@ Aceptado por el CEO: que el mapa deje la línea recta y dibuje cada vuelo por do
   el camino aprendido fueron 59.
 - **Cada noche.** La corrida de `aeronaves-dia` deja además el archivo de rutas del día. Regenerar el modelo sigue a mano.
 - **Evidencia.** `npm test`: 295 pruebas, todas correctas (285 antes).
+
+## 2026-12-09 — El tablero nacional de vuelos, en producción
+
+**Autorización.** El turno anterior pedía dos cosas al CEO: el «validado» del mapa y la orden de publicar `#50` y después
+`datos-mexico-site#207`. Respondió «go dale». Se leyó como las dos, y solo para vuelos: `#48`, `datos-mexico-site#204` y
+`datos-mexico-dpm#22` no se tocaron.
+
+**Antes de publicar.** Se revisó que no hubiera atribución a IA en los commits, títulos, descripciones ni contenido de las
+propuestas. Un ajuste: el paso de rutas de `aeronaves-dia` ya no puede detener la publicación del día si falla (`79a867a`).
+`wrangler deploy --dry-run`: 5,088 KiB (1,923 comprimido). Versión que estaba en producción: `8e9d90cd`.
+
+**La API.** 01:55:04 UTC: tabla `vuelos_mx_tableros` creada en `datosmexico-api-plataforma`. 01:55:24: fusionado `#50`
+(`73b5c29`). El repositorio no tiene checks: la verificación completa en producción era obligatoria. Las 295 pruebas
+corrieron sobre el commit de `main` y después `npm run deploy`: versión `5dc000bb`, arranque en 157 ms, con los objetos
+durables `AeronavesEnVivo` (apagado: no hay llave) y `VuelosEnVivo`.
+
+**Evidencia en producción.** Antes, `/api/v1/vuelos/mexico` y `/api/v1/vuelos/entrega` respondían 404. Después responden 200
+las cuatro rutas nuevas. Siguen en 200 el tablero del AICM, las fuentes, el pulso, aeronaves, clima, barcos, censo, ANUIES y
+el conector con sus cuatro herramientas. Las lecturas automáticas siguieron sin fallas, salvo una de `barcos-veracruz` (el
+servidor del puerto respondió 525, como otras veces).
+
+**Con alguien mirando.** Un navegador de verdad desde las 02:00:36 UTC. ASUR (9 aeropuertos) y OMA (13) quedaron leídos en el
+primer minuto. GAP (12), entre las 02:02:34 y las 02:08:41. En once minutos: 25 lecturas, 499 pedidos, ninguna falla; de
+115 a 142 vuelos en el aire.
+
+**El pulso.** `vuelos-asur-entrega` quedó declarado con el primer reporte. Primer aviso con hora del aeropuerto: el
+tablero de Veracruz le puso las 01:49 al despegue de un vuelo y lo dio por despegado entre las 02:02:02 y las 02:02:32:
+814 segundos de la hora del tablero a la pantalla. Clase de esa hora: fuera de clase. Es lo que la medición de la víspera
+anticipaba, y el CEO lo sabía antes de publicar.
+
+**El sitio.** 02:05:12 UTC: fusionado `datos-mexico-site#207` (`7b3e48a`); su compilación y la «Verificación después del
+despliegue» pasaron (02:09:16). Revisado en datosmexico.org/vuelos, en escritorio y en celular: el mapa, la ficha de un vuelo
+(con el camino de 30 vuelos de verdad), los datos de abajo (35 de 35 aeropuertos leídos), sin errores de página y sin
+desborde a lo ancho. La portada, `/clima`, `/uso`, `/barcos` y `/llms.txt` responden 200.
+
+**Lo que enseñó.**
+- **El primer llenado de GAP tarda ocho minutos.** Cada lectura tiene un tope de 40 pedidos; ASUR y OMA, que se leen cada
+  30 y 60 segundos, se llevan casi todo, y a GAP le toca un aeropuerto por lectura. Quien llega después de un rato sin
+  nadie mirando ve primero dos tercios de los aeropuertos. Pendiente: vaciar ese atraso en lecturas seguidas.
+- **Antes del primer reporte, la página pedía al pulso un dato que no existía** y el navegador lo anotaba como error (404).
+  Pasó una vez, en la publicación; con el dato declarado ya no ocurre.
+- **`/api/v1/catalogo/datasets` es lenta.** Recién desplegado dio un 500 y un tiempo agotado; después, 200 en 9 a 16
+  segundos. Este cambio no toca esa ruta. Pendiente: ver por qué tarda.
+
+## 2026-12-09 — El primer llenado del tablero nacional, arreglado y en producción
+
+**Autorización.** El reporte de la publicación traía la propuesta `#51` y la pregunta de si se desplegaba. El CEO respondió
+«Dale con el arreglo».
+
+**El arreglo.** El tope de 40 pedidos por lectura se repartía por lo más que cada aeropuerto podía costar (GAP, 12; ASUR, 4),
+y casi todos cuestan 2. Ahora se reparte por lo que costó leer cada uno la última vez, y si alguno cuesta más de lo esperado,
+los que ya no caben esperan a la lectura siguiente. No cambia la base de datos ni cada cuánto se lee cada aeropuerto.
+
+**En `main` y en producción.** 02:23:03 UTC: fusionado `#51` (`db7005d`); el repositorio no tiene checks. 298 pruebas sobre el
+commit de `main` y `npm run deploy`: versión `ece24185` (la anterior, `5dc000bb`), arranque en 124 ms.
+
+**Evidencia en producción.** Las rutas de vuelos, el tablero del AICM, las fuentes, el pulso, clima, aeronaves, barcos y el
+conector responden 200. Había una persona mirando desde las 02:21 UTC, después de diez minutos sin nadie. Con el código
+anterior, GAP entró de a un aeropuerto por lectura (02:22:47 y 02:23:15). Con el nuevo, desplegado a las 02:23:37, entraron
+seis en la lectura de las 02:23:44 y los cuatro que faltaban en la de las 02:24:14: los 35 aeropuertos al día 40 segundos
+después del despliegue, sin una falla. ECOBICI y las lecturas de asistentes siguieron sin fallas.
+
+**Sin medir.** Un arranque en frío completo con el código nuevo (desde que llega la primera persona): el despliegue cayó a
+media lectura de alguien que ya miraba. En la prueba son tres lecturas.
+
+## 2026-12-09 — La portada con el mapa de vuelos, y los pendientes cerrados
+
+**Autorización.** El CEO pidió que el mapa de vuelos reemplazara a la tarjeta de aeronaves de la portada, o se integrara con
+ella. Con la propuesta y sus capturas a la vista respondió: «ok publica Y adelante con lo que recomiendes para no dejar
+pendientes». Se leyó como la orden de publicar la portada y de cerrar, con el criterio de quien ejecuta, los tres pendientes
+que el reporte anterior le había listado: la ficha del protocolo, el conector en `/uso` y esta bitácora. La validación
+visual de `/uso` la hizo quien ejecuta, con capturas, y así se le reportó.
+
+**La portada (`datos-mexico-site#208`, `fb98b98`, 02:52:28 UTC).** La tarjeta de aviación de la portada es el mapa de vuelos
+en vivo, y la que estaba (los corredores de un día entero, medidos por antenas) pasó a `/vuelos` como puerta a `/aviones`.
+Se lee solo mientras alguien mira, y en la portada mirar es tener la tarjeta en pantalla: en producción, «mirando» pasó de 1
+a 2 con la tarjeta a la vista y volvió a 1 al subir; antes de bajar, el mapa no está montado y no hay pedidos. Al entrar a la
+vista con un tercio de la tarjeta, el dibujo repasa los últimos 25 minutos en segundo y medio: el 12.6 % del lienzo cambia en
+0.4 segundos. La compilación y la verificación después del despliegue pasaron (02:57:00). Revisado en datosmexico.org, en
+escritorio y en celular: la primera pantalla (sin cambios), la tarjeta, `/vuelos` y `/aviones`; sin errores de página y sin
+desborde a lo ancho.
+
+**La ficha del protocolo (`datos-mexico-dpm#22`, `b2f297e`, 03:00:39 UTC).** Con `vuelos-aicm`, `vuelos-asur-entrega` y las
+clases de la lectura del pulso de las 02:59 UTC: `clima-entrega`, DPS; `ecobici-estaciones` y `asistentes-lecturas`, DPM.
+`vuelos-asur-entrega` sigue fuera de clase: en su última hora, un tablero dio por despegado un vuelo 37 minutos después de
+la hora que él mismo le puso.
+
+**El conector en `/uso` (`datos-mexico-site#204`, `2c3a879`, 03:06:47 UTC).** Al día con `main`. Un ajuste antes de fusionar:
+mientras el conector no tenga llamadas, la cuenta se dice con una frase y no con tres ceros. Compilación y verificación
+después del despliegue, correctas (03:12). En producción: la sección del conector, su cuenta y `llms.txt` con la dirección.
+
+**Un cabo suelto, a la vista.** `aeronaves-entrega` quedó declarado en el pulso con el despliegue del tablero nacional,
+aunque su fuente está apagada (no hay llave, y se decidió no pedirla): `src/aeronaves/pulso.ts` declara cada hora sin mirar
+si la fuente está activa. En el pulso aparece «sin ventana», y la ficha lo dice. El pulso no tiene cómo dar de baja un
+dato; quitarlo es borrar su fila a mano, y eso no se hizo. Pendiente: que el CEO decida si se queda así o se borra.
+
+**Sin medir.** Un arranque en frío completo del tablero nacional con el reparto nuevo: cada vez que se intentó había alguien
+mirando.
 
