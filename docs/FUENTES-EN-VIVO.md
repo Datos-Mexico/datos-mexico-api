@@ -305,6 +305,125 @@ aeropuerto responde igual a la red de Cloudflare, y cuántas lecturas fallan en 
 
 Probarla: `pruebas/vuelos.test.mjs`, con un aeropuerto de mentira y dos recortes del tablero real.
 
+### Los tableros de los demás aeropuertos, evaluados el 8 de diciembre de 2026
+
+El CEO preguntó si el tablero nacional podía armarse leyendo, como se hace con el AICM, el tablero público de cada aeropuerto
+de México, sin llaves. Se leyeron las reglas de cada sitio (`robots.txt` y términos) antes de pedir datos, con el nombre del
+observatorio a la vista, y se hicieron una o dos lecturas donde las reglas no lo impedían. Resultado: **no**. Los tres grupos
+privados, que suman 34 aeropuertos y casi todo el tráfico fuera de la capital, prohíben republicar sin autorización escrita.
+
+| Operador | Aeropuertos | Tablero | Reglas (citas textuales, leídas ese día) | Veredicto |
+|---|---|---|---|---|
+| GAP | Guadalajara, Tijuana, Puerto Vallarta, Los Cabos, Bajío, Hermosillo, Mexicali, Morelia, La Paz, Aguascalientes, Los Mochis, Manzanillo | `aeropuertosgap.com.mx/?option=com_infovuelo` (formulario) | Términos, sección 5: «queda estrictamente prohibido: Utilizar robot, spider, extracción de datos, deep link, recopilación de datos automatizados similares o cualquier herramienta de extracción, programa, algoritmo o metodología para acceder, adquirir, copiar o monitorear el Sitio, la información contenida en el mismo y/o el servicio». | **No.** No se leyó el tablero. |
+| ASUR | Cancún, Cozumel, Mérida, Oaxaca, Veracruz, Villahermosa, Huatulco, Tapachula, Minatitlán | `asur.com.mx/api/flights` (JSON, sin llave; sin `robots.txt`) | Términos: «El Usuario sólo podrá transmitir, imprimir y/o copiar cualquier información […] exclusivamente para su uso personal, no comercial» y «La reimpresión, republicación, distribución […] le está expresamente prohibido al Usuario, a menos que AEROPUERTOS DEL SURESTE le haya otorgado su autorización previamente y por escrito». | **No sin permiso escrito.** Trae vuelo, aerolínea, ciudad, hora programada y esperada, terminal y estatus; sin sala. |
+| OMA | Monterrey, Acapulco, Mazatlán, Zihuatanejo, Chihuahua, Ciudad Juárez, Culiacán, Durango, Reynosa, San Luis Potosí, Tampico, Torreón, Zacatecas | `aeropuerto<ciudad>.oma.aero/…/salidas-y-llegadas.html` y un JSON sin llave; `robots.txt` no excluye nada | Términos (10 de agosto de 2023), cláusula 2: «la reproducción, modificación, distribución, transmisión, republicación, exhibición o ejecución de lo contenido en el Portal, sin la debida autorización por escrita de OMA, se encuentran estrictamente prohibidas». Cláusula 15: propuestas de colaboración, a `comunicacion@oma.aero`. | **No sin permiso escrito.** Trae vuelo, aerolínea, ciudad, hora, terminal y estatus; sin sala. Las salidas de Monterrey salieron desfasadas unas 6 horas. |
+| AIFA | Santa Lucía | `aifa.aero/vuelos/arrivals` | Términos (1 de enero de 2025): prohíben «Extraer datos o contenido del Sitio Web con fines comerciales sin autorización expresa» y piden «no reproducir, distribuir, modificar o crear obras derivadas sin autorización expresa». `robots.txt` permite todo. | **No hoy.** La tabla sale vacía: la dirección de la que toma sus datos (`aifa.fids.info`) ya no existe. |
+| AMAIT | Toluca | `aeropuertodetoluca.com.mx/wp-json/tlc-airlabs/v1/schedules` | Sin términos; `robots.txt` no excluye la ruta. | Se puede leer, pero el dato parece venir de un proveedor comercial (el módulo se llama `tlc-airlabs`), no del sistema del aeropuerto: sería escalón 3 con condiciones de un tercero que no se han leído. |
+| AIQ | Querétaro | `aiq.com.mx/load_api_itinerarios.php` | Sin `robots.txt` ni términos. | Se puede leer. Unos 20 vuelos al día: vuelo, ciudad, una hora, estatus y sala. |
+| Grupo Mundo Maya | Tulum, Puebla, Campeche, Chetumal, Palenque y otros | Solo Tulum tiene tablero (`aitulum.com/api/v1/flights/flight-info`) | `robots.txt` permite todo, con `Crawl-delay: 1`. | Tulum estaba congelado en el 4 y 5 de diciembre. Los demás no publican tablero. |
+| Marina, ASA y estatales | Ciudad del Carmen, Loreto, Tepic, Tuxtla y otros | No se les encontró tablero | — | Sin dato. |
+
+**Decisión del CEO (8 de diciembre de 2026, por la noche): se leen y se publican.** Es información que cada aeropuerto ofrece
+al público en su sitio, sin restricción de acceso; el observatorio la publica con crédito a cada fuente, como parte de su
+iniciativa de datos abiertos. Lo que no cambia: las lecturas van con el nombre del observatorio, espaciadas y solo mientras
+alguien mira, y no se evade ningún bloqueo. El resultado es «La décima fuente», más abajo.
+
+Lo que quedaba para un tablero nacional sin esa decisión: pedir autorización por escrito a ASUR, GAP y OMA (y al AIFA).
+Y aun con todos los tableros, un tablero dice cuándo sale y cuándo llega un vuelo, no dónde va: la posición de un avión en un
+mapa tendría que calcularse, y decirse que es un cálculo.
+
+La posición real de cada aeronave, sin llave, tampoco se puede pedir desde el navegador de quien visita la página: la API de
+adsb.lol no manda cabeceras que lo permitan (`Access-Control-Allow-Origin`), comprobado ese mismo día.
+
+## La novena fuente: aeronaves en vivo, entregadas a quien las mira
+
+`src/aeronaves/envivo.ts`, `vista.ts`, `pulso.ts` y `vivo-endpoints.ts`. Las aeronaves a 250 millas náuticas (unos 463 km)
+del Zócalo de la Ciudad de México, con su aerolínea, su modelo y su ruta habitual, entregadas cada 20 segundos a las páginas
+que las están mirando. Es la primera fuente que **no lee por reloj sino por demanda**: sin nadie mirando no se pide nada.
+
+Por qué existe. El CEO pidió (8 de diciembre de 2026) que los vuelos fueran «verdaderamente» de clase, sin gastar. El tablero
+del aeropuerto (`vuelos-aicm`) no puede serlo: no dice cuándo cambió cada cosa y cada página le cuesta 6 segundos a su
+servidor. Lo que sí tiene reloj propio es la señal de cada aeronave. La misma red de la primera fuente la entrega con medio
+segundo de antigüedad, pero su llave gratuita concede 1,000 pedidos al día: leyendo todo el día, uno cada 90 segundos, fuera
+de clase. Los mismos 1,000 pedidos, gastados solo mientras alguien mira, son cinco horas y media de pantalla al día con una
+lectura cada 20 segundos.
+
+| | |
+|---|---|
+| Escalón | 3, como la primera fuente: una red de receptores de voluntarios. El escalón 1 pide una antena del observatorio. |
+| Condiciones | adsb.lol: ODbL 1.0 (crédito y compartir igual). Su API «is available to everyone»; sin llave, 500 pedidos al día por dirección; con llave gratuita por formulario, 1,000; aportando un receptor, 7,200 (leído el 8 de diciembre de 2026 en <https://www.adsb.lol/docs/open-data/api>). |
+| Otras redes, y por qué no | adsb.fi: sus condiciones la limitan a «personal, non-commercial use». OpenSky: su sitio responde 403 a un programa. airplanes.live: su guía está tras un reto contra robots. Ninguna se leyó más allá de eso (8 de diciembre de 2026). |
+| Aerolínea, modelo y ruta | No vienen de la aeronave: salen de `vradarserver/standing-data` (CC0 1.0), que `scripts/tablas_aereas.mjs` reduce a `src/aeronaves/tablas.ts`: 5,905 aerolíneas, 2,699 tipos, 303 aeropuertos y las 9,798 rutas que tocan un aeropuerto de México (503 KB; 151 KB comprimido). No se le pregunta nada a nadie mientras la aeronave vuela. Es escalón 3: la ruta la captura un voluntario y puede estar vieja; la API la llama «ruta habitual». Medido el 8 de diciembre de 2026 a las 16:55: de 166 aeronaves con indicativo de aerolínea en la caja de México, 144 tenían ruta (86 %); de 73 de aerolíneas mexicanas, 71. |
+| Cuándo se lee | Cuando una página del observatorio dice que alguien la mira (`{t:"veo", visible:true}`): de inmediato, y luego cada 20 segundos. Una página deja de contar si se oculta, o si pasa 75 segundos sin decir que sigue ahí (lo dice cada 30); la página del sitio deja de decirlo tras diez minutos sin que nadie la toque. Sin páginas que cuenten, la alarma no lee ni se vuelve a poner. |
+| Cómo llega a la persona | Por WebSocket (`/api/v1/aeronaves/en-vivo`, solo desde las páginas del observatorio), desde un objeto durable que hiberna entre lecturas. Una sola lectura sirve a todas las páginas. |
+| Qué es el evento | La posición que transmite cada aeronave, con su propio instante. Cuenta como viva si tenía a lo más 15 segundos cuando la fuente la entregó; las más viejas se mandan marcadas y no cuentan. |
+| Reloj de la fuente | Por evento. Se declaran 23 segundos: los 15 de una posición viva más los 8 del plazo de una lectura. Cada minuto se reporta la edad de la posición viva más vieja al terminar de leerla. |
+| Cómo se mide la entrega | Con el reloj del servidor y con la regla estricta: la latencia de una entrega no es cuánto tardó en llegar, sino **qué tan vieja llegó a ser la posición más vieja que esa persona tuvo en pantalla** antes de que la lectura nueva la sustituyera (en la primera entrega, la de esa misma lectura). Con lecturas cada 20 segundos ronda los 30 (a lo más, 36); si una lectura falla, hasta 56; si fallan dos, pasa del minuto y el dato sale de clase esa hora. |
+| Clase | La fija el pulso (`PROTOCOLO.md` §6, vía de entrega). En las pruebas, con el pulso de producción en memoria: DPM tras una hora con alguien mirando, y fuera de clase, solo, cuando fallan dos lecturas seguidas. DPS no se alcanza con una lectura cada 20 segundos, y no se presume. |
+| Qué no sale | La matrícula, nunca. La dirección ICAO tampoco: cada aeronave lleva una huella que solo sirve ese día (SHA-256 con una sal al azar que cambia a diario). Las que la fuente marca como militares o con petición de privacidad no entran. El indicativo solo va si es de un operador (tres letras y número): una aeronave particular suele transmitir su matrícula como indicativo. |
+| Qué no se guarda | Las posiciones. Queda la última lectura (para no abrir con el mapa vacío), la estela de diez minutos de cada aeronave, el resumen de cada lectura y el registro de entregas por minuto (35 días). El historial de cada día lo trae `aeronaves-dia`. |
+| Cuando se acaba el cupo | La fuente responde 429, o dice que quedan cero: se guarda hasta cuándo, las páginas lo dicen tal cual y no se vuelve a pedir hasta esa hora. |
+| Rutas | `/api/v1/aeronaves/entrega` (última lectura, páginas mirando, cupo y latencias), `/api/v1/aeronaves/entrega/minutos` (el registro, minuto por minuto) y `/api/v1/aeronaves/comprobacion/entrega` (la del pulso). Ninguna hace que se lea la fuente: un programa que las consulte no gasta el cupo de las personas. |
+| `aeronaves-centro` | La lectura de cada 90 segundos queda apagada: el cupo de la llave no alcanza para las dos. Se puede volver a ella con `AERONAVES_CADA_90S=1`. |
+
+Lo que se midió con la fuente ya escrita (8 de diciembre de 2026, de las 17:10 a las 17:27, en `wrangler dev` y con el nivel
+sin llave de adsb.lol): 17 lecturas, ninguna fallida; de 35 a 42 aeronaves por lectura, casi todas con aerolínea y ruta;
+cada lectura, unos 19 KB; la primera llegó 1.2 segundos después de que la página dijo que miraba. Latencias medidas con la
+regla estricta, 16 entregas: mediana 30.4 s, máxima 35.4 s.
+
+**Lo que falta.** La llave (`wrangler secret put ADSB_LOL_LLAVE`, por formulario en <https://www.adsb.lol/mmb>). Ver cuánto
+dura el cupo con visitas de verdad. El resto del país: cubrirlo pide unos siete círculos, siete pedidos por lectura; con este
+cupo no alcanza. Un límite para quien deje una página abierta todo el día desde un programa. Y decir cuándo despega y
+aterriza cada aeronave, y cuánto tarda el tablero del aeropuerto en decirlo.
+
+Probarla: `pruebas/aeronaves-vivo.test.mjs`, con adsb.lol de mentira, el objeto durable sobre el SQLite de Node y el pulso de
+producción en memoria.
+
+## La décima fuente: el tablero nacional de vuelos
+
+`src/vuelos/nacional.ts`, `envivo.ts`, `pulso.ts`, `nacional-endpoints.ts` y `nacional.sql`. El tablero público de salidas y llegadas de 35 aeropuertos
+de México, junto: el del AICM (que el observatorio ya custodia), los 9 de ASUR, los 13 de OMA y los 12 de GAP. De cada vuelo que
+según esos tableros va en el aire: su aerolínea, de dónde salió, a dónde va, y lo que dice de él su aeropuerto de salida y el
+de llegada.
+
+| | |
+|---|---|
+| Escalón | 2. Lo publica cada aeropuerto, que es quien asigna sala y terminal y da por salido o llegado a cada vuelo. |
+| Condiciones | Los términos de ASUR, GAP y OMA piden autorización escrita para republicar; los de GAP prohíben además leer el sitio con programas (citas arriba). Se publica por decisión del CEO del 8 de diciembre de 2026, con crédito a cada aeropuerto. |
+| Cómo llega | ASUR: `asur.com.mx/api/flights`, datos, hasta 200 vuelos por pedido. OMA: `aeropuertomonterrey.oma.aero/Code/snippets/rest/Destinos`, datos, un pedido por aeropuerto y sentido. GAP: su buscador de vuelos, una página con tabla de 20 vuelos; se leen hasta 6 por sentido. Sin llave ninguno. |
+| Cuándo se lee | Solo cuando alguien mira. La página se conecta por WebSocket (`/api/v1/vuelos/en-vivo`) y dice que alguien la ve; entonces un objeto durable lee cada 30 segundos los aeropuertos a los que les toca: los de ASUR con un vuelo por salir o por llegar a menos de 25 minutos, cada 30 segundos; los de OMA en ese caso, cada minuto; los demás de ambos, cada 3; los de GAP, cada 10. A lo más 40 pedidos por vez y nunca dos juntos al mismo sitio. Sin nadie mirando no se le pide nada a ningún aeropuerto, y consultar `/api/v1/vuelos/mexico` tampoco hace que se lean. |
+| Lo que cuesta | Medido el 8 de diciembre de 2026 a las 18:10: ASUR, 9 aeropuertos en 22 pedidos y 2 segundos; OMA, 13 en 26 pedidos y 10 segundos; GAP, 12 en 36 pedidos y unos 40 segundos. En total, 775 vuelos en los tableros. |
+| Reconocer ciudades y aerolíneas | Cada tablero las escribe a su modo («Ciudad de Mexico AICM», «MÉXICO AICM», «CDMX»; «Viva», «AEROENLACES NACIONALES», «VB»). Se reconocen con una lista corta de los nombres que más usan y, lo demás, con la tabla abierta de aeropuertos y aerolíneas (`standing-data`, CC0). Un nombre que comparten varios lugares («San Jose», «Victoria») no se adivina: ese vuelo se cuenta y no se dibuja. |
+| Las horas | Cada tablero escribe en la hora de su aeropuerto, sin decir cuál es: Cancún va una hora adelante del centro; Tijuana, dos atrás. Todo se guarda en UTC. OMA da la hora sin día: se le pone el que la deja más cerca. |
+| El tramo | La salida de un vuelo en un aeropuerto se empareja con su llegada en el otro por aerolínea y número. Manda la salida: si su aeropuerto dijo cuándo despegó, esa hora (en el AICM, 9 minutos después de «cerrado»); si no, la programada más 12 minutos. Aterriza cuando lo pide la distancia: 20 minutos de subir, bajar y acomodarse, y el resto a 800 km/h. La hora de llegada del destino solo se usa si es una hora corregida que cuadra con eso, o si no hay tablero de salida; y a una hora programada de llegada se le quita lo que se midió que va adelantada (25 minutos en el AICM, 14 en GAP, 12 en OMA, 7 en ASUR). |
+| Cuánto se equivoca la posición | Medido el 8 de diciembre de 2026 contra la posición que transmitían unos 45 de esos vuelos cada vez (adsb.lol, sin llave, una lectura por medición). Primera cuenta: 140 km de mediana, y el dibujo iba 5 minutos atrasado. Con las horas ajustadas: 116 km, sin atraso. Con el camino y la velocidad de cada ruta: **entre 70 y 90 km de mediana según la hora** (p75, de 123 a 138), y **de 46 a 58 km** cuando el aeropuerto de salida dijo que despegó. El desvío lateral bajó de 46 a 22 km. Lo que queda es de tiempo: los vuelos que solo trae un tablero, con su hora programada. En esta máquina faltaba además la historia del AICM, que en producción sí está. |
+| El camino de cada ruta | El vuelo no se dibuja por la línea recta sino por donde suelen ir los de su ruta. Se aprende de vuelos de verdad: `scripts/rutas_reales.mjs` lee el archivo diario de adsb.lol (el mismo de `aeronaves-dia`, ODbL 1.0), reconoce en cada vuelo de aerolínea de qué aeropuerto salió y a cuál llegó (si no se oyó un extremo, sale de la ruta habitual de su indicativo) y anota, en 24 tramos del camino, cuántos kilómetros se apartó de la línea recta; además, su velocidad de crucero y, si se le oyó de pista a pista, cuánto duró. De varios días sale la mediana de cada ruta (`src/vuelos/caminos.ts`; un tramo cuenta con dos vuelos o más, y los tramos sin receptores se unen con lo que se sabe a cada lado). Con el 6 y el 7 de diciembre de 2026: 6,326 vuelos, 851 rutas con camino, 813 con velocidad y 75 con duración medida. Ejemplos: de la Ciudad de México a Cancún los vuelos van hasta 80 km al sur de la línea recta; a Tijuana se va a 765 km/h y se vuelve a 934. No guarda matrículas, direcciones ni indicativos: solo medianas por ruta. |
+| Los avisos | Cuando entre dos lecturas de un aeropuerto un vuelo pasa a despegado o a aterrizado, es un aviso, y se empuja a las páginas que miran con las dos lecturas entre las que ocurrió. Un vuelo que aparece ya despegado no es un aviso: nadie lo vio cambiar. |
+| Lo que no se inventa | Un vuelo que su aeropuerto no ha dado por salido sigue en tierra (ASUR y el AICM avisan cuando sale; en OMA y GAP, que no siempre lo hacen, se da por salido a los 25 minutos de su hora). Un demorado sin hora nueva no se dibuja. Uno que su destino da por llegado deja el mapa. |
+| La posición | **Es una estimación.** El vuelo se dibuja sobre el camino más corto entre sus dos aeropuertos, a paso parejo entre las dos horas. La API da las dos horas y lo que dijo cada tablero; el punto lo calcula quien dibuja. Cada respuesta lo dice (`aviso`). |
+| Lo que entra al Protocolo DPM | `vuelos-asur-entrega`: los despegues y aterrizajes que anuncian los nueve aeropuertos de ASUR, entregados a quien mira (vía de entrega, fuente por evento). Solo esos: ASUR le pone hora a cada despegue y a cada aterrizaje, y con esa hora se puede medir de extremo a extremo; OMA, GAP y el AICM cambian el estatus sin decir cuándo. La latencia va de la hora del tablero (o del momento en que se vio el cambio, si el tablero se adelantó) a la confirmación del navegador. La posición estimada **no** entra: no es un dato medido. |
+| Clase | La fija el pulso. Lo medido el 8 de diciembre de 2026, leyendo Cancún y Mérida cada 30 segundos durante 45 minutos: los dos despegues se vieron antes de la hora que el tablero les puso; de cinco aterrizajes, dos se vieron dentro del minuto y tres entre 2 y 9 minutos después de la hora que el propio tablero les puso (112, 262 y 534 segundos). Con la regla estricta, una hora con un aviso tardío queda fuera de clase: lo esperable es DPM en las horas en que el tablero avisa a tiempo y fuera de clase en las demás. No se presume. En las pruebas, con el pulso de producción en memoria: DPM con un tablero que avisa a tiempo, y fuera de clase, solo, con uno que avisa dos minutos tarde. |
+| Lo que no trae | Los aeropuertos sin tablero público (el del AIFA está vacío; Tulum, congelado; Puebla y los de la Marina no publican). Los vuelos de carga y privados, y los que solo cruzan el país. Historia: de los 34 aeropuertos nuevos solo se guarda lo último que se leyó. |
+| Rutas | `/api/v1/vuelos/mexico` (los vuelos en el aire; `tableros` dice de cuándo es lo de cada aeropuerto y `totales`, cuántos van en el aire, por salir, demorados sin hora y sin ubicar), `/api/v1/vuelos/entrega` (avisos de la última hora, páginas mirando y latencias), `/api/v1/vuelos/entrega/minutos` (el registro, minuto por minuto) y `/api/v1/vuelos/comprobacion/entrega` (la del pulso). |
+
+Lo que se vio en la primera lectura completa (8 de diciembre de 2026, 18:15, en `wrangler dev`): 35 aeropuertos leídos de 35;
+874 vuelos en los tableros; 203 en el aire según sus horas, 29 de ellos con los dos tableros; 44 por salir; 2 demorados sin
+hora; 11 sin ubicar. El tablero de salidas de OMA sale vacío de las 18:00 a la medianoche (su sitio compara contra la hora
+UTC): a esas horas sus vuelos solo se ven por el aeropuerto al que llegan.
+
+Los aeropuertos sin tablero se ven desde el otro extremo: un vuelo entre Santa Lucía, Puebla, Toluca, Querétaro o Tuxtla y un
+aeropuerto que sí se lee aparece en el tablero de ese aeropuerto. A las 18:25 de ese día iban así en el aire 4 de Santa Lucía,
+3 de Querétaro, 2 de Puebla, 2 de Toluca y 1 de Tuxtla.
+
+**Lo que falta.** Ver un día entero, y más avisos: la medición de la clase son ocho. Más días en el camino de cada ruta: la
+corrida de cada madrugada ya deja el archivo del día (`AAAA-MM-DD.rutas.json`, en el «release» del mes), pero juntarlos y
+regenerar `src/vuelos/caminos.ts` todavía se hace a mano (`scripts/rutas_reales.mjs modulo …`). Medir cada noche cuánto se
+equivocó la estimación del día, y cuánto tarda el tablero del AICM en decir que un vuelo aterrizó (su historia sí se guarda).
+Guardar historia de los tableros nuevos. Y los vuelos entre dos aeropuertos sin tablero.
+
+Probarla: `pruebas/vuelos-nacional.test.mjs`, con recortes de lecturas de verdad de los tres grupos (`pruebas/datos/vuelos-mx/`), y
+`pruebas/vuelos-vivo.test.mjs`, con un país de mentira, el objeto durable sobre el SQLite de Node y el pulso de producción en memoria.
+
 ## Producción
 
 Desplegado el 6 de diciembre de 2026 con autorización del CEO: las tablas de `src/fuentes/schema.sql`,
@@ -332,5 +451,10 @@ Desplegado el 6 de diciembre de 2026 con autorización del CEO: las tablas de `s
 - **Aeronaves, día por día** está en producción desde el 7 de diciembre de 2026. La receta de GitHub publicó a mano los días
   5 y 6 de diciembre (2 minutos cada corrida) y la fuente recogió el del 6 a las 05:30 UTC, 5.5 horas después de cerrar el
   día. La primera corrida programada es la del 8 de diciembre a las 04:40 UTC.
-- **Aeronaves** sigue apagada. Falta pedir la llave gratuita en <https://www.adsb.lol/mmb> y guardarla con
-  `wrangler secret put ADSB_LOL_LLAVE`; sin ella la fuente no se consulta.
+- **Aeronaves** sigue apagada, y con ella la novena fuente: no hay llave de adsb.lol y, por decisión del CEO (8 de diciembre
+  de 2026), no se pide. Sin ella la fuente no se consulta.
+- **El tablero nacional de vuelos** (la décima fuente) está en producción desde el 9 de diciembre de 2026 a las 01:56 UTC,
+  sin llaves. Lee solo mientras alguien mira. En su primera vez, ASUR y OMA quedaron leídos en un minuto y GAP en ocho; en
+  once minutos, 25 lecturas y 499 pedidos sin una falla. `vuelos-asur-entrega` quedó declarado en el pulso con su primer
+  reporte y esa hora salió fuera de clase: el tablero de Veracruz dio por despegado un vuelo 13 minutos después de la hora
+  que él mismo le puso. Falta acortar el primer llenado de GAP.
