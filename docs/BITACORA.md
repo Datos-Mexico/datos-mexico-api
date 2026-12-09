@@ -3192,3 +3192,37 @@ después del despliegue, sin una falla. ECOBICI y las lecturas de asistentes sig
 **Sin medir.** Un arranque en frío completo con el código nuevo (desde que llega la primera persona): el despliegue cayó a
 media lectura de alguien que ya miraba. En la prueba son tres lecturas.
 
+## 2026-12-09 — La portada con el mapa de vuelos, y los pendientes cerrados
+
+**Autorización.** El CEO pidió que el mapa de vuelos reemplazara a la tarjeta de aeronaves de la portada, o se integrara con
+ella. Con la propuesta y sus capturas a la vista respondió: «ok publica Y adelante con lo que recomiendes para no dejar
+pendientes». Se leyó como la orden de publicar la portada y de cerrar, con el criterio de quien ejecuta, los tres pendientes
+que el reporte anterior le había listado: la ficha del protocolo, el conector en `/uso` y esta bitácora. La validación
+visual de `/uso` la hizo quien ejecuta, con capturas, y así se le reportó.
+
+**La portada (`datos-mexico-site#208`, `fb98b98`, 02:52:28 UTC).** La tarjeta de aviación de la portada es el mapa de vuelos
+en vivo, y la que estaba (los corredores de un día entero, medidos por antenas) pasó a `/vuelos` como puerta a `/aviones`.
+Se lee solo mientras alguien mira, y en la portada mirar es tener la tarjeta en pantalla: en producción, «mirando» pasó de 1
+a 2 con la tarjeta a la vista y volvió a 1 al subir; antes de bajar, el mapa no está montado y no hay pedidos. Al entrar a la
+vista con un tercio de la tarjeta, el dibujo repasa los últimos 25 minutos en segundo y medio: el 12.6 % del lienzo cambia en
+0.4 segundos. La compilación y la verificación después del despliegue pasaron (02:57:00). Revisado en datosmexico.org, en
+escritorio y en celular: la primera pantalla (sin cambios), la tarjeta, `/vuelos` y `/aviones`; sin errores de página y sin
+desborde a lo ancho.
+
+**La ficha del protocolo (`datos-mexico-dpm#22`, `b2f297e`, 03:00:39 UTC).** Con `vuelos-aicm`, `vuelos-asur-entrega` y las
+clases de la lectura del pulso de las 02:59 UTC: `clima-entrega`, DPS; `ecobici-estaciones` y `asistentes-lecturas`, DPM.
+`vuelos-asur-entrega` sigue fuera de clase: en su última hora, un tablero dio por despegado un vuelo 37 minutos después de
+la hora que él mismo le puso.
+
+**El conector en `/uso` (`datos-mexico-site#204`, `2c3a879`, 03:06:47 UTC).** Al día con `main`. Un ajuste antes de fusionar:
+mientras el conector no tenga llamadas, la cuenta se dice con una frase y no con tres ceros. Compilación y verificación
+después del despliegue, correctas (03:12). En producción: la sección del conector, su cuenta y `llms.txt` con la dirección.
+
+**Un cabo suelto, a la vista.** `aeronaves-entrega` quedó declarado en el pulso con el despliegue del tablero nacional,
+aunque su fuente está apagada (no hay llave, y se decidió no pedirla): `src/aeronaves/pulso.ts` declara cada hora sin mirar
+si la fuente está activa. En el pulso aparece «sin ventana», y la ficha lo dice. El pulso no tiene cómo dar de baja un
+dato; quitarlo es borrar su fila a mano, y eso no se hizo. Pendiente: que el CEO decida si se queda así o se borra.
+
+**Sin medir.** Un arranque en frío completo del tablero nacional con el reparto nuevo: cada vez que se intentó había alguien
+mirando.
+
