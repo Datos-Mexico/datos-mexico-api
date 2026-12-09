@@ -3235,3 +3235,26 @@ lectura; cuatro aeropuertos de GAP, a las 03:16:48, en la segunda; los otros och
 tercera. **Los 34, en 63 segundos y tres lecturas**, como en la prueba. Con el reparto anterior, el primer llenado de GAP
 había tardado ocho minutos.
 
+## 2026-12-09 — El catálogo deja de contar en cada consulta, y el dato apagado lo dice en el pulso (rama `catalogo/cuentas-guardadas`)
+
+**Autorización.** Al CEO se le preguntaron dos cosas: si el dato apagado se borraba del pulso o se dejaba marcado, y si se
+arreglaba la lentitud del catálogo. Respondió «adelante con lo que recomiendes». Lo recomendado y hecho: no borrar a mano el
+registro del pulso, marcar el dato como apagado en su propia declaración, y arreglar el catálogo.
+
+**El catálogo.** `/api/v1/catalogo/datasets` tardaba de 9 a 16 segundos, y recién desplegado llegó a dar un 500. La causa:
+contaba las filas de cada tabla de cada base, una base tras otra, en cada consulta que caía en un proceso nuevo; el caché
+era por proceso. Contar es recorrer la tabla entera, y varias tienen millones de filas. Ahora las cuentas y el corte de cada
+conjunto se guardan en `catalogo_conteos` (`src/catalogo/schema.sql`, `src/catalogo/conteos.ts`): vigentes un día (diez
+minutos en lo que cambia cada minuto), y cuando vencen se responde con lo guardado y se vuelve a contar después de
+responder, una sola vez aunque lleguen varias consultas. Cada conjunto dice de cuándo son sus cuentas (`contado_en`). La
+primera vez se cuenta todo a la vez y no en fila.
+
+**El dato apagado.** `aeronaves-entrega` quedó declarado en el pulso el 9 de diciembre aunque su fuente no opera. No se borra:
+el pulso no tiene baja de datos, y quitar a mano una fila del registro de un protocolo que existe para que nada se diga sin
+respaldo es justo lo que no debe hacerse. Desde ahora, con la fuente apagada, la propia declaración lo dice en su nombre y
+en su fuente; si algún día hay llave, vuelve sola a la de siempre.
+
+**Evidencia.** `npm test`: 304 pruebas, todas correctas (298 antes). `tsc --noEmit` y `wrangler deploy --dry-run`, sin errores.
+
+**Sin probar.** En producción.
+
