@@ -15,7 +15,7 @@ describe("lo que se entiende de la respuesta de adsb.lol", () => {
   test("una aeronave con posición vigente entra con sus datos, sin matrícula, y su posición lleva su propio instante", () => {
     const i = interpretar(respuesta(T0 + 300, [avion("0D0ABC")]), T0);
     assert.deepEqual(i, { generado_en: "2026-12-01T12:00:00.300Z", omitidas: 0, ilegibles: 0, aeronaves: [
-      { hex: "0d0abc", posicion_en: "2026-12-01T11:59:59.000Z", lat: 19.9, lon: -99.5, alt_ft: 35000, en_tierra: false, vel_kt: 450.2, rumbo: 270.5, vuelo: "AMX123", tipo: "B738", categoria: "A3", origen: "adsb_icao" },
+      { hex: "0d0abc", posicion_en: "2026-12-01T11:59:59.000Z", lat: 19.9, lon: -99.5, alt_ft: 35000, en_tierra: false, vel_kt: 450.2, rumbo: 270.5, vuelo: "AMX123", tipo: "B738", categoria: "A3", origen: "adsb_icao", edad_s: 0.4, vertical_fpm: null },
     ] });
     assert.equal(JSON.stringify(i).includes("XA-ABC"), false);
   });
@@ -105,7 +105,7 @@ describe("la fuente completa: lectura, custodia, pulso y cara pública", () => {
 
   test("con el pulso de producción: reporta cada 90 segundos, queda fuera de clase por su cadencia y la comprobación coincide", async () => {
     mundo = await montar("2026-12-01T12:00:00.000Z"); cielo.pedidos = []; cielo.estado = 200; cielo(mundo);
-    mundo.env.ADSB_LOL_LLAVE = "llave-de-prueba";
+    mundo.env.ADSB_LOL_LLAVE = "llave-de-prueba"; mundo.env.AERONAVES_CADA_90S = "1";
     const ciclos = await mundo.correr(68, [AERONAVES]);          // 12:00 a 13:07
     assert.equal(cielo.pedidos.length, 46);                       // 68 minutos / 90 s, redondeado hacia arriba
     assert.equal(ciclos.filter((r) => r.fallas.length).length, 0);

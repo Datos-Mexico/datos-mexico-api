@@ -41,6 +41,12 @@ jobs:
           echo "mes=${fecha:0:7}" >> "$GITHUB_OUTPUT"
       - name: Procesar el día
         run: node --experimental-transform-types --disable-warning=ExperimentalWarning --max-old-space-size=6144 --import ./pruebas/registro.mjs scripts/aeronaves_dia.mjs "${{ steps.dia.outputs.fecha }}" --salida salida
+      - name: Por dónde volaron de verdad los vuelos de cada ruta
+        # Con el mismo archivo ya bajado: de cada vuelo de aerolínea, de qué aeropuerto a cuál fue y cuánto se apartó de la línea
+        # recta. De varios días juntos sale el camino usual de cada ruta (scripts/rutas_reales.mjs modulo …), que usa el mapa de vuelos.
+        # Si este paso falla, el día se publica igual, sin su archivo de rutas: no detiene lo que ya se publicaba.
+        continue-on-error: true
+        run: node --experimental-transform-types --disable-warning=ExperimentalWarning --max-old-space-size=6144 --import ./pruebas/registro.mjs scripts/rutas_reales.mjs dia "${{ steps.dia.outputs.fecha }}" --partes "$(node -p "require('node:os').tmpdir()")/aeronaves-${{ steps.dia.outputs.fecha }}" --salida salida/rutas.json
       - name: Publicar en el release del mes
         env:
           GH_TOKEN: ${{ github.token }}
@@ -52,4 +58,5 @@ jobs:
           for archivo in resumen.json corredores.png instante.json; do cp "salida/$archivo" "salida/$FECHA.$archivo"; done
           # El resumen se sube al final: es lo que la API busca para saber que el día ya está completo.
           gh release upload "$etiqueta" "salida/$FECHA.corredores.png" "salida/$FECHA.instante.json" --clobber
+          if [ -s salida/rutas.json ]; then cp salida/rutas.json "salida/$FECHA.rutas.json"; gh release upload "$etiqueta" "salida/$FECHA.rutas.json" --clobber || echo "no se pudo subir el archivo de rutas"; fi
           gh release upload "$etiqueta" "salida/$FECHA.resumen.json" --clobber

@@ -366,6 +366,6 @@ describe("la fuente de vuelos del AICM", () => {
     assert.deepEqual([visto.despues, visto.visto_en.slice(11, 16), visto.anterior_en.slice(11, 16)], ["ATERRIZO", "15:15", "15:05"]);
     // El conector para asistentes ya lo encuentra: la ruta sale del documento de la API.
     const rutas = Object.keys((await mundo.api("/openapi.json")).paths).filter((r) => r.startsWith("/api/v1/vuelos"));
-    assert.deepEqual(rutas.sort(), ["/api/v1/vuelos/aicm", "/api/v1/vuelos/aicm/dia", "/api/v1/vuelos/aicm/vuelo/{vuelo}"]);
+    assert.deepEqual(rutas.sort(), ["/api/v1/vuelos/aicm", "/api/v1/vuelos/aicm/dia", "/api/v1/vuelos/aicm/vuelo/{vuelo}", "/api/v1/vuelos/comprobacion/entrega", "/api/v1/vuelos/entrega", "/api/v1/vuelos/entrega/minutos", "/api/v1/vuelos/mexico"]);
   });
 });

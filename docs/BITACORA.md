@@ -3004,3 +3004,76 @@ tablero, no tiene página de términos de uso y su `robots.txt` solo excluye `/w
 
 **Pendiente inmediato.** Crear las tablas de `src/vuelos/schema.sql` en `datosmexico-api-plataforma`, fusionar, desplegar y
 verificar en producción. Después, el segundo índice del directorio y la página en el sitio.
+
+## 2026-12-08 — Aeronaves en vivo, a pedido: cómo hacer de clase los vuelos sin gastar (rama `aeronaves/en-vivo`, sin fusionar)
+
+Lo pidió el CEO ese día, con el tablero del aeropuerto ya en producción: «antes de publicar creo podemos mejorar tanto el
+grafico como la frecuencia de los datos para que sean verdaderamente de DPM DPMS DPS etc […] sin gastar obvio y siendo
+eficiente», y después, con dos capturas de un mapa comercial de vuelos: «genuinamente quisiera este a ese nivel o mejor y
+gratis sin anuncions diciendo aerolinea etc todo».
+
+- **Lo que se concluyó.** El tablero no puede ser de clase (no dice cuándo cambia y leerlo cada minuto sería abusar de su
+  servidor). La señal de cada aeronave sí. La red que ya se usa da 1,000 pedidos al día con su llave gratuita: alcanzan para
+  DPM solo si se lee mientras alguien mira. DPS pide una antena propia o un plan de paga, y no se presume.
+- **Lo que se hizo.** Un objeto durable (`AeronavesEnVivo`) que lee cada 20 segundos mientras alguna página mira y entrega
+  por WebSocket; la latencia se mide con la regla estricta (lo más viejo que la persona tuvo en pantalla). Aerolínea, modelo
+  y ruta habitual salen de una tabla de dominio público, guardada en el Worker. Detalle en `docs/FUENTES-EN-VIVO.md`, «La
+  novena fuente».
+- **Evidencia.** `npm test`: 259 pruebas, todas correctas (245 antes). Entre las nuevas: una hora con alguien mirando y el
+  pulso de producción fija DPM, con la comprobación coincidiendo; dos lecturas fallidas seguidas y el dato sale de clase
+  solo. Con aeronaves de verdad, en `wrangler dev`: 17 lecturas sin falla, latencia mediana 30.4 s y máxima 35.4 s.
+- **Lo que cambia al desplegar.** Una clase nueva de objeto durable (migración `aeronaves-en-vivo-v1`), tres rutas de lectura
+  y una de WebSocket, y un reporte más al pulso por minuto (no hace nada sin entregas). `aeronaves-centro` deja de poder
+  encenderse con solo poner la llave.
+- **Pendiente.** La llave de adsb.lol, que pide el CEO por formulario. El visto bueno del CEO para fusionar y desplegar.
+
+## 2026-12-08 — El tablero nacional de vuelos: 35 aeropuertos, sin llaves ni permisos (rama `vuelos/nacional`, sin fusionar)
+
+Al ver el mapa hecho con la señal de las aeronaves, el CEO descartó pedir la llave de la red y pidió armarlo con los tableros
+de los aeropuertos, como se hace con el AICM, para todo México. Se evaluaron los sitios de ASUR, GAP, OMA y los demás (tabla en
+`docs/FUENTES-EN-VIVO.md`): los tres grupos piden autorización escrita para republicar. Decisión del CEO: se publica, con
+crédito a cada aeropuerto, como parte de la iniciativa de datos abiertos del observatorio; sin cartas de permiso, sin antena
+por ahora, y aceptando que la posición de cada avión sea una estimación.
+
+- **Lo que se hizo.** Un lector por grupo, el emparejamiento de la salida de un vuelo con su llegada en el otro aeropuerto, y
+  la ruta `/api/v1/vuelos/mexico`. Los tableros se leen solo mientras alguien mira. La posición de cada avión es una
+  estimación con las dos horas, y cada respuesta lo dice.
+- **Lo que no se hizo, y por qué.** No se sacan posiciones de buscadores ni de rastreadores comerciales: están protegidos
+  contra robots y esas protecciones no se evaden. Las lecturas siguen identificadas como el observatorio.
+- **Evidencia.** `npm test`: 276 pruebas, todas correctas (259 antes). Primera lectura completa de verdad: 35 aeropuertos de
+  35, 874 vuelos en los tableros, 203 en el aire.
+- **Pendiente.** El visto bueno del CEO para fusionar y desplegar (crea la tabla `vuelos_mx_tableros`). La rama sale de
+  `aeronaves/en-vivo` y lleva sus cambios; lo de la señal de las aeronaves queda apagado mientras no haya llave.
+
+## 2026-12-08 — El tablero nacional: medir para mejorar, y su entrada al Protocolo DPM (rama `vuelos/nacional`, sin fusionar)
+
+El CEO pidió mejorar la calidad en serio y que el dato entre al protocolo. Se midió antes de cambiar nada.
+
+- **Cuánto se equivoca la posición estimada.** Contra la posición real de 47 de esos vuelos: 140 km de mediana, y el dibujo
+  iba 5 minutos atrasado. La causa eran las horas, no la ruta: la hora programada de llegada va adelantada (32 minutos en el
+  AICM). Se cambió la cuenta para que mande la salida y la física del vuelo. Vuelto a medir con 46 vuelos: 116 km de mediana,
+  65 cuando el origen dijo que despegó, 58 con los dos tableros; sin atraso.
+- **Qué puede ser de clase.** Solo ASUR le pone hora a cada despegue y a cada aterrizaje. Se leyó Cancún y Mérida cada 30
+  segundos durante 45 minutos: 2 de 2 despegues y 2 de 5 aterrizajes se vieron dentro del minuto; los otros tres aterrizajes,
+  entre 2 y 9 minutos después de la hora que el tablero les puso. Entra al protocolo como `vuelos-asur-entrega`, medido de
+  extremo a extremo; la clase la fija el pulso, y con esos números será fuera de clase en las horas con un aviso tardío.
+- **Lo que se hizo.** Lectura cada 30 segundos donde hay un vuelo por salir o por llegar (solo mientras alguien mira), los
+  avisos de despegue y aterrizaje, su entrega por WebSocket y su reporte al pulso.
+- **Evidencia.** `npm test`: 285 pruebas, todas correctas (276 antes).
+- **Lo que sigue.** Aprender del archivo diario el camino de verdad de cada ruta, y medir cada noche el error del día.
+
+## 2026-12-08 — El camino de verdad de cada ruta (rama `vuelos/nacional`, sin fusionar)
+
+Aceptado por el CEO: que el mapa deje la línea recta y dibuje cada vuelo por donde suelen ir los de su ruta.
+
+- **De dónde se aprende.** Del archivo diario de adsb.lol (ODbL 1.0, sin llave), el mismo de `aeronaves-dia`: 6,326 vuelos de
+  aerolínea del 6 y el 7 de diciembre, 851 rutas. De cada ruta: cuánto se aparta de la línea recta en 24 tramos, su velocidad
+  de crucero y, de 75, cuánto dura de pista a pista. `scripts/rutas_reales.mjs` y `src/vuelos/camino.ts`.
+- **Lo que se vio.** De la Ciudad de México a Cancún, hasta 80 km al sur de la línea recta. A Tijuana se va a 765 km/h y se
+  vuelve a 934: la duración ya no sale de una velocidad fija.
+- **Medido contra posiciones reales.** El error de la estimación quedó entre 70 y 90 km de mediana según la hora (116 antes;
+  140 al principio), y el desvío lateral en 22 km (46 antes). En los mismos vuelos, por la línea recta habrían sido 74 km y por
+  el camino aprendido fueron 59.
+- **Cada noche.** La corrida de `aeronaves-dia` deja además el archivo de rutas del día. Regenerar el modelo sigue a mano.
+- **Evidencia.** `npm test`: 295 pruebas, todas correctas (285 antes).
+
