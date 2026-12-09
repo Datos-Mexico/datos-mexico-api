@@ -55,6 +55,13 @@ export const GRUPOS: Record<Grupo, { nombre: string; sitio: string; cada_ms: num
   oma: { nombre: "Grupo Aeroportuario del Centro Norte (OMA)", sitio: "https://www.oma.aero/", cada_ms: 3 * MIN, activo_ms: MIN, pedidos: 2 },
   gap: { nombre: "Grupo Aeroportuario del Pacífico (GAP)", sitio: "https://www.aeropuertosgap.com.mx/", cada_ms: 10 * MIN, activo_ms: 10 * MIN, pedidos: 12 },
 };
+/** Cuántos pedidos costó leer ese aeropuerto la última vez (lo dice su `detalle`: «26 vuelos en 10 pedidos»); si no se sabe,
+ *  lo que suele costar su grupo. A GAP se le suman dos: su tablero viene en páginas, y a otra hora puede traer una más por
+ *  sentido. Con esto el tope de cada lectura se reparte por lo que cada aeropuerto cuesta de verdad, no por lo más que podría. */
+export function costoDe(grupo: Grupo, detalle: string | null | undefined): number {
+  const m = / en (\d+) pedidos$/.exec(detalle ?? "");
+  return m ? Number(m[1]) + (grupo === "gap" ? 2 : 0) : GRUPOS[grupo].pedidos;
+}
 /** ¿Está pasando algo en ese aeropuerto? Un vuelo que todavía no sale o no llega, con su hora a menos de 25 minutos. */
 export const activo = (renglones: Renglon[], ahoraMs: number) => renglones.some((r) => r.estado !== "cancelado" && r.estado !== (r.sentido === "salida" ? "en-vuelo" : "aterrizo") && Math.abs((r.esperada ?? r.programada) - ahoraMs) <= 25 * MIN);
 
@@ -402,29 +409,35 @@ const iso = (ms: number) => new Date(ms).toISOString();
  *  mismo aeropuerto: el que llega segundo ya lo encuentra apartado. Devuelve además los avisos: lo que cambió en cada uno. */
 export async function refrescar(env: Env, ahoraMs: number, tope = 40, pedir?: typeof fetch): Promise<{ leidos: string[]; fallas: string[]; avisos: Aviso[]; pedidos: number }> {
   const db = env.DB_PLATAFORMA;
-  const actuales = new Map((await db.prepare("SELECT aeropuerto, pedido_en, proxima_en FROM vuelos_mx_tableros").all<{ aeropuerto: string; pedido_en: string | null; proxima_en: string | null }>()).results.map((t) => [t.aeropuerto, t]));
+  const actuales = new Map((await db.prepare("SELECT aeropuerto, pedido_en, proxima_en, detalle FROM vuelos_mx_tableros").all<{ aeropuerto: string; pedido_en: string | null; proxima_en: string | null; detalle: string | null }>()).results.map((t) => [t.aeropuerto, t]));
   // Les toca a los que nunca se han leído y a los que ya pasaron su hora; y uno apartado hace más de un minuto sin terminar se suelta.
   const tocan = PUERTOS.filter((p) => p.grupo !== "aicm").map((p) => ({ p, t: actuales.get(p.icao) ?? null }))
     .filter(({ t }) => !t || !t.proxima_en || (Date.parse(t.proxima_en) <= ahoraMs && (!t.pedido_en || ahoraMs - Date.parse(t.pedido_en) >= 20_000)))
     // Primero los que se leen más seguido (un aeropuerto con vuelos saliendo no espera a uno que se lee cada diez minutos);
     // entre iguales, el que lleva más tiempo esperando.
     .sort((a, b) => GRUPOS[a.p.grupo].activo_ms - GRUPOS[b.p.grupo].activo_ms || (a.t?.proxima_en ?? "").localeCompare(b.t?.proxima_en ?? ""));
-  const elegidos: Puerto[] = []; let cupo = tope;
+  // El tope se reparte por lo que costó cada aeropuerto la última vez: así, después de un rato sin nadie mirando, los 34 se
+  // ponen al día en dos o tres lecturas y no en ocho minutos.
+  const elegidos: (Puerto & { costo: number })[] = []; let cupo = tope;
   for (const { p, t } of tocan) {
-    if (GRUPOS[p.grupo].pedidos > cupo) continue;
+    const costo = costoDe(p.grupo, t?.detalle);
+    if (costo > cupo) continue;
     const r = t === null
       ? await db.prepare("INSERT OR IGNORE INTO vuelos_mx_tableros (aeropuerto, grupo, pedido_en, ok) VALUES (?, ?, ?, 0)").bind(p.icao, p.grupo, iso(ahoraMs)).run()
       : await db.prepare("UPDATE vuelos_mx_tableros SET pedido_en = ? WHERE aeropuerto = ? AND pedido_en IS ?").bind(iso(ahoraMs), p.icao, t.pedido_en).run();
-    if ((r.meta?.changes ?? 0) === 1) { elegidos.push(p); cupo -= GRUPOS[p.grupo].pedidos; }
+    if ((r.meta?.changes ?? 0) === 1) { elegidos.push({ ...p, costo }); cupo -= costo; }
   }
-  const leidos: string[] = [], fallas: string[] = [], avisos: Aviso[] = []; let total = 0;
+  const leidos: string[] = [], fallas: string[] = [], avisos: Aviso[] = []; let total = 0, gastados = 0, apartados = 0;
   // Un aeropuerto de cada grupo a la vez: nunca dos pedidos juntos al mismo sitio.
   await Promise.all((["asur", "oma", "gap"] as const).map(async (g) => {
     for (const p of elegidos.filter((x) => x.grupo === g)) {
+      // Si los anteriores costaron más de lo que se esperaba, este se suelta y le toca en la lectura siguiente: el tope manda.
+      if (gastados + apartados + p.costo > tope) { await db.prepare("UPDATE vuelos_mx_tableros SET pedido_en = NULL WHERE aeropuerto = ?").bind(p.icao).run(); continue; }
+      apartados += p.costo;
       const antes = await db.prepare("SELECT leido_en, renglones FROM vuelos_mx_tableros WHERE aeropuerto = ?").bind(p.icao).first<{ leido_en: string | null; renglones: string | null }>();
       try {
         const { renglones, pedidos } = await leerPuerto(p, Date.now(), pedir), visto = Date.now();
-        total += pedidos;
+        total += pedidos; gastados += pedidos; apartados -= p.costo;
         // Solo es un aviso si la lectura anterior es reciente: entre dos lecturas de hace una hora cabe cualquier cosa.
         if (antes?.renglones && antes.leido_en && visto - Date.parse(antes.leido_en) <= 4 * MIN) avisos.push(...avisosDe(JSON.parse(antes.renglones) as Renglon[], renglones, Date.parse(antes.leido_en), visto));
         // La cuenta va desde que se apartó, no desde que terminó de leerse: así el latido siguiente lo encuentra a tiempo.
@@ -433,6 +446,7 @@ export async function refrescar(env: Env, ahoraMs: number, tope = 40, pedir?: ty
         leidos.push(p.iata);
       } catch (e) {
         const detalle = String(e instanceof Error ? e.message : e).slice(0, 200);
+        gastados += p.costo; apartados -= p.costo; // no se sabe cuántos alcanzó a hacer: se cuenta lo que se esperaba
         await db.prepare("UPDATE vuelos_mx_tableros SET ok = 0, proxima_en = ?, detalle = ? WHERE aeropuerto = ?").bind(iso(Date.now() + GRUPOS[g].cada_ms), detalle, p.icao).run();
         fallas.push(`${p.iata}: ${detalle}`);
       }

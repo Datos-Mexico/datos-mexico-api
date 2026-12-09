@@ -6,7 +6,7 @@ import { DatabaseSync } from "node:sqlite";
 import { montar } from "./pulso.mjs";
 import { CADA_MS, DATO, VuelosEnVivo } from "../src/vuelos/envivo.ts";
 import { LATENCIA_FUENTE_MS, declaracionVuelos, reportarVuelosEntrega } from "../src/vuelos/pulso.ts";
-import { activo, avisosDe, estadoNacional } from "../src/vuelos/nacional.ts";
+import { PUERTOS, activo, avisosDe, costoDe, estadoNacional, refrescar } from "../src/vuelos/nacional.ts";
 
 const M = 60_000, T = Date.parse("2026-12-08T23:00:00Z");
 const r = (extra) => ({ aeropuerto: "MMUN", sentido: "salida", linea: "VIV", linea_nombre: "Viva", numero: "683", otro: "MMMY", otro_nombre: "Monterrey", programada: T, esperada: null, estado: "programado", estatus: "A tiempo", terminal: "2", sala: null, banda: null, ...extra });
@@ -137,3 +137,55 @@ describe("el tablero nacional en vivo: se lee solo mientras alguien mira, y se e
     assert.deepEqual([d.via, d.fuente_tipo, d.latencia_fuente_ms, d.url_comprobacion], ["entrega", "evento", 45_000, "https://api.datosmexico.org/api/v1/vuelos/comprobacion/entrega"]);
   });
 });
+
+describe("el tope de pedidos se reparte por lo que cuesta de verdad cada aeropuerto", () => {
+  let mundo;
+  afterEach(() => mundo?.desmontar());
+  const TODOS = PUERTOS.filter((p) => p.grupo !== "aicm").length;
+
+  /** Un país sin vuelos: cada tablero responde vacío. El de GAP dice cuántas páginas tiene. */
+  async function pais() {
+    mundo = await montar("2026-12-08T23:00:00.000Z");
+    const gap = { paginas: 1 };
+    mundo.externo("https://www.asur.com.mx/", async () => { mundo.avanzar(150); return new Response(JSON.stringify({ sEcho: "1", iTotalRecords: 0, iTotalDisplayRecords: 0, aaData: [] }), { headers: { "content-type": "application/json" } }); });
+    mundo.externo("https://aeropuertomonterrey.oma.aero/", async () => { mundo.avanzar(300); return new Response(JSON.stringify({ success: true, response: [], message: "sin resultados" })); });
+    mundo.externo("https://www.aeropuertosgap.com.mx/", async () => { mundo.avanzar(400); return new Response(`<html><body>Page 1 of ${gap.paginas}</body></html>`); });
+    /** Lecturas seguidas, una cada 30 segundos, hasta que todos queden leídos (o se acaben las `veces`). */
+    const lecturas = async (veces) => {
+      const leidos = new Set(), pedidos = [];
+      for (let i = 0; i < veces && leidos.size < TODOS; i++) {
+        const t0 = mundo.ahora(), r = await refrescar(mundo.env, t0);
+        r.leidos.forEach((x) => leidos.add(x)); pedidos.push(r.pedidos); assert.deepEqual(r.fallas, []);
+        mundo.poner(t0 + 30_000);
+      }
+      return { leidos: leidos.size, pedidos };
+    };
+    return { gap, lecturas };
+  }
+
+  test("lo que costó la última vez sale del detalle; a GAP se le suman dos; si no se sabe, lo que suele costar su grupo", () => {
+    assert.deepEqual([costoDe("asur", "0 vuelos en 2 pedidos"), costoDe("gap", "26 vuelos en 10 pedidos"), costoDe("gap", null), costoDe("asur", "error: el tablero respondió 503"), costoDe("oma", undefined)], [2, 12, 12, 4, 2]);
+  });
+
+  test("después de un rato sin nadie mirando, los 34 aeropuertos se ponen al día en tres lecturas, sin pasar de 40 pedidos en ninguna", async () => {
+    const { lecturas } = await pais();
+    const primera = await lecturas(12);
+    assert.equal(primera.leidos, TODOS, "la primera vez no se sabe cuánto cuesta cada uno: tarda más, pero llega");
+    assert.ok(primera.pedidos.length > 3 && Math.max(...primera.pedidos) <= 40);
+    mundo.avanzar(60 * 60_000);
+    const despues = await lecturas(12);
+    assert.deepEqual([despues.leidos, despues.pedidos.length], [TODOS, 3], `pedidos por lectura: ${despues.pedidos}`);
+    assert.ok(Math.max(...despues.pedidos) <= 40);
+  });
+
+  test("si un tablero trae ahora más páginas que la última vez, el tope manda: los que no caben esperan a la lectura siguiente", async () => {
+    const { gap, lecturas } = await pais();
+    await lecturas(12);
+    gap.paginas = 6; // cada aeropuerto de GAP pasa de 2 pedidos a 12
+    mundo.avanzar(60 * 60_000);
+    const despues = await lecturas(20);
+    assert.equal(despues.leidos, TODOS, "todos acaban leídos");
+    assert.ok(Math.max(...despues.pedidos) <= 40 + 12, `ninguna lectura se pasa por más de un aeropuerto: ${despues.pedidos}`);
+  });
+});
+
