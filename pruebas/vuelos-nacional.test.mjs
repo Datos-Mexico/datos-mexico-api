@@ -96,7 +96,7 @@ describe("el tramo: la salida de un aeropuerto con la llegada en el otro", () =>
     const { enVuelo } = tramos([
       r({ estado: "en-vuelo", estatus: "Despegó", esperada: T - 50 * M, terminal: "C" }),
       r({ aeropuerto: "MMUN", sentido: "llegada", otro: "MMMY", otro_nombre: "Monterrey", programada: T + 70 * M, esperada: T + 80 * M, estatus: "Demorado", estado: "demorado", terminal: "2" }),
-    ], T);
+    ], T, {});
     assert.equal(enVuelo.length, 1);
     const [v] = enVuelo;
     assert.deepEqual([v.vuelo, v.vuelo_comercial, v.aerolinea.nombre, v.origen, v.destino, v.certeza], ["VIV683", "VB683", "VivaAerobús", "MMMY", "MMUN", "alta"]);
@@ -108,42 +108,51 @@ describe("el tramo: la salida de un aeropuerto con la llegada en el otro", () =>
     const { enVuelo: [v] } = tramos([
       r({ estado: "en-vuelo", estatus: "Despegó", esperada: T - 50 * M }),
       r({ aeropuerto: "MMUN", sentido: "llegada", otro: "MMMY", otro_nombre: "Monterrey", programada: T + 150 * M, estado: "programado", estatus: "A tiempo" }),
-    ], T);
+    ], T, {});
     assert.equal(v.despega_en, iso(T - 50 * M));
     assert.ok(Math.abs(Date.parse(v.aterriza_en) - (T - 50 * M + duracionMs(v.km))) < 5_000, "aterriza cuando lo pide la distancia, no a la hora programada");
   });
   test("sin tablero de salida y con llegada programada: aterriza antes de esa hora, tanto como se midió en cada aeropuerto", () => {
-    const una = (aeropuerto) => Date.parse(tramos([r({ aeropuerto, sentido: "llegada", otro: "KDFW", programada: T + 60 * M })], T).enVuelo[0].aterriza_en);
+    const una = (aeropuerto) => Date.parse(tramos([r({ aeropuerto, sentido: "llegada", otro: "KDFW", programada: T + 60 * M })], T, {}).enVuelo[0].aterriza_en);
     assert.deepEqual([una("MMMX"), una("MMMY"), una("MMGL"), una("MMUN")].map((t) => (T + 60 * M - t) / M), [25, 12, 14, 7]);
+  });
+  test("si de esa ruta se oyeron vuelos de pista a pista, dura lo que duraron ellos y no lo que pide la distancia", () => {
+    const salida = [r({ estado: "en-vuelo", estatus: "Despegó", esperada: T - 50 * M })];
+    const perfil = (n_dura, vel = null) => ({ "MMMY-MMUN": { n: 9, desvio: Array(24).fill(0), dura_min: 131, n_dura, vel_kmh: vel, n_vel: vel ? 5 : 0 } });
+    assert.equal(tramos(salida, T, perfil(3)).enVuelo[0].aterriza_en, iso(T - 50 * M + 131 * M));
+    const [v] = tramos(salida, T, perfil(1)).enVuelo;
+    assert.ok(Math.abs(Date.parse(v.aterriza_en) - (T - 50 * M + duracionMs(v.km))) < 5_000, "con un solo vuelo medido no basta");
+    const [w] = tramos(salida, T, perfil(1, 700)).enVuelo;
+    assert.ok(Math.abs(Date.parse(w.aterriza_en) - (T - 50 * M + 20 * M + (w.km / 700) * 60 * M)) < 5_000, "y si se sabe a qué velocidad van en esa ruta, la distancia se recorre a esa");
   });
   test("si el destino dice que ya aterrizó, o el vuelo se canceló, no va en el aire", () => {
     const base = [r({ estado: "en-vuelo", esperada: T - 150 * M }), r({ aeropuerto: "MMUN", sentido: "llegada", otro: "MMMY", programada: T - 10 * M, estado: "aterrizo" })];
-    assert.equal(tramos(base, T).enVuelo.length, 0);
-    assert.equal(tramos([r({ estado: "cancelado" })], T).enVuelo.length, 0);
+    assert.equal(tramos(base, T, {}).enVuelo.length, 0);
+    assert.equal(tramos([r({ estado: "cancelado" })], T, {}).enVuelo.length, 0);
   });
   test("un vuelo que su aeropuerto todavía no da por salido se queda en tierra, y cuenta como por salir", () => {
-    const { enVuelo, porSalir } = tramos([r({ programada: T - 10 * M, estado: "abordando" })], T);
+    const { enVuelo, porSalir } = tramos([r({ programada: T - 10 * M, estado: "abordando" })], T, {});
     assert.deepEqual([enVuelo.length, porSalir], [0, 1]);
-    assert.equal(tramos([r({ programada: T - 40 * M, estado: "programado" })], T).enVuelo.length, 1, "en un aeropuerto de OMA, pasados 25 minutos de su hora sin que el tablero lo actualice, se da por salido");
-    assert.equal(tramos([r({ aeropuerto: "MMUN", otro: "MMMY", programada: T - 40 * M, estado: "programado" })], T).enVuelo.length, 0, "en uno de ASUR no: su tablero sí dice cuándo despega cada vuelo");
+    assert.equal(tramos([r({ programada: T - 40 * M, estado: "programado" })], T, {}).enVuelo.length, 1, "en un aeropuerto de OMA, pasados 25 minutos de su hora sin que el tablero lo actualice, se da por salido");
+    assert.equal(tramos([r({ aeropuerto: "MMUN", otro: "MMMY", programada: T - 40 * M, estado: "programado" })], T, {}).enVuelo.length, 0, "en uno de ASUR no: su tablero sí dice cuándo despega cada vuelo");
   });
   test("con un solo tablero (un vuelo que viene de fuera), la otra hora sale de la distancia", () => {
-    const { enVuelo } = tramos([r({ aeropuerto: "MMUN", sentido: "llegada", linea: "AAL", numero: "1507", otro: "KDFW", otro_nombre: "Dallas/Ft", programada: T + 60 * M })], T);
+    const { enVuelo } = tramos([r({ aeropuerto: "MMUN", sentido: "llegada", linea: "AAL", numero: "1507", otro: "KDFW", otro_nombre: "Dallas/Ft", programada: T + 60 * M })], T, {});
     const [v] = enVuelo;
     assert.deepEqual([v.origen, v.destino, v.salida, v.llegada.de, v.certeza], ["KDFW", "MMUN", null, "Cancún", "media"]);
     assert.ok(Math.abs(Date.parse(v.aterriza_en) - Date.parse(v.despega_en) - duracionMs(v.km)) < 5_000, "dura lo que pide la distancia");
   });
   test("demorado y sin hora nueva: no se sabe cuándo sale, y no se inventa", () => {
-    const { enVuelo, demorados } = tramos([r({ programada: T - 90 * M, estado: "demorado", estatus: "RET" })], T);
+    const { enVuelo, demorados } = tramos([r({ programada: T - 90 * M, estado: "demorado", estatus: "RET" })], T, {});
     assert.deepEqual([enVuelo.length, demorados], [0, 1]);
-    assert.equal(tramos([r({ programada: T - 90 * M, esperada: T - 40 * M, estado: "demorado" })], T).enVuelo.length, 1, "con hora nueva, sí");
+    assert.equal(tramos([r({ programada: T - 90 * M, esperada: T - 40 * M, estado: "demorado" })], T, {}).enVuelo.length, 1, "con hora nueva, sí");
   });
   test("un vuelo sin ciudad reconocida no se dibuja, y se cuenta", () => {
-    assert.deepEqual([tramos([r({ otro: null, otro_nombre: "San Jose" })], T).sinUbicar, tramos([r({ otro: null })], T).enVuelo.length], [1, 0]);
+    assert.deepEqual([tramos([r({ otro: null, otro_nombre: "San Jose" })], T, {}).sinUbicar, tramos([r({ otro: null })], T, {}).enVuelo.length], [1, 0]);
   });
   test("con las muestras de verdad: los vuelos de Cancún que ASUR daba por despegados van hacia donde dice su tablero", () => {
     const filas = [...renglonesAsur(JSON.parse(muestra("asur-cun-salidas.json")), puertoDe("MMUN"), "salida").renglones, ...renglonesAsur(JSON.parse(muestra("asur-cun-llegadas.json")), puertoDe("MMUN"), "llegada").renglones, ...renglonesOma(JSON.parse(muestra("oma-mty-llegadas.json")), puertoDe("MMMY"), "llegada", LEIDO)];
-    const { enVuelo, sinUbicar } = tramos(filas, LEIDO);
+    const { enVuelo, sinUbicar } = tramos(filas, LEIDO, {});
     assert.ok(enVuelo.length >= 5, `en vuelo: ${enVuelo.length}`);
     assert.equal(sinUbicar, 0);
     for (const v of enVuelo) { assert.ok(Date.parse(v.despega_en) <= LEIDO && Date.parse(v.aterriza_en) > LEIDO - 25 * M, v.id); assert.notEqual(v.origen, v.destino); }

@@ -18,6 +18,11 @@
 // más de unos minutos. Sin nadie mirando no se le pide nada a ningún aeropuerto.
 import type { Env } from "../index";
 import { TABLAS_AEREAS, aeropuerto as fichaAeropuerto, distanciaKm } from "../aeronaves/vista";
+import type { Perfil } from "./camino";
+import CAMINOS_CRUDOS from "./caminos";
+
+/** El camino usual de cada ruta, aprendido de vuelos de verdad (`./camino.ts`, `scripts/rutas_reales.mjs`). */
+export const CAMINOS = CAMINOS_CRUDOS as { fuente: string; dias: string[]; tramos: number; vuelos: number; rutas: Record<string, Perfil> };
 
 export const AGENTE = "observatorio datosmexico.org (tablero nacional de vuelos; solo mientras alguien mira)";
 const MIN = 60_000, HORA = 3_600_000;
@@ -322,7 +327,7 @@ export type Tramo = {
 const dicho = (r: Renglon): Dicho => ({ hora: new Date(r.esperada ?? r.programada).toISOString(), de: puertoDe(r.aeropuerto)?.nombre ?? r.aeropuerto, tipo: r.esperada !== null ? "esperada" : "programada", programada: new Date(r.programada).toISOString(), esperada: r.esperada !== null ? new Date(r.esperada).toISOString() : null, estado: r.estado, estatus: r.estatus || null, terminal: r.terminal, sala: r.sala, banda: r.banda });
 
 /** De todos los renglones, los vuelos que según sus tableros van en el aire en `ahoraMs`, cada uno con su tramo. */
-export function tramos(renglones: Renglon[], ahoraMs: number): { enVuelo: Tramo[]; sinUbicar: number; porSalir: number; demorados: number } {
+export function tramos(renglones: Renglon[], ahoraMs: number, caminos: Record<string, Perfil> = CAMINOS.rutas): { enVuelo: Tramo[]; sinUbicar: number; porSalir: number; demorados: number } {
   const clave = (r: Renglon) => `${r.linea ?? `?${norma(r.linea_nombre ?? "")}`}${r.numero}`;
   const salidas = new Map<string, Renglon[]>(), llegadas = new Map<string, Renglon[]>();
   let sinUbicar = 0, porSalir = 0, demorados = 0;
@@ -337,7 +342,12 @@ export function tramos(renglones: Renglon[], ahoraMs: number): { enVuelo: Tramo[
     const base = (s ?? l)!, origen = s ? s.aeropuerto : l!.otro!, destino = l ? l.aeropuerto : s!.otro!;
     const a = fichaAeropuerto(origen), b = fichaAeropuerto(destino);
     if (!a || !b || origen === destino) return;
-    const km = distanciaKm(a, b), dura = duracionMs(km);
+    // Cuánto dura en el aire: lo que se midió en vuelos de verdad de esta ruta, si se oyeron al menos dos de pista a pista; si
+    // no, lo que pide la distancia a la velocidad usual de la ruta; y si tampoco se sabe, a 800 km/h.
+    const km = distanciaKm(a, b), usual = caminos[`${origen}-${destino}`];
+    const dura = usual && usual.dura_min !== null && usual.n_dura >= 2 ? usual.dura_min * MIN
+      : usual && usual.vel_kmh !== null && usual.n_vel >= 2 ? 20 * MIN + (km / usual.vel_kmh) * HORA  // lo mismo que pide la distancia, a la velocidad de crucero que llevan los vuelos de esa ruta
+      : duracionMs(km);
     const deja = s ? s.esperada ?? s.programada : null, despego = s?.estado === "en-vuelo";
     // Cuándo despegó. Si su aeropuerto lo dijo, esa hora (más el rodaje, en el AICM); si no, la programada más el rodaje.
     const despegaPorSalida = s === null ? null : despego && s.esperada !== null ? s.esperada + (s.aeropuerto === "MMMX" ? RODAJE_CERRADO_MS : 0) : deja! + RODAJE_MS;
@@ -442,7 +452,7 @@ export async function renglonesVigentes(env: Env, ahoraMs: number, vigenciaMs = 
   return { renglones, tableros };
 }
 
-export const AVISO_ESTIMACION = "La posición de un vuelo en un mapa hecho con estos datos es una estimación: ningún tablero dice dónde va un avión. Aquí va de dónde salió, a dónde va y a qué hora lo dicen sus aeropuertos; el vuelo se dibuja sobre el camino más corto entre los dos, entre la hora en que despegó y la hora en que se le espera. No es su posición real.";
+export const AVISO_ESTIMACION = "La posición de un vuelo en un mapa hecho con estos datos es una estimación: ningún tablero dice dónde va un avión. Aquí va de dónde salió, a dónde va y a qué hora lo dicen sus aeropuertos; el vuelo se dibuja entre los dos, de la hora en que despegó a la hora en que se le espera, por el camino que suelen seguir los vuelos de esa ruta (`caminos`, aprendido de vuelos de días anteriores) o, donde no se ha aprendido, por el más corto. No es su posición real.";
 
 /** El tablero nacional como se publica: los vuelos en el aire, los aeropuertos que nombran y de cuándo es cada tablero. */
 export async function estadoNacional(env: Env, ahoraMs: number) {
@@ -451,8 +461,12 @@ export async function estadoNacional(env: Env, ahoraMs: number) {
   const aeropuertos: Record<string, { iata: string | null; nombre: string; ciudad: string | null; pais: string | null; lat: number; lon: number }> = {};
   for (const t of enVuelo) for (const i of [t.origen, t.destino]) if (!aeropuertos[i]) { const a = fichaAeropuerto(i); if (a) { const { icao: _, ...resto } = a; aeropuertos[i] = resto; } }
   const porPuerto = new Map(tableros.map((t) => [t.aeropuerto, t]));
+  // El camino usual de las rutas que van en el aire: cuánto se aparta de la línea recta en cada tramo.
+  const caminos: Record<string, { n: number; desvio: number[] }> = {};
+  for (const t of enVuelo) { const k = `${t.origen}-${t.destino}`, p = CAMINOS.rutas[k]; if (p && !caminos[k] && p.desvio.some((v) => v !== 0)) caminos[k] = { n: p.n, desvio: p.desvio }; }
   return {
     ahora: iso(ahoraMs), aviso: AVISO_ESTIMACION,
+    caminos_de: { fuente: CAMINOS.fuente, dias: CAMINOS.dias, vuelos: CAMINOS.vuelos }, caminos,
     fuentes: (Object.entries(GRUPOS) as [Grupo, (typeof GRUPOS)[Grupo]][]).map(([grupo, g]) => ({ grupo, nombre: g.nombre, sitio: g.sitio, aeropuertos: PUERTOS.filter((p) => p.grupo === grupo).length })),
     totales: { en_vuelo: enVuelo.length, por_salir: porSalir, demorados_sin_hora: demorados, renglones: renglones.length, sin_ubicar: sinUbicar },
     vuelos: enVuelo, aeropuertos,

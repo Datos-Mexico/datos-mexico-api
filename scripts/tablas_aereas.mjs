@@ -57,7 +57,7 @@ for (const r of leer("routes/schema-01")) {
 }
 
 const r5 = (v) => Math.round(Number(v) * 1e4) / 1e4;
-const aeropuertos = Object.fromEntries([...usados].sort().map((icao) => { const a = aeropuertosTodos.get(icao); return [icao, [a.IATA || null, a.Name, a.Location || null, a.CountryISO2 || null, r5(a.Latitude), r5(a.Longitude)]]; }));
+const aeropuertos = Object.fromEntries([...usados].sort().map((icao) => { const a = aeropuertosTodos.get(icao); return [icao, [a.IATA || null, a.Name, a.Location || null, a.CountryISO2 || null, r5(a.Latitude), r5(a.Longitude), Math.round(Number(a.AltitudeFeet)) || 0]]; }));
 // De las aerolíneas, todas las que tienen código OACI de tres letras: el indicativo de un vuelo que solo cruza México también
 // empieza con el código de su aerolínea.
 const aerolineas = Object.fromEntries(leer("airlines/schema-01").filter((a) => /^[A-Z]{3}$/.test(a.ICAO) && a.Name).sort((a, b) => a.ICAO.localeCompare(b.ICAO)).map((a) => [a.ICAO, [a.Name, a.IATA || null]]));

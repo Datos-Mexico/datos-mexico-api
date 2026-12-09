@@ -11,7 +11,7 @@
 import type { Aeronave } from "./fuente";
 import TABLAS from "./tablas";
 
-type Tablas = { fuente: { nombre: string; url: string; licencia: string; version: string; fecha: string }; aerolineas: Record<string, [string, string | null]>; aeropuertos: Record<string, [string | null, string, string | null, string | null, number, number]>; tipos: Record<string, string>; rutas: Record<string, string> };
+type Tablas = { fuente: { nombre: string; url: string; licencia: string; version: string; fecha: string }; aerolineas: Record<string, [string, string | null]>; aeropuertos: Record<string, [string | null, string, string | null, string | null, number, number, number]>; tipos: Record<string, string>; rutas: Record<string, string> };
 const T = TABLAS as Tablas;
 export const TABLAS_FUENTE = T.fuente;
 /** Las tablas completas, para quien necesite buscar en ellas por nombre (el tablero nacional de vuelos). */
@@ -22,7 +22,7 @@ export const TABLAS_ATRIBUCION = `Aerolínea, modelo y ruta habitual: ${T.fuente
  *  mostrando donde se le vio por última vez, apagada, y no cuenta para ningún reloj. */
 export const FRESCA_S = 15;
 
-export type Aeropuerto = { icao: string; iata: string | null; nombre: string; ciudad: string | null; pais: string | null; lat: number; lon: number };
+export type Aeropuerto = { icao: string; iata: string | null; nombre: string; ciudad: string | null; pais: string | null; lat: number; lon: number; /** Altura de la pista sobre el nivel del mar, en pies. */ elev_ft: number };
 export type Vista = {
   /** Identificador de la aeronave para este día. No es su dirección ICAO ni permite llegar a ella. */
   id: string;
@@ -48,7 +48,7 @@ export function distanciaKm(a: { lat: number; lon: number }, b: { lat: number; l
 
 export function aeropuerto(icao: string): Aeropuerto | null {
   const a = T.aeropuertos[icao];
-  return a ? { icao, iata: a[0], nombre: a[1], ciudad: a[2], pais: a[3], lat: a[4], lon: a[5] } : null;
+  return a ? { icao, iata: a[0], nombre: a[1], ciudad: a[2], pais: a[3], lat: a[4], lon: a[5], elev_ft: a[6] ?? 0 } : null;
 }
 
 /** La ruta habitual de un indicativo. Si tiene escalas, el tramo es el que menos rodeo le pide a la posición de la aeronave. */

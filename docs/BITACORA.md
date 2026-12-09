@@ -3062,3 +3062,18 @@ El CEO pidió mejorar la calidad en serio y que el dato entre al protocolo. Se m
 - **Evidencia.** `npm test`: 285 pruebas, todas correctas (276 antes).
 - **Lo que sigue.** Aprender del archivo diario el camino de verdad de cada ruta, y medir cada noche el error del día.
 
+## 2026-12-08 — El camino de verdad de cada ruta (rama `vuelos/nacional`, sin fusionar)
+
+Aceptado por el CEO: que el mapa deje la línea recta y dibuje cada vuelo por donde suelen ir los de su ruta.
+
+- **De dónde se aprende.** Del archivo diario de adsb.lol (ODbL 1.0, sin llave), el mismo de `aeronaves-dia`: 6,326 vuelos de
+  aerolínea del 6 y el 7 de diciembre, 851 rutas. De cada ruta: cuánto se aparta de la línea recta en 24 tramos, su velocidad
+  de crucero y, de 75, cuánto dura de pista a pista. `scripts/rutas_reales.mjs` y `src/vuelos/camino.ts`.
+- **Lo que se vio.** De la Ciudad de México a Cancún, hasta 80 km al sur de la línea recta. A Tijuana se va a 765 km/h y se
+  vuelve a 934: la duración ya no sale de una velocidad fija.
+- **Medido contra posiciones reales.** El error de la estimación quedó entre 70 y 90 km de mediana según la hora (116 antes;
+  140 al principio), y el desvío lateral en 22 km (46 antes). En los mismos vuelos, por la línea recta habrían sido 74 km y por
+  el camino aprendido fueron 59.
+- **Cada noche.** La corrida de `aeronaves-dia` deja además el archivo de rutas del día. Regenerar el modelo sigue a mano.
+- **Evidencia.** `npm test`: 295 pruebas, todas correctas (285 antes).
+
