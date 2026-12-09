@@ -323,7 +323,12 @@ privados, que suman 34 aeropuertos y casi todo el tráfico fuera de la capital, 
 | Grupo Mundo Maya | Tulum, Puebla, Campeche, Chetumal, Palenque y otros | Solo Tulum tiene tablero (`aitulum.com/api/v1/flights/flight-info`) | `robots.txt` permite todo, con `Crawl-delay: 1`. | Tulum estaba congelado en el 4 y 5 de diciembre. Los demás no publican tablero. |
 | Marina, ASA y estatales | Ciudad del Carmen, Loreto, Tepic, Tuxtla y otros | No se les encontró tablero | — | Sin dato. |
 
-Lo que queda para un tablero nacional: pedir autorización por escrito a ASUR, GAP y OMA (y al AIFA), que es decisión del CEO.
+**Decisión del CEO (8 de diciembre de 2026, por la noche): se leen y se publican.** Es información que cada aeropuerto ofrece
+al público en su sitio, sin restricción de acceso; el observatorio la publica con crédito a cada fuente, como parte de su
+iniciativa de datos abiertos. Lo que no cambia: las lecturas van con el nombre del observatorio, espaciadas y solo mientras
+alguien mira, y no se evade ningún bloqueo. El resultado es «La décima fuente», más abajo.
+
+Lo que quedaba para un tablero nacional sin esa decisión: pedir autorización por escrito a ASUR, GAP y OMA (y al AIFA).
 Y aun con todos los tableros, un tablero dice cuándo sale y cuándo llega un vuelo, no dónde va: la posición de un avión en un
 mapa tendría que calcularse, y decirse que es un cálculo.
 
@@ -373,6 +378,40 @@ aterriza cada aeronave, y cuánto tarda el tablero del aeropuerto en decirlo.
 
 Probarla: `pruebas/aeronaves-vivo.test.mjs`, con adsb.lol de mentira, el objeto durable sobre el SQLite de Node y el pulso de
 producción en memoria.
+
+## La décima fuente: el tablero nacional de vuelos
+
+`src/vuelos/nacional.ts`, `nacional-endpoints.ts` y `nacional.sql`. El tablero público de salidas y llegadas de 35 aeropuertos
+de México, junto: el del AICM (que el observatorio ya custodia), los 9 de ASUR, los 13 de OMA y los 12 de GAP. De cada vuelo que
+según esos tableros va en el aire: su aerolínea, de dónde salió, a dónde va, y lo que dice de él su aeropuerto de salida y el
+de llegada.
+
+| | |
+|---|---|
+| Escalón | 2. Lo publica cada aeropuerto, que es quien asigna sala y terminal y da por salido o llegado a cada vuelo. |
+| Condiciones | Los términos de ASUR, GAP y OMA piden autorización escrita para republicar; los de GAP prohíben además leer el sitio con programas (citas arriba). Se publica por decisión del CEO del 8 de diciembre de 2026, con crédito a cada aeropuerto. |
+| Cómo llega | ASUR: `asur.com.mx/api/flights`, datos, hasta 200 vuelos por pedido. OMA: `aeropuertomonterrey.oma.aero/Code/snippets/rest/Destinos`, datos, un pedido por aeropuerto y sentido. GAP: su buscador de vuelos, una página con tabla de 20 vuelos; se leen hasta 6 por sentido. Sin llave ninguno. |
+| Cuándo se lee | Solo cuando alguien mira: cada pedido con `mira=1` (la página lo manda una vez por minuto mientras está a la vista y alguien la toca) aparta los aeropuertos cuyo tablero ya está viejo (ASUR y OMA, 3 minutos; GAP, 10) y los lee, sin pasar de 36 pedidos por vez y nunca dos juntos al mismo sitio. Sin nadie mirando no se le pide nada a ningún aeropuerto. |
+| Lo que cuesta | Medido el 8 de diciembre de 2026 a las 18:10: ASUR, 9 aeropuertos en 22 pedidos y 2 segundos; OMA, 13 en 26 pedidos y 10 segundos; GAP, 12 en 36 pedidos y unos 40 segundos. En total, 775 vuelos en los tableros. |
+| Reconocer ciudades y aerolíneas | Cada tablero las escribe a su modo («Ciudad de Mexico AICM», «MÉXICO AICM», «CDMX»; «Viva», «AEROENLACES NACIONALES», «VB»). Se reconocen con una lista corta de los nombres que más usan y, lo demás, con la tabla abierta de aeropuertos y aerolíneas (`standing-data`, CC0). Un nombre que comparten varios lugares («San Jose», «Victoria») no se adivina: ese vuelo se cuenta y no se dibuja. |
+| Las horas | Cada tablero escribe en la hora de su aeropuerto, sin decir cuál es: Cancún va una hora adelante del centro; Tijuana, dos atrás. Todo se guarda en UTC. OMA da la hora sin día: se le pone el que la deja más cerca. |
+| El tramo | La salida de un vuelo en un aeropuerto se empareja con su llegada en el otro por aerolínea y número. De ahí salen la hora en que despegó (12 minutos después de dejar la sala) y la hora en que aterriza (5 antes de la que da el destino). Si solo un aeropuerto lo trae (viene de fuera, o va a uno sin tablero), la otra hora sale de la distancia: un cuarto de hora más el camino a 820 km/h. |
+| Lo que no se inventa | Un vuelo que su aeropuerto no ha dado por salido sigue en tierra (ASUR y el AICM avisan cuando sale; en OMA y GAP, que no siempre lo hacen, se da por salido a los 25 minutos de su hora). Un demorado sin hora nueva no se dibuja. Uno que su destino da por llegado deja el mapa. |
+| La posición | **Es una estimación.** El vuelo se dibuja sobre el camino más corto entre sus dos aeropuertos, a paso parejo entre las dos horas. La API da las dos horas y lo que dijo cada tablero; el punto lo calcula quien dibuja. Cada respuesta lo dice (`aviso`). |
+| Clase | Fuera de clase, y no reporta al pulso: los aeropuertos no declaran en cuánto tiempo actualizan su tablero, y una posición estimada no es un dato medido. |
+| Lo que no trae | Los aeropuertos sin tablero público (el del AIFA está vacío; Tulum, congelado; Puebla y los de la Marina no publican). Los vuelos de carga y privados, y los que solo cruzan el país. Historia: de los 34 aeropuertos nuevos solo se guarda lo último que se leyó. |
+| Ruta | `/api/v1/vuelos/mexico`. `tableros` dice de cuándo es lo de cada aeropuerto; `totales`, cuántos van en el aire, cuántos están por salir, cuántos demorados sin hora y cuántos no se pudieron ubicar. |
+
+Lo que se vio en la primera lectura completa (8 de diciembre de 2026, 18:15, en `wrangler dev`): 35 aeropuertos leídos de 35;
+874 vuelos en los tableros; 203 en el aire según sus horas, 29 de ellos con los dos tableros; 44 por salir; 2 demorados sin
+hora; 11 sin ubicar. El tablero de salidas de OMA sale vacío de las 18:00 a la medianoche (su sitio compara contra la hora
+UTC): a esas horas sus vuelos solo se ven por el aeropuerto al que llegan.
+
+**Lo que falta.** Ver un día entero. Medir la estimación contra posiciones de verdad (el archivo diario de `aeronaves-dia`
+trae dónde iba cada vuelo: se puede decir cuántos kilómetros se equivoca). Guardar historia de los tableros nuevos. Y los
+aeropuertos que no publican tablero.
+
+Probarla: `pruebas/vuelos-nacional.test.mjs`, con recortes de lecturas de verdad de los tres grupos (`pruebas/datos/vuelos-mx/`).
 
 ## Producción
 

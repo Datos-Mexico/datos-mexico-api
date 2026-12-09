@@ -14,6 +14,8 @@ import TABLAS from "./tablas";
 type Tablas = { fuente: { nombre: string; url: string; licencia: string; version: string; fecha: string }; aerolineas: Record<string, [string, string | null]>; aeropuertos: Record<string, [string | null, string, string | null, string | null, number, number]>; tipos: Record<string, string>; rutas: Record<string, string> };
 const T = TABLAS as Tablas;
 export const TABLAS_FUENTE = T.fuente;
+/** Las tablas completas, para quien necesite buscar en ellas por nombre (el tablero nacional de vuelos). */
+export const TABLAS_AEREAS = T;
 export const TABLAS_ATRIBUCION = `Aerolínea, modelo y ruta habitual: ${T.fuente.nombre} (${T.fuente.licencia}), versión del ${T.fuente.fecha.slice(0, 10)}`;
 
 /** Una posición cuenta como viva si tenía a lo más 15 segundos cuando la fuente la entregó. Más vieja, la aeronave se sigue

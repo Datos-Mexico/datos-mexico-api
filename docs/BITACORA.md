@@ -3027,3 +3027,21 @@ gratis sin anuncions diciendo aerolinea etc todo».
   encenderse con solo poner la llave.
 - **Pendiente.** La llave de adsb.lol, que pide el CEO por formulario. El visto bueno del CEO para fusionar y desplegar.
 
+## 2026-12-08 — El tablero nacional de vuelos: 35 aeropuertos, sin llaves ni permisos (rama `vuelos/nacional`, sin fusionar)
+
+Al ver el mapa hecho con la señal de las aeronaves, el CEO descartó pedir la llave de la red y pidió armarlo con los tableros
+de los aeropuertos, como se hace con el AICM, para todo México. Se evaluaron los sitios de ASUR, GAP, OMA y los demás (tabla en
+`docs/FUENTES-EN-VIVO.md`): los tres grupos piden autorización escrita para republicar. Decisión del CEO: se publica, con
+crédito a cada aeropuerto, como parte de la iniciativa de datos abiertos del observatorio; sin cartas de permiso, sin antena
+por ahora, y aceptando que la posición de cada avión sea una estimación.
+
+- **Lo que se hizo.** Un lector por grupo, el emparejamiento de la salida de un vuelo con su llegada en el otro aeropuerto, y
+  la ruta `/api/v1/vuelos/mexico`. Los tableros se leen solo mientras alguien mira. La posición de cada avión es una
+  estimación con las dos horas, y cada respuesta lo dice.
+- **Lo que no se hizo, y por qué.** No se sacan posiciones de buscadores ni de rastreadores comerciales: están protegidos
+  contra robots y esas protecciones no se evaden. Las lecturas siguen identificadas como el observatorio.
+- **Evidencia.** `npm test`: 276 pruebas, todas correctas (259 antes). Primera lectura completa de verdad: 35 aeropuertos de
+  35, 874 vuelos en los tableros, 203 en el aire.
+- **Pendiente.** El visto bueno del CEO para fusionar y desplegar (crea la tabla `vuelos_mx_tableros`). La rama sale de
+  `aeronaves/en-vivo` y lleva sus cambios; lo de la señal de las aeronaves queda apagado mientras no haya llave.
+

@@ -71,6 +71,7 @@ import { EcobiciAhora, EcobiciEstacion, EcobiciSerie } from "./ecobici/endpoints
 import { BarcosVeracruzAhora, BarcosVeracruzEscalas, BarcosVeracruzMuelles, BarcosVeracruzProgramados, BarcosVeracruzResumen } from "./barcos/endpoints";
 import { BarcosRadarImagen, BarcosRadarPasada, BarcosRadarPasadas } from "./barcos/radar-endpoints";
 import { VuelosAicmAhora, VuelosAicmDia, VuelosAicmVuelo } from "./vuelos/endpoints";
+import { VuelosMexico } from "./vuelos/nacional-endpoints";
 import { cicloDelMinuto } from "./fuentes/molde";
 import { refrescarClima, CLIMA_CADA_MIN } from "./clima/refresco";
 import { ErrorHttp, respuestaError } from "./lib/errores";
@@ -481,6 +482,7 @@ openapi.get("/api/v1/barcos/veracruz/programados", BarcosVeracruzProgramados);
 openapi.get("/api/v1/barcos/veracruz/radar", BarcosRadarPasadas);
 openapi.get("/api/v1/barcos/veracruz/radar/:pasada", BarcosRadarPasada);
 openapi.get("/api/v1/barcos/veracruz/radar/:pasada/imagen", BarcosRadarImagen);
+openapi.get("/api/v1/vuelos/mexico", VuelosMexico);
 openapi.get("/api/v1/vuelos/aicm", VuelosAicmAhora);
 openapi.get("/api/v1/vuelos/aicm/dia", VuelosAicmDia);
 openapi.get("/api/v1/vuelos/aicm/vuelo/:vuelo", VuelosAicmVuelo);
