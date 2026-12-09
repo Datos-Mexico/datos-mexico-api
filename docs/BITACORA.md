@@ -3258,3 +3258,23 @@ en su fuente; si algún día hay llave, vuelve sola a la de siempre.
 
 **Sin probar.** En producción.
 
+## 2026-12-09 — El catálogo, en producción: la siembra falló dos veces, y por qué ya no se cuenta todo de golpe
+
+**En `main` y en producción.** 03:28:41 UTC: tabla `catalogo_conteos` creada. 03:28:57: fusionado `#53` (`76ebb1e`); el
+repositorio no tiene checks. 304 pruebas sobre el commit de `main` y `npm run deploy`: versión `57c47285`.
+
+**Lo que pasó al sembrar.** La primera consulta contó los quince conjuntos a la vez y falló a los 6.3 segundos con un 500;
+alcanzó a guardar trece. La segunda falló en 0.15 segundos. La tercera contó los dos que faltaban (ENIGH, 133 tablas, y el
+banco de indicadores del INEGI) y respondió bien en 4.9 segundos. Desde entonces: 200 en 0.18 a 0.26 segundos, con los quince
+conjuntos, 311 tablas y 62,366,735 filas. El esquema de un conjunto, 200 en 0.5 segundos; uno que no existe, 404.
+
+**El error fue mío.** Contar todo a la vez era la manera de que la primera vez no tardara, y fue justo lo que sobrecargó
+las bases. Y lo mismo iba a pasar cada día, al vencer todas las cuentas juntas. Corregido en la rama
+`catalogo/recuento-suave`: lo que falta se cuenta un conjunto tras otro, y de lo vencido se vuelve a contar uno solo por
+consulta, el que más lo necesita. Lo demás se responde con lo guardado, que dice de cuándo es.
+
+**Evidencia.** `npm test`: 304 pruebas, todas correctas.
+
+**Sin ver todavía.** `aeronaves-entrega` se declara una vez por hora, en el minuto 27: su marca de «apagado» aparece en el
+pulso a partir de las 04:27 UTC.
+

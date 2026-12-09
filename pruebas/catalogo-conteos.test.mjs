@@ -39,19 +39,23 @@ describe("las cuentas del catálogo, guardadas", () => {
     assert.deepEqual(b.get("dos"), a.get("dos"));
   });
 
-  test("vencido, responde con lo guardado y vuelve a contar después de responder; dos consultas a la vez cuentan una sola vez", async () => {
+  test("vencido, responde con lo guardado y vuelve a contar después de responder: un conjunto por consulta, y una sola vez aunque lleguen dos a la vez", async () => {
     const { pedir, despues } = await armar();
     await pedir();
     mundo.avanzar(25 * HORA);
-    mundo.env.DB_DOS.filas = 5_000_123;
+    mundo.env.DB_UNO.filas = 1_007; mundo.env.DB_DOS.filas = 5_000_123;
     const [a, b] = await Promise.all([pedir(), pedir()]);
     assert.equal(a.get("dos").tablas[0].filas, 5_000_000, "la respuesta no espera al recuento");
     assert.equal(b.get("dos").contado_en, "2026-12-09T03:00:00.000Z", "y dice de cuándo es lo que trae");
-    assert.equal(despues.length, 2, "un recuento por base, no uno por consulta");
+    assert.equal(despues.length, 1, "dos consultas a la vez, un solo recuento");
     await Promise.all(despues);
-    assert.deepEqual([mundo.env.DB_UNO.cuentas, mundo.env.DB_DOS.cuentas], [4, 4]);
+    assert.deepEqual([mundo.env.DB_UNO.cuentas, mundo.env.DB_DOS.cuentas], [4, 2], "y de un solo conjunto: nunca todo de golpe");
     const c = await pedir();
-    assert.deepEqual([c.get("dos").tablas[0].filas, c.get("dos").contado_en > "2026-12-10", despues.length], [5_000_123, true, 2], "la siguiente ya trae la cuenta nueva");
+    assert.equal(c.get("uno").tablas[0].filas, 1_007, "la siguiente ya trae la cuenta nueva del primero");
+    assert.equal(despues.length, 2, "y aparta el que sigue");
+    await Promise.all(despues);
+    const d = await pedir();
+    assert.deepEqual([d.get("dos").tablas[0].filas, d.get("dos").contado_en > "2026-12-10", despues.length], [5_000_123, true, 2], "con las dos al día, no se cuenta nada más");
   });
 
   test("lo que cambia cada minuto se vuelve a contar a los diez minutos; lo demás, al día", () => {
@@ -59,18 +63,20 @@ describe("las cuentas del catálogo, guardadas", () => {
   });
 
   test("un recuento que no terminó se suelta a los cinco minutos y otro lo retoma", async () => {
-    const { pedir, despues } = await armar();
+    mundo = await montar("2026-12-09T03:00:00.000Z");
+    mundo.env.DB_DOS = base(5_000_000);
+    const despues = [], pedir = () => conteos(mundo.env, [conjunto("dos", "DB_DOS")], mundo.ahora(), (p) => despues.push(p));
     await pedir();
     mundo.avanzar(25 * HORA);
-    const falla = mundo.env.DB_DOS.prepare;
+    const buena = mundo.env.DB_DOS.prepare;
     mundo.env.DB_DOS.prepare = () => { throw new Error("la base no respondió"); };
     await pedir(); await Promise.all(despues);
-    mundo.env.DB_DOS.prepare = falla;
-    const n = despues.length;
+    mundo.env.DB_DOS.prepare = buena;
+    assert.equal(despues.length, 1);
     mundo.avanzar(60_000); await pedir();
-    assert.equal(despues.length, n, "al minuto sigue apartado: nadie lo cuenta dos veces");
+    assert.equal(despues.length, 1, "al minuto sigue apartado: nadie lo cuenta dos veces");
     mundo.avanzar(5 * 60_000); await pedir(); await Promise.all(despues);
-    assert.equal(despues.length, n + 1, "pasados cinco minutos, se retoma");
+    assert.equal(despues.length, 2, "pasados cinco minutos, se retoma");
     assert.ok((await pedir()).get("dos").contado_en > "2026-12-10");
   });
 });
