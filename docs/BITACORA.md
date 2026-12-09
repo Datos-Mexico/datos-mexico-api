@@ -3171,3 +3171,24 @@ desborde a lo ancho. La portada, `/clima`, `/uso`, `/barcos` y `/llms.txt` respo
 - **`/api/v1/catalogo/datasets` es lenta.** Recién desplegado dio un 500 y un tiempo agotado; después, 200 en 9 a 16
   segundos. Este cambio no toca esa ruta. Pendiente: ver por qué tarda.
 
+## 2026-12-09 — El primer llenado del tablero nacional, arreglado y en producción
+
+**Autorización.** El reporte de la publicación traía la propuesta `#51` y la pregunta de si se desplegaba. El CEO respondió
+«Dale con el arreglo».
+
+**El arreglo.** El tope de 40 pedidos por lectura se repartía por lo más que cada aeropuerto podía costar (GAP, 12; ASUR, 4),
+y casi todos cuestan 2. Ahora se reparte por lo que costó leer cada uno la última vez, y si alguno cuesta más de lo esperado,
+los que ya no caben esperan a la lectura siguiente. No cambia la base de datos ni cada cuánto se lee cada aeropuerto.
+
+**En `main` y en producción.** 02:23:03 UTC: fusionado `#51` (`db7005d`); el repositorio no tiene checks. 298 pruebas sobre el
+commit de `main` y `npm run deploy`: versión `ece24185` (la anterior, `5dc000bb`), arranque en 124 ms.
+
+**Evidencia en producción.** Las rutas de vuelos, el tablero del AICM, las fuentes, el pulso, clima, aeronaves, barcos y el
+conector responden 200. Había una persona mirando desde las 02:21 UTC, después de diez minutos sin nadie. Con el código
+anterior, GAP entró de a un aeropuerto por lectura (02:22:47 y 02:23:15). Con el nuevo, desplegado a las 02:23:37, entraron
+seis en la lectura de las 02:23:44 y los cuatro que faltaban en la de las 02:24:14: los 35 aeropuertos al día 40 segundos
+después del despliegue, sin una falla. ECOBICI y las lecturas de asistentes siguieron sin fallas.
+
+**Sin medir.** Un arranque en frío completo con el código nuevo (desde que llega la primera persona): el despliegue cayó a
+media lectura de alguien que ya miraba. En la prueba son tres lecturas.
+
