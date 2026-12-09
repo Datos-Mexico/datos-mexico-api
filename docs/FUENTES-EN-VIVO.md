@@ -452,7 +452,7 @@ Desplegado el 6 de diciembre de 2026 con autorización del CEO: las tablas de `s
   5 y 6 de diciembre (2 minutos cada corrida) y la fuente recogió el del 6 a las 05:30 UTC, 5.5 horas después de cerrar el
   día. La primera corrida programada es la del 8 de diciembre a las 04:40 UTC.
 - **Aeronaves** sigue apagada, y con ella la novena fuente: no hay llave de adsb.lol y, por decisión del CEO (8 de diciembre
-  de 2026), no se pide. Sin ella la fuente no se consulta.
+  de 2026), no se pide. Sin ella la fuente no se consulta. `aeronaves-entrega` quedó declarado en el pulso; su declaración dice «apagado».
 - **El tablero nacional de vuelos** (la décima fuente) está en producción desde el 9 de diciembre de 2026 a las 01:56 UTC,
   sin llaves. Lee solo mientras alguien mira. En su primera vez, ASUR y OMA quedaron leídos en un minuto y GAP en ocho; en
   once minutos, 25 lecturas y 499 pedidos sin una falla. `vuelos-asur-entrega` quedó declarado en el pulso con su primer

@@ -6,7 +6,7 @@ import { afterEach, describe, test } from "node:test";
 import { DatabaseSync } from "node:sqlite";
 import { montar } from "./pulso.mjs";
 import { AeronavesEnVivo, CADA_MS, DATO } from "../src/aeronaves/envivo.ts";
-import { reportarAeronavesEntrega, declaracionAeronaves, LATENCIA_FUENTE_MS } from "../src/aeronaves/pulso.ts";
+import { reportarAeronavesEntrega, declaracionAeronaves, aeronavesApagadas, LATENCIA_FUENTE_MS } from "../src/aeronaves/pulso.ts";
 import { FRESCA_S, rutaHabitual, vistaDe } from "../src/aeronaves/vista.ts";
 import { AERONAVES } from "../src/aeronaves/fuente.ts";
 
@@ -243,3 +243,17 @@ describe("aeronaves en vivo: se lee solo mientras alguien mira", () => {
     assert.deepEqual([d.via, d.fuente_tipo, d.latencia_fuente_ms, d.url_comprobacion], ["entrega", "evento", 23_000, "https://api.datosmexico.org/api/v1/aeronaves/comprobacion/entrega"]);
   });
 });
+
+describe("con la fuente apagada, la declaración al pulso lo dice", () => {
+  test("sin llave está apagada; con llave, o en la máquina de desarrollo sin ella, no", () => {
+    assert.deepEqual([aeronavesApagadas({}), aeronavesApagadas({ ADSB_LOL_LLAVE: "x" }), aeronavesApagadas({ ADSB_LOL_SIN_LLAVE: "1" })], [true, false, false]);
+  });
+  test("apagada: el nombre y la fuente lo dicen, y caben en lo que el pulso admite", () => {
+    const d = declaracionAeronaves(null, "https://api.datosmexico.org", true), viva = declaracionAeronaves(null);
+    assert.match(d.nombre, /\(apagado\)$/); assert.match(d.fuente, /Apagado: /);
+    assert.ok(d.nombre.length <= 200 && d.fuente.length <= 200);
+    assert.ok(!/apagado/i.test(viva.nombre + viva.fuente));
+    assert.deepEqual([d.via, d.fuente_tipo, d.url_comprobacion], [viva.via, viva.fuente_tipo, viva.url_comprobacion]);
+  });
+});
+

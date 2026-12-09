@@ -13,10 +13,17 @@ const DECLARA_MINUTO = 27;
 const iso = (d: Date | number) => new Date(d).toISOString();
 const minutoIso = (d: Date) => iso(Math.floor(d.getTime() / 60_000) * 60_000);
 
-export function declaracionAeronaves(ultimaVerificacion: string | null, apiPublica: string = API_PUBLICA) {
+/** ¿Puede leerse la fuente? Sin llave de adsb.lol no se lee ni se entrega nada. */
+export const aeronavesApagadas = (env: Env) => !(env.ADSB_LOL_LLAVE || env.ADSB_LOL_SIN_LLAVE === "1");
+
+/** Lo que se le declara al pulso. Con la fuente apagada, la propia declaración lo dice: quien lea el pulso no tiene que ir a
+ *  otro lado para saber que este dato no opera. */
+export function declaracionAeronaves(ultimaVerificacion: string | null, apiPublica: string = API_PUBLICA, apagada = false) {
   return {
-    nombre: "Aeronaves en vivo sobre el centro de México, entregadas a quien las mira",
-    fuente: "adsb.lol, red de receptores ADS-B de voluntarios (ODbL 1.0): el evento es la posición que transmite cada aeronave",
+    nombre: apagada ? "Aeronaves en vivo sobre el centro de México, entregadas a quien las mira (apagado)" : "Aeronaves en vivo sobre el centro de México, entregadas a quien las mira",
+    fuente: apagada
+      ? "adsb.lol, red de receptores ADS-B de voluntarios (ODbL 1.0). Apagado: la fuente pide una llave que el observatorio no tiene; no se lee ni se entrega nada"
+      : "adsb.lol, red de receptores ADS-B de voluntarios (ODbL 1.0): el evento es la posición que transmite cada aeronave",
     fuente_tipo: "evento" as const, latencia_fuente_ms: LATENCIA_FUENTE_MS, via: "entrega" as const,
     url_comprobacion: `${apiPublica}/api/v1/aeronaves/comprobacion/entrega`, modo: "custodiado" as const, ultima_verificacion: ultimaVerificacion,
   };
@@ -28,7 +35,7 @@ export async function reportarAeronavesEntrega(env: Env, ahora: Date, fetchImpl:
   const cab = { "content-type": "application/json", authorization: `Bearer ${env.DPM_LLAVE_DATOS_MEXICO}` };
   const declarar = async () => {
     const ultima = (await cifrasAeronaves(env)).ultima?.leido_en ?? null;
-    return fetchImpl(`${base}/datos/${SISTEMA}/${DATO}`, { method: "PUT", headers: cab, body: JSON.stringify(declaracionAeronaves(ultima, env.API_URL_PUBLICA ?? API_PUBLICA)) });
+    return fetchImpl(`${base}/datos/${SISTEMA}/${DATO}`, { method: "PUT", headers: cab, body: JSON.stringify(declaracionAeronaves(ultima, env.API_URL_PUBLICA ?? API_PUBLICA, aeronavesApagadas(env))) });
   };
   const pend = await pendientesAeronaves(env, minutoIso(ahora));
   if (ahora.getUTCMinutes() === DECLARA_MINUTO) await declarar().catch(() => null);
