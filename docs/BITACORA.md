@@ -3358,3 +3358,39 @@ y a los latidos clase DPM a las 01:48 UTC).
 
 **Pendiente.** Abrir a terceros las entregas en vivo del observatorio (hoy solo a sus páginas) para que también tengan toma;
 enseñar el ritmo y la toma en `datosmexico.org/dpm`.
+
+## 2026-12-10 — La serie del pulso: lo que llegó minuto a minuto, el día por horas y los cambios de clase (rama `dpm/serie`)
+
+**Para qué.** Las vistas en vivo del protocolo (la serie de láminas «La telaraña», todavía en boceto) pintaban cada dato con
+el promedio de su última hora (`ritmo`). Con eso una luz no era un dato real, y no había forma de ver el día: cuándo fluye
+un dato, cuándo calla, a qué hora cambió de clase. El pulso ya tenía todo eso guardado; faltaba una lectura que lo entregara.
+
+**Qué.** `GET /dpm/v1/serie`, solo de lectura. Entrega, sin juicio, lo que cada sistema reportó: los resúmenes de los últimos
+15 minutos (con el primer y el último instante de cada uno y si llegó puntual), el total de cada hora de las últimas 24 y los
+cambios de clase de ese día, con la clase vigente al empezarlo. `datos` cuenta cada minuto con la regla del ritmo: los
+eventos de la fuente, si se reportaron, o las observaciones nuevas. No cambia ninguna clase ni ninguna ruta existente, y no
+sustituye a `/estado`, que sigue siendo la única fuente de las cifras del protocolo (así quedó escrito en `PULSO.md` §9,
+`datos-mexico-dpm#32`).
+
+**Barata a propósito.** La primera versión contaba el día recorriendo la tabla entera: medido en la base real, 155,224 filas
+leídas por consulta, y creciendo. Ahora las consultas van por el índice del minuto (`INDEXED BY resumenes_minuto`): 16,755
+filas para las 23 horas ya cerradas y 842 para la hora en curso. Además cada parte se calcula una sola vez por su plazo, mire
+quien mire, en la caché del borde: la respuesta, 20 s; la hora en curso y las clases, 60 s; las horas cerradas, una vez por
+hora. Si nadie la pide, no cuesta nada. Consecuencia que se dice en la propia ruta: un resumen que llegue tarde a una hora ya
+cerrada aparece en la siguiente.
+
+**Pruebas.** `pruebas/dpm-serie.test.mjs`, tres: los 15 minutos con sus instantes y la regla del ritmo, el día por horas y
+los cambios de clase contra el historial del dato (incluido que de antes de la ventana solo viaja la clase vigente). 316 en
+total, y tipos revisados. La caché del borde no existe en el arnés de pruebas: se ensayó aparte con el Worker corriendo en
+local (la segunda lectura devolvió la misma respuesta guardada).
+
+**Publicado el 2026-12-10, hacia las 07:02 UTC** (go de David en ese turno: «Sí, publica»). Orden: este cambio (#59,
+`1d4d801`) → deploy desde la copia principal (versión `134370e9-e273-45ac-8126-62cdceb48d59`) → el contrato
+(`datos-mexico-dpm#32`). Sin revisiones automáticas en los repositorios, la revisión se hizo a mano en producción: la ruta
+responde 200 con `cache-control: public, max-age=20` y abierta a cualquier origen; la segunda lectura sale de la caché; trae
+119 resúmenes de 14 datos en sus 15 minutos, 348 totales de 24 datos en 24 horas y 42 renglones de clase; la clase más
+reciente de cada dato en la serie es la misma que da `/estado` (25 de 25); `/estado` y `/tomas` siguen respondiendo igual
+(0.7.0, 5 sistemas, 28 datos). La suma de `datos` del día (156,502) no es el caudal de `/estado` (136,471 observaciones), y
+está bien que no lo sea: BPM Stream reporta eventos y entregas, que la regla del ritmo cuenta y el caudal de refresco no.
+
+**Pendiente.** Enseñar la serie en el sitio cuando la telaraña pase del boceto (con validación visual de David).
