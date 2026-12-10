@@ -166,6 +166,65 @@ export class DpmTomas extends OpenAPIRoute {
     return { calculado_en: iso(new Date()), tomas, sin_toma: datos.length - tomas.length };
   }
 }
+/** Lo que cuenta de un minuto, con la misma regla del ritmo (§8, 0.7.0): los eventos de la fuente, si los reportó, o sus observaciones nuevas. */
+const CUENTA_DEL_MINUTO = "CASE WHEN COALESCE(eventos, 0) > 0 THEN eventos ELSE observaciones END";
+const SERIE_MINUTOS = 15, SERIE_HORAS = 24, SERIE_CACHE_S = 20;
+const DeLaSerie = z.object({ sistema: z.string(), dato: z.string() });
+
+export class DpmSerie extends OpenAPIRoute {
+  schema = {
+    tags: TAG, operationId: "dpm_serie", summary: "La serie: lo que el pulso recibió, minuto a minuto y hora por hora",
+    description: "Lo que cada sistema le reportó al pulso, sin juicio: los resúmenes de los últimos 15 minutos (con el primer y el último instante de cada uno), el total de cada hora de las últimas 24 y los cambios de clase de ese día. Sirve para dibujar lo que de verdad llegó y cuándo, en vez del promedio de una hora. `datos` cuenta cada minuto con la regla del ritmo: los eventos de la fuente, si el sistema los reportó, o sus observaciones nuevas. Un dato que no reportó nada en la ventana no aparece. La respuesta se guarda 20 segundos; las horas ya cerradas se vuelven a contar una vez por hora, así que un resumen que llegue tarde a una hora cerrada aparece en la siguiente. No cambia ninguna clase: eso lo fija la evaluación (PULSO.md §7).",
+    responses: { ...ok("Serie.", z.object({
+      calculado_en: z.string(),
+      minutos: z.object({ desde: z.string(), hasta: z.string(), resumenes: z.array(DeLaSerie.extend({ minuto: z.string(), refrescos: z.number().int(), datos: z.number().int(), primero: z.string(), ultimo: z.string(), puntual: z.boolean() })) }),
+      horas: z.object({ desde: z.string(), hasta: z.string(), totales: z.array(DeLaSerie.extend({ hora: z.string(), minutos: z.number().int().describe("Minutos de esa hora con reporte."), refrescos: z.number().int(), datos: z.number().int(), ultimo: z.string().describe("El último refresco reportado en esa hora.") })) }),
+      clases: z.array(DeLaSerie.extend({ desde: z.string(), clase: z.enum(CLASES) })).describe("La clase vigente al empezar la ventana de 24 horas (con la fecha en que empezó, que puede ser anterior) y cada cambio dentro de ella."),
+    })), ...RESP_429 },
+  };
+  async handle(c: AppContext) {
+    // Barato a propósito: nada se calcula si nadie mira y, mire quien mire, cada parte se cuenta una sola vez por su plazo y
+    // se guarda en la caché del borde: la respuesta, 20 s; la hora en curso y las clases, 60 s; las 23 horas ya cerradas,
+    // hasta que cambie la hora. Las consultas van por el índice del minuto: leen las filas de su ventana, no la tabla.
+    const borde = (globalThis as { caches?: { default?: Cache } }).caches?.default, u = new URL(c.req.url), base = u.origin + u.pathname, db = c.env.DB_DPM;
+    const guardar = (clave: string, r: Response) => { if (borde) { try { c.executionCtx.waitUntil(borde.put(new Request(clave), r)); } catch { /* sin contexto de ejecución (pruebas): no se guarda */ } } };
+    async function unaVez<T>(parte: string, segundos: number, calcula: () => Promise<T>): Promise<T> {
+      const clave = `${base}?parte=${parte}`, guardada = borde ? await borde.match(new Request(clave)) : undefined;
+      if (guardada) return guardada.json<T>();
+      const v = await calcula();
+      guardar(clave, new Response(JSON.stringify(v), { headers: { "content-type": "application/json", "cache-control": `public, max-age=${segundos}` } }));
+      return v;
+    }
+    if (borde) { const guardada = await borde.match(new Request(base)); if (guardada) return new Response(guardada.body, guardada); }
+    const ahora = Date.now(), horaActual = Math.floor(ahora / VENTANA_MS) * VENTANA_MS;
+    const desdeMin = iso(pisoMinuto(ahora).getTime() - SERIE_MINUTOS * MINUTO_MS), desdeHora = iso(horaActual - (SERIE_HORAS - 1) * VENTANA_MS);
+    type Hora = { sistema: string; dato: string; h: string; minutos: number; refrescos: number | null; datos: number | null; ultimo: string };
+    type CambioDeClase = { sistema: string; dato: string; desde: string; clase: Clase };
+    const porHora = (desde: string, hasta: string) => filas<Hora>(db, `SELECT sistema, dato, substr(minuto, 1, 13) AS h, COUNT(*) AS minutos, SUM(refrescos) AS refrescos, SUM(${CUENTA_DEL_MINUTO}) AS datos, MAX(ultimo) AS ultimo FROM resumenes INDEXED BY resumenes_minuto WHERE minuto >= ? AND minuto < ? GROUP BY sistema, dato, h ORDER BY h, sistema, dato`, [desde, hasta]);
+    const [mins, cerradas, lento] = await Promise.all([
+      filas<{ sistema: string; dato: string; minuto: string; refrescos: number; datos: number | null; primero: string; ultimo: string; puntual: number }>(db, `SELECT sistema, dato, minuto, refrescos, ${CUENTA_DEL_MINUTO} AS datos, primero, ultimo, puntual FROM resumenes INDEXED BY resumenes_minuto WHERE minuto >= ? ORDER BY minuto, sistema, dato`, [desdeMin]),
+      unaVez(`horas-${horaActual}`, 3600, () => porHora(desdeHora, iso(horaActual))),
+      unaVez("lento", 60, async () => {
+        const [enCurso, cambios, previas] = await Promise.all([
+          porHora(iso(horaActual), "9999"),
+          filas<CambioDeClase>(db, "SELECT sistema, dato, desde, clase FROM clases WHERE desde >= ? ORDER BY desde, sistema, dato", [desdeHora]),
+          filas<CambioDeClase>(db, "SELECT k.sistema, k.dato, k.desde, k.clase FROM clases k WHERE k.desde < ? AND k.desde = (SELECT MAX(k2.desde) FROM clases k2 WHERE k2.sistema = k.sistema AND k2.dato = k.dato AND k2.desde < ?) ORDER BY k.sistema, k.dato", [desdeHora, desdeHora]),
+        ]);
+        return { enCurso, clases: [...previas, ...cambios] };
+      }),
+    ]);
+    const cuerpo = {
+      calculado_en: iso(ahora),
+      minutos: { desde: desdeMin, hasta: iso(ahora), resumenes: mins.map((r) => ({ sistema: r.sistema, dato: r.dato, minuto: r.minuto, refrescos: r.refrescos, datos: r.datos ?? 0, primero: r.primero, ultimo: r.ultimo, puntual: r.puntual === 1 })) },
+      horas: { desde: desdeHora, hasta: iso(ahora), totales: [...cerradas, ...lento.enCurso].map((r) => ({ sistema: r.sistema, dato: r.dato, hora: `${r.h}:00:00.000Z`, minutos: r.minutos, refrescos: r.refrescos ?? 0, datos: r.datos ?? 0, ultimo: r.ultimo })) },
+      clases: lento.clases,
+    };
+    const r = new Response(JSON.stringify(cuerpo), { headers: { "content-type": "application/json", "cache-control": `public, max-age=${SERIE_CACHE_S}` } });
+    guardar(base, r.clone());
+    return r;
+  }
+}
+
 export class DpmUsuariosLectura extends OpenAPIRoute {
   schema = {
     tags: TAG, operationId: "dpm_usuarios", summary: "Usuarios DPM diarios por fecha y por sistema",
