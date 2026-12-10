@@ -32,6 +32,8 @@ function valor(path: string, metodo: string): string | null {
   if (path.startsWith("/api/v1/uso")) return "public, max-age=30";
   // Pulso DPM (§9): lecturas públicas con caché de 60 s; los reportes y la administración nunca se guardan.
   if (path.startsWith("/api/v1/clima") || path.startsWith("/api/v1/sismos") || path.startsWith("/api/v1/fuentes")) return "public, max-age=60";
+  // La serie del pulso (lo que llegó minuto a minuto): se guarda 20 s, para que una vista en vivo no la vea más vieja.
+  if (path === "/dpm/v1/serie") return "public, max-age=20";
   if (path.startsWith("/dpm/v1")) return metodo === "GET" && !path.startsWith("/dpm/v1/admin") ? "public, max-age=60" : "no-store";
   // el catálogo y las fichas de los cubos cambian con cada despliegue: caché corta para que el explorador vea los cubos nuevos pronto
   if (path === "/api/v1/cubos" || /^\/api\/v1\/cubos\/[^/]+$/.test(path)) return "public, max-age=300";
