@@ -3344,8 +3344,17 @@ no cuenta lo tardío y se conserva con la hora de la clase cuando el dato deja d
 Dentro de workerd, con una base local nueva y un sistema de prueba: declarar con toma (200), toma sin cifrar (422), un
 resumen con 128 eventos y cero observaciones (aceptado, puntual), `/tomas` y `/estado` con la versión 0.7.0.
 
-**Para publicar (con go):** `wrangler d1 execute datosmexico-api-dpm --remote --file src/dpm/schema_0_7.sql` → deploy. El
-texto de la norma va en `datos-mexico-dpm` (`PROTOCOLO.md` §4 bis y §6 bis, `PULSO.md` §3, §8 y §9).
+**Publicado el 2026-12-10, 01:21 UTC** (go de David en ese turno: «Sí, publica todo»). Orden: texto de la norma
+(`datos-mexico-dpm#26`) → este cambio (#57, `62ee9f8`) → migración `schema_0_7.sql` aplicada a `datosmexico-api-dpm` (dos
+columnas nuevas; antes se comprobó que no existían y que el pulso seguía respondiendo con ellas y el código anterior) →
+deploy desde la copia principal (versión `ff9990e0-a37f-42c1-bfa2-e2b60004e637`). Los repositorios no tienen revisiones
+automáticas, así que la revisión se hizo a mano en producción: `/dpm/v1/estado` dice 0.7.0 y trae `ritmo` y `toma` por
+dato; `/dpm/v1/tomas`, las fichas de los cuatro sistemas, historial, comprobaciones, insignias, usuarios y OpenAPI
+responden 200; los reportes de Datos México y ReparaCDMX siguieron entrando y la evaluación por minuto siguió corriendo
+(último reporte y última evaluación posteriores al deploy). Las fuentes del observatorio se volvieron a declarar solas, cada
+una en su minuto de la hora, y a las 02:13 UTC el pulso listaba doce tomas (diez del observatorio y dos de BPM
+Stream, que ese mismo día declaró `emision-en-vivo`; con una persona oyendo un set, el pulso le dio a la emisión clase DPS a las 01:42 UTC
+y a los latidos clase DPM a las 01:48 UTC).
 
 **Pendiente.** Abrir a terceros las entregas en vivo del observatorio (hoy solo a sus páginas) para que también tengan toma;
 enseñar el ritmo y la toma en `datosmexico.org/dpm`.
