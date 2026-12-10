@@ -3394,3 +3394,28 @@ reciente de cada dato en la serie es la misma que da `/estado` (25 de 25); `/est
 está bien que no lo sea: BPM Stream reporta eventos y entregas, que la regla del ritmo cuenta y el caudal de refresco no.
 
 **Pendiente.** Enseñar la serie en el sitio cuando la telaraña pase del boceto (con validación visual de David).
+
+## 2026-12-10 — La serie también dice las entregas y cuánto tardó la más lenta (rama `dpm/serie-entregas`)
+
+**Para qué.** La serie decía cuántos datos llegaron en cada hora, pero no cuánto tardó en llegarle algo a una persona. Para
+un dato por vía de entrega esa es la cifra que la gente entiende (por ejemplo, la respuesta a un cliente), y el pulso ya la
+tenía guardada minuto a minuto.
+
+**Qué.** `GET /dpm/v1/serie` suma lo que los sistemas ya reportan. En cada minuto: `eventos`, `entregas` y sus dos latencias.
+En cada hora: `eventos`, `entregas`, la latencia de la entrega más lenta, los minutos con entregas y, de esos, en cuántos la
+más lenta tardó un minuto o menos. No cambia ninguna clase ni ninguna ruta; los campos anteriores siguen igual. Las partes
+guardadas en la caché cambiaron de nombre para no mezclar la forma anterior con la nueva. Descrito en `PULSO.md` §9
+(`datos-mexico-dpm#33`).
+
+**Sin costo nuevo.** Son columnas de más en las mismas consultas, con el mismo índice: medido en la base real antes de
+publicar, 17,861 filas para el día por horas y 234 para los minutos, como antes.
+
+**Publicación.** Con el sí de David: `datos-mexico-api#61` (`dd771aa`) y `datos-mexico-dpm#33` (`2a5347f`), desplegado como
+`05d13479-1889-42bc-bf1f-44d966de6a75`. Una prueba nueva; 317 en total. Estos repositorios no tienen revisiones
+automáticas: se revisó a mano en producción. La serie responde 200 con los campos nuevos en todas sus filas (350 de hora y
+128 de minuto); `/estado` y `/tomas` responden igual (0.7.0, 5 sistemas, 28 datos). Tres sistemas reportan entregas hoy:
+BPM Stream, Datos México y ReparaCDMX.
+
+**A la vista.** Con esto quedan públicas, hora por hora, cuántas respuestas a clientes salieron de ReparaCDMX y la espera
+más larga (se cuenta desde el último mensaje del cliente, así que un seguimiento horas después cuenta como espera larga).
+David lo decidió sabiéndolo.
