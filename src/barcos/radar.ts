@@ -127,6 +127,7 @@ export const BARCOS_RADAR: Fuente = {
     cupo_diario: null,
     declara_minuto: 41,
     ruta_comprobacion: "/api/v1/fuentes/barcos-radar-veracruz/comprobacion",
+    ruta_toma: "/api/v1/barcos/veracruz/radar",
   },
   lector: leerRadar,
 };

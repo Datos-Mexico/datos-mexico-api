@@ -129,6 +129,7 @@ export const AERONAVES_DIA: Fuente = {
     cupo_diario: null,
     declara_minuto: 53,
     ruta_comprobacion: "/api/v1/fuentes/aeronaves-dia/comprobacion",
+    ruta_toma: "/api/v1/aeronaves/dias",
   },
   lector: leerDia,
 };

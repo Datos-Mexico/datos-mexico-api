@@ -200,6 +200,7 @@ export const FOCOS: Fuente = {
     cupo_diario: null,
     declara_minuto: 27,
     ruta_comprobacion: "/api/v1/fuentes/focos-calor/comprobacion",
+    ruta_toma: "/api/v1/focos/ahora",
   },
   lector: leerFocos,
 };

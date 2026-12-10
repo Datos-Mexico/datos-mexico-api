@@ -204,6 +204,7 @@ export const ECOBICI: Fuente = {
     cupo_diario: null,
     declara_minuto: 41,
     ruta_comprobacion: "/api/v1/fuentes/ecobici-estaciones/comprobacion",
+    ruta_toma: "/api/v1/ecobici/ahora",
   },
   lector: leerEcobici,
 };

@@ -79,5 +79,5 @@ async function reportar(env: Env, ahora: Date, eventos: number, latenciaMaxMs: n
 }
 async function declarar(env: Env, base: string, cab: Record<string, string>, fetchImpl: typeof fetch): Promise<void> {
   const ultimaOk = (await fila<{ t: string | null }>(env.DB_PLATAFORMA, "SELECT MAX(leido_en) AS t FROM sismos_lecturas WHERE ok = 1"))?.t ?? null;
-  await fetchImpl(`${base}/datos/${SISTEMA}/${DATO}`, { method: "PUT", headers: cab, body: JSON.stringify({ nombre: "Sismos recientes del Servicio Sismológico Nacional", fuente: SSN_FUENTE, fuente_tipo: "evento", latencia_fuente_ms: null, via: "consulta", url_comprobacion: "https://api.datosmexico.org/api/v1/sismos/comprobacion", modo: "custodiado", ultima_verificacion: ultimaOk }) }).catch(() => null);
+  await fetchImpl(`${base}/datos/${SISTEMA}/${DATO}`, { method: "PUT", headers: cab, body: JSON.stringify({ nombre: "Sismos recientes del Servicio Sismológico Nacional", fuente: SSN_FUENTE, fuente_tipo: "evento", latencia_fuente_ms: null, via: "consulta", url_comprobacion: "https://api.datosmexico.org/api/v1/sismos/comprobacion", toma_url: "https://api.datosmexico.org/api/v1/sismos/recientes", modo: "custodiado", ultima_verificacion: ultimaOk }) }).catch(() => null);
 }

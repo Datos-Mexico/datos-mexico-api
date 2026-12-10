@@ -226,6 +226,7 @@ export const VUELOS_AICM: Fuente = {
     cupo_diario: null,
     declara_minuto: 33,
     ruta_comprobacion: "/api/v1/fuentes/vuelos-aicm/comprobacion",
+    ruta_toma: "/api/v1/vuelos/aicm",
     // Cada página le toma al servidor del aeropuerto unos 6 segundos; una mañana son seis páginas, de dos en dos.
     plazo_ms: 45_000,
   },
