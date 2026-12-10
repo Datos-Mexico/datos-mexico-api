@@ -87,6 +87,7 @@ export const ASISTENTES: Fuente = {
     cupo_diario: null,
     declara_minuto: 47,
     ruta_comprobacion: "/api/v1/fuentes/asistentes-lecturas/comprobacion",
+    ruta_toma: "/api/v1/uso/asistentes",
   },
   lector: (env, instante) => contarLecturas(env, instante),
 };

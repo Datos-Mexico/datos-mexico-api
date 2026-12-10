@@ -69,6 +69,8 @@ export type Ficha = {
   declara_minuto: number;
   /** Ruta pública de la comprobación, bajo api.datosmexico.org. */
   ruta_comprobacion: string;
+  /** La toma del dato (protocolo 0.7 §6 bis): la ruta pública, bajo api.datosmexico.org, donde cualquiera lo recibe. */
+  ruta_toma?: string;
   /** Plazo de una lectura, en milisegundos, si la fuente tarda más de los 10 segundos de siempre en responder (un reporte
    *  grande, un servidor lento). La lectura sigue teniendo que terminar dentro de su minuto. */
   plazo_ms?: number;
@@ -154,7 +156,7 @@ export function declaracion(ficha: Ficha, ultimaVerificacion: string | null, api
   return {
     nombre: ficha.nombre, fuente: ficha.fuente, fuente_tipo: ficha.fuente_tipo,
     ...(ficha.fuente_tipo === "calendario" ? { reloj_fuente_ms: ficha.reloj_fuente_ms } : { latencia_fuente_ms: ficha.latencia_fuente_ms }),
-    via: "consulta" as const, url_comprobacion: `${apiPublica}${ficha.ruta_comprobacion}`, modo: "custodiado" as const, ultima_verificacion: ultimaVerificacion,
+    via: "consulta" as const, url_comprobacion: `${apiPublica}${ficha.ruta_comprobacion}`, ...(ficha.ruta_toma ? { toma_url: `${apiPublica}${ficha.ruta_toma}` } : {}), modo: "custodiado" as const, ultima_verificacion: ultimaVerificacion,
   };
 }
 

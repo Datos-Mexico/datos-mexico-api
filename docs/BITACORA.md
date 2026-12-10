@@ -3319,3 +3319,33 @@ su letrero. Sin errores de página y sin desborde a lo ancho.
 **El tablero nacional, en sus primeras tres horas.** 257 lecturas y 4,761 pedidos a los aeropuertos, con una sola falla, que
 se recuperó sola en la lectura siguiente: los 35 aeropuertos, leídos bien.
 
+
+## 2026-12-09 — Protocolo 0.7.0 en el pulso: el ritmo de cada dato y su toma (rama `dpm/ritmo-y-toma`)
+
+**Lo que pidió el CEO.** Que el protocolo diga, además de qué tan fresco llega un dato, cuántos datos trae y dónde se
+conecta cualquiera para recibirlo; y que quede la estructura funcionando, sin diseño todavía. La medida de la frescura no
+cambia.
+
+**Lo que cambia en el pulso.**
+- **Toma** (`toma_url` en el catálogo, https o wss; `src/dpm/schema_0_7.sql`): la dirección pública donde cualquiera recibe
+  el dato. Es opcional y no interviene en la clase. Una dirección sin cifrar se rechaza con 422.
+- **Ritmo**: cuántos datos por segundo trajo el dato mientras fluyó, en la misma hora de su clase. De cada resumen puntual
+  se toman los eventos, si los hubo, o las observaciones nuevas; la suma se divide entre los segundos de los minutos que
+  reportaron. Se calcula al leer la ficha, con una consulta más por dato; no toca la evaluación de clases.
+- **`GET /dpm/v1/tomas`**: un renglón por dato con toma, con su clase, su ventana y su ritmo, y cuántos no la publican.
+- `toma` y `ritmo` salen también en `/dpm/v1/datos/{sistema}/{dato}` y en `/dpm/v1/estado`. `PROTOCOLO_VERSION` = 0.7.0.
+- Los datos del observatorio que tienen ruta pública declaran su toma: los siete del molde (`ruta_toma` en su ficha) y, por
+  fuera de él, `clima-capitales`, `clima-estaciones` y `sismos-ssn`. Las entregas en vivo (`clima-entrega`,
+  `vuelos-asur-entrega`, `aeronaves-entrega`) quedan sin toma: su enchufe solo atiende a las páginas del observatorio.
+
+**Evidencia.** 313 pruebas, nueve nuevas en `pruebas/dpm-ritmo-toma.test.mjs` contra el pulso cargado en memoria: la toma se
+declara, se publica y se puede quitar; el ritmo sale de eventos u observaciones, no se diluye con los minutos sin reporte,
+no cuenta lo tardío y se conserva con la hora de la clase cuando el dato deja de entregar; `/tomas` y `/estado` lo dicen.
+Dentro de workerd, con una base local nueva y un sistema de prueba: declarar con toma (200), toma sin cifrar (422), un
+resumen con 128 eventos y cero observaciones (aceptado, puntual), `/tomas` y `/estado` con la versión 0.7.0.
+
+**Para publicar (con go):** `wrangler d1 execute datosmexico-api-dpm --remote --file src/dpm/schema_0_7.sql` → deploy. El
+texto de la norma va en `datos-mexico-dpm` (`PROTOCOLO.md` §4 bis y §6 bis, `PULSO.md` §3, §8 y §9).
+
+**Pendiente.** Abrir a terceros las entregas en vivo del observatorio (hoy solo a sus páginas) para que también tengan toma;
+enseñar el ritmo y la toma en `datosmexico.org/dpm`.

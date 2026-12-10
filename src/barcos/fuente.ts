@@ -307,6 +307,7 @@ export const BARCOS_VERACRUZ: Fuente = {
     cupo_diario: null,
     declara_minuto: 47,
     ruta_comprobacion: "/api/v1/fuentes/barcos-veracruz/comprobacion",
+    ruta_toma: "/api/v1/barcos/veracruz/ahora",
     // El histórico pesa 2.4 MB y el puerto tarda unos 8 segundos en entregarlo (medido el 7 de diciembre de 2026).
     plazo_ms: 40_000,
   },
