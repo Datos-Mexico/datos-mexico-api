@@ -89,6 +89,23 @@ describe("la serie del pulso", () => {
     assert.equal(horas.reduce((n, h) => n + h.minutos, 0), 130);
   });
 
+  test("de un dato por entrega: cuántas entregas hubo, cuánto tardó la más lenta y en cuántos minutos todas llegaron a tiempo", async () => {
+    await abrir();
+    assert.equal((await declarar("por-evento", porEvento())).status, 200);
+    assert.equal((await declarar("por-calendario", porCalendario())).status, 200);
+    // Media hora: el de evento entrega 2 por minuto en 6 segundos; en cinco de esos minutos, una entrega tardó 5 minutos.
+    const lento = (min) => { const k = Math.round((min - (T0 - MINUTO)) / MINUTO); return k >= 10 && k < 15; };
+    await correr(30, (min) => [{ ...minutoDe("por-evento", min, { eventos: 3, entregas: 2 }), ...(lento(min) ? { latencia_entrega_max_ms: 300_000 } : {}) }, minutoDe("por-calendario", min, { observaciones: 1 })]);
+    const s = await mundo.leer("/serie"), ev = de(s.horas.totales, "por-evento"), cal = de(s.horas.totales, "por-calendario");
+    // Los 30 minutos reportados van de las 14:59 a las 15:28: uno cae en la hora de las 14 y 29 en la de las 15.
+    assert.deepEqual(ev.map((h) => [h.eventos, h.entregas, h.minutos_con_entregas, h.minutos_con_entregas_a_tiempo, h.latencia_entrega_max_ms]), [[3, 2, 1, 1, 6_000], [87, 58, 29, 24, 300_000]]);
+    // Un dato que no va por entrega no trae entregas ni latencia.
+    assert.deepEqual(cal.map((h) => [h.entregas, h.minutos_con_entregas, h.latencia_entrega_max_ms]), [[0, 0, null], [0, 0, null]]);
+    const minEv = de(s.minutos.resumenes, "por-evento"), minCal = de(s.minutos.resumenes, "por-calendario");
+    assert.ok(minEv.length > 0); for (const r of minEv) { assert.equal(r.eventos, 3); assert.equal(r.entregas, 2); assert.equal(typeof r.latencia_entrega_max_ms, "number"); }
+    for (const r of minCal) { assert.equal(r.entregas, null); assert.equal(r.latencia_entrega_max_ms, null); }
+  });
+
   test("los cambios de clase del día son los mismos del historial del dato; de antes solo queda la clase vigente", async () => {
     await abrir();
     assert.equal((await declarar("por-calendario", porCalendario())).status, 200);
