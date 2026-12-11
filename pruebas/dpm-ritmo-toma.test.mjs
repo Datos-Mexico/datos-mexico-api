@@ -140,13 +140,60 @@ describe("la lista de tomas y el estado", () => {
     assert.equal(t.tomas[0].sistema_nombre, "Datos México");
     assert.equal(t.tomas[0].ventana.vigente, true);
   });
-  test("/estado dice la versión 0.7.0 y cada dato lleva su toma y su ritmo junto a su clase", async () => {
+  test("/estado dice la versión vigente y cada dato lleva su toma y su ritmo junto a su clase", async () => {
     await abrir();
     await declarar("bicis", porCalendario({ toma_url: "https://api.prueba/api/v1/bicis/ahora" }));
     await correr(70, (m) => [minutoDe("bicis", m, { observaciones: 30 })]);
     const e = await mundo.leer("/estado");
-    assert.equal(e.protocolo.version, "0.7.0");
+    assert.equal(e.protocolo.version, "0.8.0");
     const d = e.sistemas.find((s) => s.sistema === SISTEMA).datos.find((x) => x.dato === "bicis");
     assert.deepEqual([d.clase, d.toma.url, d.ritmo.por_segundo], ["DPM", "https://api.prueba/api/v1/bicis/ahora", 0.5]);
+  });
+});
+
+// Protocolo DPM 0.8.0 (PROTOCOLO.md §4, «La emisión como fuente»): una emisión está al aire aunque nadie la reciba.
+describe("una emisión al aire (0.8.0 §4)", () => {
+  /** El minuto de una emisión que nadie recibió: lo que emitió, sin refrescos ni entregas. */
+  const alAire = (dato, minuto, eventos) => ({ dato, minuto: new Date(minuto).toISOString(), refrescos: 0, primero: new Date(minuto + 200).toISOString(), ultimo: new Date(minuto + 59_700).toISOString(), intervalo_max_ms: 0, observaciones: 0, eventos, latencia_fuente_max_ms: 0 });
+
+  test("sin nadie conectado, el pulso recibe el minuto con lo que emitió; uno que no trae nada sigue sin aceptarse", async () => {
+    await abrir();
+    await declarar("emision", porEvento());
+    const m = Date.parse(INICIO);
+    mundo.poner(m + MINUTO + 8_000);
+    assert.equal((await reportar([alAire("emision", m, 150)])).status, 200);
+    const vacio = await reportar([{ ...alAire("emision", m, 0), eventos: undefined, latencia_fuente_max_ms: undefined }]);
+    assert.equal(vacio.status, 422);
+    assert.match(JSON.stringify(await vacio.json()), /emisión al aire/);
+    // En un dato por vía de consulta nada cambia: sin refrescos no se acepta, traiga o no eventos.
+    await declarar("bicis", porCalendario());
+    assert.equal((await reportar([alAire("bicis", m, 150)])).status, 422);
+  });
+
+  test("conserva la clase de su última hora con entregas y dice el ritmo de lo que emite ahora", async () => {
+    await abrir();
+    await declarar("emision", porEvento());
+    // Una hora con gente oyendo (128 golpes por minuto, dos pantallas) y después hora y media sin nadie: emite 150 por minuto.
+    await correr(70, (m) => [minutoDe("emision", m, { observaciones: 0, eventos: 128, entregas: 256 })]);
+    let d = await mundo.leer(`/datos/${SISTEMA}/emision`);
+    assert.equal(d.clase, "DPM");
+    assert.equal(d.ventana.vigente, true);
+    await correr(90, (m) => [alAire("emision", m, 150)]);
+    d = await mundo.leer(`/datos/${SISTEMA}/emision`);
+    assert.equal(d.clase, "DPM", "la clase sale de entregas reales a personas: sin nadie conectado se conserva");
+    assert.equal(d.ventana.vigente, false);
+    assert.deepEqual(d.ritmo, { por_segundo: 2.5, datos: 9000, minutos: 60 }, "el ritmo es el de la hora vigente: lo que el canal emite ahora");
+    assert.equal(d.comprobacion.ultima?.resultado, "coincide", "la cara pública dice lo mismo: último evento reciente y cero entregas en la hora");
+  });
+
+  test("una emisión que nadie ha recibido todavía no tiene clase, pero sí ritmo; y lo emitido no entra al caudal", async () => {
+    await abrir();
+    await declarar("emision", porEvento());
+    const antes = (await mundo.leer("/estado")).caudal.refresco.observaciones;
+    await correr(70, (m) => [alAire("emision", m, 128)]);
+    const d = await mundo.leer(`/datos/${SISTEMA}/emision`);
+    assert.equal(d.clase, "sin-ventana");
+    assert.deepEqual(d.ritmo, { por_segundo: 2.1333, datos: 7680, minutos: 60 });
+    assert.equal((await mundo.leer("/estado")).caudal.refresco.observaciones, antes, "emitir no es medir: el caudal no se mueve");
   });
 });

@@ -3419,3 +3419,32 @@ BPM Stream, Datos México y ReparaCDMX.
 **A la vista.** Con esto quedan públicas, hora por hora, cuántas respuestas a clientes salieron de ReparaCDMX y la espera
 más larga (se cuenta desde el último mensaje del cliente, así que un seguimiento horas después cuenta como espera larga).
 David lo decidió sabiéndolo.
+
+## 2026-12-11 — Protocolo 0.8.0 en el pulso: una emisión está al aire aunque nadie la reciba (rama `dpm/0.8-emision-al-aire`)
+
+**Por qué.** El protocolo 0.7.0 decía «una emisión existe cuando alguien la recibe» y el pulso rechazaba el minuto de una
+emisión sin entregas. El set de BPM Stream suena sin parar desde el 9 de diciembre, pero el pulso solo sabía de él en los
+minutos con una pantalla abierta: en siete días le contaba un solo día con reporte. David lo señaló como falso frente a
+lo que pasa («no porque no haya alguien en vivo escuchando significa que no están los pulsos al mismo ritmo») y decidió
+la regla: lo que el canal emite cuenta todo el tiempo como **emitido**; las **mediciones nuevas** solo entran cuando
+alguien comparte. Dos cifras separadas.
+
+**Qué cambia en el pulso.**
+
+- `POST /dpm/v1/resumenes`: un dato por vía de entrega puede reportar un minuto con `refrescos` = 0, `entregas` = 0 y
+  `eventos` > 0 (lo que la emisión sacó en ese minuto). Un minuto que no trae refrescos, entregas ni eventos sigue en 422,
+  y en un dato por vía de consulta nada cambia.
+- El ritmo de un dato por entrega que reportó en la hora vigente es el de esa hora, aunque su clase venga de su última
+  hora con entregas o aún no tenga ninguna (antes, sin ventana no había ritmo).
+- La versión que dice `/estado` pasa a 0.8.0.
+
+**Qué no cambia.** La clase sigue saliendo de entregas reales a personas (sin nadie conectado, el dato conserva la de su
+última hora con entregas). El caudal sigue contando solo observaciones: lo emitido lleva `observaciones` = 0 y no entra.
+La comprobación de cara pública compara lo mismo (último instante reportado y entregas de la hora).
+
+**Pruebas.** Tres nuevas contra el pulso cargado en memoria (`pruebas/dpm-ritmo-toma.test.mjs`, «una emisión al aire»):
+el minuto sin nadie conectado se acepta y el vacío no; tras una hora con entregas y hora y media sin nadie, la clase se
+conserva, el ritmo es el de la hora vigente y la cara pública coincide; una emisión que nadie ha recibido queda sin
+ventana, con ritmo, y el caudal no se mueve. 320 de 320.
+
+**Pendiente.** Sin desplegar. Va antes que el receptor de BPM Stream, que es quien empieza a reportar así.
