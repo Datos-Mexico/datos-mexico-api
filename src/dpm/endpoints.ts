@@ -30,11 +30,21 @@ const DatoPublico = z.object({ sistema: z.string(), dato: z.string(), nombre: z.
 type UltimaComprobacion = { instante: string; resultado: "coincide" | "no-coincide" | "sin-respuesta"; detalle: string | null };
 async function ultimaComprobacion(c: AppContext, sistema: string, dato: string): Promise<UltimaComprobacion | null> { return fila<UltimaComprobacion>(c.env.DB_DPM, "SELECT instante, resultado, detalle FROM comprobaciones WHERE sistema = ? AND dato = ? ORDER BY instante DESC LIMIT 1", [sistema, dato]); }
 type RitmoDeDato = { por_segundo: number; datos: number; minutos: number };
-/** §8 (0.7.0): el ritmo del dato en la hora de su clase. Lo que cuenta de cada minuto son los eventos de la fuente, si los reportó, o sus observaciones nuevas. */
+/**
+ * §8 (0.7.0): el ritmo del dato en la hora de su clase. Lo que cuenta de cada minuto son los eventos de la fuente, si los reportó, o sus observaciones nuevas.
+ * 0.8.0: un dato por entrega que reportó en la hora vigente (una emisión al aire, la reciba alguien o no) dice el ritmo de esa hora, aunque su clase venga
+ * de su última hora con entregas o aún no tenga ninguna: lo que emite ahora es lo que trae ahora.
+ */
 async function ritmoDe(c: AppContext, d: DatoFila): Promise<RitmoDeDato | null> {
+  const SUMA = "SELECT COUNT(*) AS minutos, SUM(CASE WHEN COALESCE(eventos, 0) > 0 THEN eventos ELSE observaciones END) AS n FROM resumenes WHERE sistema = ? AND dato = ? AND puntual = 1 AND minuto >= ? AND minuto < ?";
+  if ((d.via ?? "consulta") === "entrega" && d.instante_evaluado && (d.ventana_hasta || d.clase === "sin-ventana")) {
+    const hasta = d.instante_evaluado, desde = new Date(Date.parse(hasta) - VENTANA_MS).toISOString();
+    const vigente = await fila<{ minutos: number; n: number | null }>(c.env.DB_DPM, SUMA, [d.sistema, d.dato, desde, hasta]);
+    if (vigente && vigente.minutos > 0) { const datos = vigente.n ?? 0; return { por_segundo: Math.round((datos / (vigente.minutos * 60)) * 10_000) / 10_000, datos, minutos: vigente.minutos }; }
+  }
   const v = ventanaDe(d);
   if (!v) return null;
-  const r = await fila<{ minutos: number; n: number | null }>(c.env.DB_DPM, "SELECT COUNT(*) AS minutos, SUM(CASE WHEN COALESCE(eventos, 0) > 0 THEN eventos ELSE observaciones END) AS n FROM resumenes WHERE sistema = ? AND dato = ? AND puntual = 1 AND minuto >= ? AND minuto < ?", [d.sistema, d.dato, v.desde, v.hasta]);
+  const r = await fila<{ minutos: number; n: number | null }>(c.env.DB_DPM, SUMA, [d.sistema, d.dato, v.desde, v.hasta]);
   if (!r || r.minutos === 0) return null;
   const datos = r.n ?? 0;
   return { por_segundo: Math.round((datos / (r.minutos * 60)) * 10_000) / 10_000, datos, minutos: r.minutos };
@@ -312,7 +322,7 @@ const LoteResumenes = z.object({ sistema: z.string().regex(SLUG), resumenes: z.a
 export class DpmResumenes extends OpenAPIRoute {
   schema = {
     tags: TAG, operationId: "dpm_resumenes", summary: "Reportar resúmenes por minuto (llave del sistema)", security: LLAVE,
-    description: "§4. Por cada dato y minuto: refrescos ocurridos, instante del primero y del último, peor intervalo dentro del minuto y observaciones nuevas. Fuentes por evento: `eventos` y `latencia_fuente_max_ms` (obligatoria si hubo eventos). Vía de entrega: `entregas` y `latencia_entrega_max_ms` (obligatoria si hubo entregas); con entregas, `refrescos` puede ser 0 y entonces `primero` y `ultimo` son la primera y la última entrega. Un minuto sin refrescos ni entregas no se reporta. Hasta 1,000 resúmenes por envío. Un resumen es puntual si llega dentro de los cinco minutos posteriores al fin de su minuto; solo los puntuales cuentan para la clase. Se aceptan hasta 24 horas tarde para historial y caudal; después, 422. Reenviar la misma clave reemplaza el resumen sin recuperar la puntualidad perdida.",
+    description: "§4. Por cada dato y minuto: refrescos ocurridos, instante del primero y del último, peor intervalo dentro del minuto y observaciones nuevas. Fuentes por evento: `eventos` y `latencia_fuente_max_ms` (obligatoria si hubo eventos). Vía de entrega: `entregas` y `latencia_entrega_max_ms` (obligatoria si hubo entregas); con entregas, `refrescos` puede ser 0 y entonces `primero` y `ultimo` son la primera y la última entrega. 0.8.0: una emisión al aire reporta cada minuto lo que emitió, haya o no quien la reciba: `refrescos` = 0, `entregas` = 0, `eventos` > 0 y `primero` y `ultimo` son el primer y el último evento que salió; esos eventos cuentan para el ritmo y nunca para el caudal. Un minuto sin refrescos, entregas ni eventos no se reporta. Hasta 1,000 resúmenes por envío. Un resumen es puntual si llega dentro de los cinco minutos posteriores al fin de su minuto; solo los puntuales cuentan para la clase. Se aceptan hasta 24 horas tarde para historial y caudal; después, 422. Reenviar la misma clave reemplaza el resumen sin recuperar la puntualidad perdida.",
     request: { body: contentJson(LoteResumenes) },
     responses: { ...ok("Resúmenes recibidos.", z.object({ sistema: z.string(), recibidos: z.number().int(), puntuales: z.number().int(), tardios: z.number().int(), recibido: z.string() })), ...RESP_401_LLAVE, ...RESP_404, ...RESP_422, "413": { description: "Más de 1,000 resúmenes en un envío.", ...contentJson(Detalle) }, ...RESP_429 },
   };
@@ -330,7 +340,9 @@ export class DpmResumenes extends OpenAPIRoute {
       const eventos = r.eventos ?? 0, entregas = r.entregas ?? 0;
       if (eventos > 0 && r.latencia_fuente_max_ms === undefined) throw e422([...loc, "latencia_fuente_max_ms"], "con eventos > 0 se exige latencia_fuente_max_ms", null);
       if (entregas > 0 && r.latencia_entrega_max_ms === undefined) throw e422([...loc, "latencia_entrega_max_ms"], "con entregas > 0 se exige latencia_entrega_max_ms", null);
-      if (r.refrescos === 0 && entregas === 0) throw e422([...loc, "refrescos"], "un resumen sin refrescos debe traer entregas > 0", r.refrescos);
+      // 0.8.0 (PROTOCOLO.md §4, «La emisión como fuente»): una emisión está al aire aunque nadie la reciba. Su minuto se reporta
+      // con lo que emitió (`eventos`) y cero entregas; sigue sin aceptarse un resumen que no trae nada.
+      if (r.refrescos === 0 && entregas === 0 && eventos === 0) throw e422([...loc, "refrescos"], "un resumen sin refrescos debe traer entregas > 0 o, si es una emisión al aire, eventos > 0", r.refrescos);
       if (r.refrescos === 0 && (def.via ?? "consulta") !== "entrega") throw e422([...loc, "refrescos"], "refrescos = 0 solo se admite en un dato por vía de entrega", r.refrescos);
       const minuto = parseInstante(r.minuto, [...loc, "minuto"]);
       if (minuto.getTime() % MINUTO_MS !== 0) throw e422([...loc, "minuto"], "minuto debe estar truncado al minuto (segundos y milisegundos en cero)", r.minuto);
