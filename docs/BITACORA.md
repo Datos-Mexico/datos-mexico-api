@@ -3501,3 +3501,21 @@ correo de prueba.
 
 **Pendiente.** Que David confirme que el correo de prueba llegó a su buzón (aquí solo consta que salió). El primer aviso
 de verdad saldrá con la próxima racha de tres comprobaciones sin coincidir.
+
+## 2026-12-12 — Envío de correo activado en datosmexico.org
+
+Con el visto bueno de David («activa el envío»). Hasta hoy el dominio solo recibía correo (enrutamiento hacia un buzón
+verificado); para responder a nombre de Datos México hacía falta poder enviar.
+
+**Qué se hizo.** `npx wrangler email sending enable datosmexico.org` (17:03 UTC). Cloudflare agregó los registros del
+remitente: `cf-bounce.datosmexico.org` (MX y SPF), la llave `cf-bounce._domainkey.datosmexico.org` (DKIM) y
+`_dmarc.datosmexico.org` con `p=reject`, que antes no existía. `mail.datosmexico.org` conserva su propia política
+(`p=none`), así que el boletín no cambia.
+
+**Revisado.** Primer envío desde `equipo@datosmexico.org` aceptado por Cloudflare y recibido en el buzón del equipo.
+`POST /dpm/v1/admin/aviso` respondió `{"aviso":"enviado"}` a las 17:05 UTC y el aviso de prueba llegó: la alarma del
+pulso sigue funcionando con el envío activo.
+
+**A tener en cuenta.** Con `p=reject`, un correo que diga venir de `@datosmexico.org` y no salga firmado por este
+dominio será rechazado por quien lo reciba. Cualquier servicio nuevo que envíe con ese remitente tiene que salir por
+Cloudflare o firmar con una llave publicada en el dominio.
