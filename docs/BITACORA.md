@@ -3487,3 +3487,17 @@ va marcado y su ruta pide llave. 327 de 327, tipos, y el empaquetado en seco rec
 destino ya verificada en el enrutamiento de correo de la cuenta), `npm run deploy` desde `main`, y `POST
 /dpm/v1/admin/aviso` para ver llegar el correo de prueba. Probado dentro de workerd con el enlace de correo local de
 wrangler (arma el mensaje y lo entrega, con acentos); falta ver la entrega de verdad, de Cloudflare al buzón.
+
+## 2026-12-12 — El aviso del pulso, publicado y revisado en producción
+
+Con el visto bueno de David. `main` = `6063873` (#64). Secreto `AVISOS_PARA` puesto por tubería (la dirección es un destino
+ya verificado en el enrutamiento de correo de la cuenta) y `npm run deploy` desde el checkout principal: versión
+`45477d82`, 09:20 UTC.
+
+**Revisado en producción.** `/dpm/v1/estado`: 0.8.0, cinco sistemas, 28 datos, ocho en clase, evaluando al minuto; `/tomas`,
+`/serie`, `/api/v1/ecobici/ahora`, `/api/v1/focos/ahora`, `/health` y `/docs` responden 200. `POST /dpm/v1/admin/aviso` sin
+llave responde 401; con la sesión del administrador respondió `{"aviso":"enviado"}` a las 09:25 UTC: Cloudflare aceptó el
+correo de prueba.
+
+**Pendiente.** Que David confirme que el correo de prueba llegó a su buzón (aquí solo consta que salió). El primer aviso
+de verdad saldrá con la próxima racha de tres comprobaciones sin coincidir.
