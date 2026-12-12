@@ -39,7 +39,7 @@ import { MicrodatosCount, MicrodatosList, MicrodatosSchema } from "./enoe/microd
 import { AnuiesAgregado, AnuiesCiclos, AnuiesColumnas, AnuiesDescarga, AnuiesEdades, AnuiesInstitucion, AnuiesInstituciones, AnuiesPrograma, AnuiesProgramas, AnuiesProcedencia, AnuiesResumen, AnuiesSerie, AnuiesValores } from "./anuies/endpoints";
 import { UnamAnuarioAgregado, UnamAnuarioCampos, UnamAnuarioCarreras, UnamAnuarioEdades, UnamAnuarioNiveles, UnamAnuarioPlanteles, UnamAnuarioProcedencia, UnamAnuarioSerie, UnamConcursoArchivos, UnamConcursoDistribucion, UnamConcursoEncabezados, UnamConcursoTabla, UnamConcursoUniverso, UnamDescarga, UnamResumen } from "./unam/endpoints";
 import { CuboDatos, CuboFicha, CuboMiembros, CubosCatalogo } from "./cubos/endpoints";
-import { DpmDato, DpmDatoComprobaciones, DpmDatoDeclarar, DpmDatoHistorial, DpmEstado, DpmEvaluar, DpmIngestas, DpmInsignia, DpmResumenes, DpmSistema, DpmSistemaAlta, DpmSistemaLlave, DpmSerie, DpmTomas, DpmUsuariosLectura, DpmUsuariosReporte, cicloPulso } from "./dpm/endpoints";
+import { DpmAvisoDePrueba, DpmDato, DpmDatoComprobaciones, DpmDatoDeclarar, DpmDatoHistorial, DpmEstado, DpmEvaluar, DpmIngestas, DpmInsignia, DpmResumenes, DpmSistema, DpmSistemaAlta, DpmSistemaLlave, DpmSerie, DpmTomas, DpmUsuariosLectura, DpmUsuariosReporte, cicloPulso } from "./dpm/endpoints";
 import { ClimaAvisoOriginal, ClimaAvisos, ClimaMalla, ClimaMallaArchivo, ClimaSatelite, ClimaSateliteCuadro } from "./clima/endpoints";
 import { actualizarMallas } from "./clima/malla";
 import { actualizarSatelite } from "./clima/satelite";
@@ -123,6 +123,9 @@ export type Env = {
   /** Aeronaves en vivo: lee la fuente solo mientras alguien mira y entrega cada lectura por WebSocket. */
   AERONAVES_EN_VIVO: DurableObjectNamespace<AeronavesEnVivo>;
   DATOS: R2Bucket;
+  /** Avisos del pulso por correo (src/dpm/avisos.ts): el enlace de envío y, en un secreto, a quién. Sin alguno de los dos no se avisa. */
+  AVISOS?: { send(mensaje: unknown): Promise<unknown> };
+  AVISOS_PARA?: string;
   RL_5: RateLimit;
   RL_10: RateLimit;
   RL_15: RateLimit;
@@ -520,6 +523,7 @@ openapi.get("/dpm/v1/usuarios", DpmUsuariosLectura);
 openapi.post("/dpm/v1/usuarios", DpmUsuariosReporte);
 openapi.get("/dpm/v1/insignia/:archivo", DpmInsignia);
 openapi.post("/dpm/v1/admin/evaluar", DpmEvaluar);
+openapi.post("/dpm/v1/admin/aviso", DpmAvisoDePrueba);
 
 // Erratas (registro público de observaciones sobre datos oficiales; las bases oficiales son de solo lectura)
 openapi.get("/api/v1/erratas", ErratasLista);

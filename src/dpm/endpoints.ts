@@ -11,6 +11,7 @@ import {
   e422, esFechaValida, fechaMx, iso, masFina, nuevaLlave, parseInstante, pisoMinuto, rangoUtcDeFechaMx, sha256hex, sistemaConLlave, sistemaPorId, slugRuta, sumarDias, validar, VENTANA_MS,
 } from "./comun";
 import { cicloPulso, comprobarCaraPublica, evaluarClases, evaluarEstados } from "./evaluacion";
+import { avisarFallas } from "./avisos";
 import { svgInsignia, textoInsignia } from "./insignia";
 
 const TAG = ["dpm"];
@@ -452,6 +453,13 @@ export class DpmEvaluar extends OpenAPIRoute {
     await requiereAdmin(c);
     const ahora = new Date();
     return { comprobacion: await comprobarCaraPublica(c.env, ahora), clases: await evaluarClases(c.env, ahora), estados: await evaluarEstados(c.env, ahora) };
+  }
+}
+export class DpmAvisoDePrueba extends OpenAPIRoute {
+  schema = { tags: TAG, operationId: "dpm_aviso_de_prueba", summary: "Mandar un aviso de prueba por correo (admin)", security: SEGURIDAD, description: "Cuando la cara pública de un dato falla tres comprobaciones seguidas, el pulso le escribe a quien lo opera. Esta ruta manda ese mismo correo marcado como prueba, para comprobar que llega sin esperar a una falla. Responde qué pasó con el envío: `enviado`, `sin destino` (falta el enlace de correo o la dirección) o por qué no salió.", responses: { ...ok("Qué pasó con el envío.", z.object({ aviso: z.string() })), ...RESP_401, ...RESP_403, ...RESP_429 } };
+  async handle(c: AppContext) {
+    await requiereAdmin(c);
+    return { aviso: await avisarFallas(c.env, [{ sistema: "sistema-de-prueba", dato: "dato-de-prueba", nombre: "Dato de prueba", clase: "DPM", desde: iso(Date.now()), resultado: "no-coincide", detalle: "último: visto ahora vs reportado hace una hora (prueba)" }], true) };
   }
 }
 export { cicloPulso };

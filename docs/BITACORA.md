@@ -3448,3 +3448,42 @@ conserva, el ritmo es el de la hora vigente y la cara pública coincide; una emi
 ventana, con ritmo, y el caudal no se mueve. 320 de 320.
 
 **Pendiente.** Sin desplegar. Va antes que el receptor de BPM Stream, que es quien empieza a reportar así.
+
+## 2026-12-12 — El pulso avisa por correo cuando un dato deja de coincidir (rama `dpm/aviso-si-un-dato-deja-de-coincidir`)
+
+**Por qué.** El 12 de diciembre la emisión de BPM Stream estuvo fuera de clase de las 00:25 a las 07:45 UTC. El pulso hizo
+lo suyo: su comprobación de cara pública marcó «no coincide» 46 veces seguidas y le quitó la clase a la tercera. Pero no
+se lo dijo a nadie, y la vigilancia externa (`datos-mexico-dpm`, `tools/vigilancia.mjs`) solo revisa que el pulso evalúe;
+además GitHub la corre cada nueve horas (mediana de 40 corridas), no cada diez minutos como está programada. La falla era
+del receptor de BPM Stream (su declaración pasaba del tope de texto del pulso; corregido allá, `bpm-stream#30`); lo que
+faltaba aquí era el aviso.
+
+**Qué cambia en el pulso.**
+
+- `src/dpm/avisos.ts`: cuando la cara pública de un dato falla tres comprobaciones seguidas (`COMPROBACION_FALLAS`), el
+  pulso manda un correo a quien lo opera. Uno por racha: sale en la tercera falla y no se repite mientras dure; si el dato
+  vuelve a coincidir y falla de nuevo, es otra racha. Dice el dato, la clase que tenía («el pulso lo saca de clase» o «no
+  estaba en clase»), lo que vio el pulso y dónde están sus comprobaciones. Varios datos que fallan en la misma
+  comprobación van en un solo correo.
+- No avisa lo que no es falla: un dato que pierde la clase por su reloj mientras su cara pública dice lo mismo que
+  reportó (la bandeja de ReparaCDMX cambia de clase una decena de veces al día) no manda nada.
+- `rachasQueEmpiezan` (`src/dpm/evaluacion.ts`) corre dentro del ciclo, después de la comprobación de cada diez minutos y
+  solo si alguna no coincidió. Si el aviso falla, el ciclo sigue.
+- `POST /dpm/v1/admin/aviso` (administración): manda ese mismo correo marcado como prueba, para comprobar que llega sin
+  esperar a una falla.
+- Enlace de envío `AVISOS` en `wrangler.jsonc` y la dirección de destino en el secreto `AVISOS_PARA` (no va en el
+  repositorio, que es público). Sin alguno de los dos no se manda nada: el pulso local en Docker no avisa.
+
+**Costo.** Cero: Cloudflare no cobra los envíos a una dirección de destino verificada de la misma cuenta. Remitente
+`avisos@datosmexico.org`.
+
+**Pruebas.** Siete nuevas contra el pulso cargado en memoria (`pruebas/dpm-avisos.test.mjs`): una emisión en clase cuyo
+sistema deja de reportar manda un solo correo, en la tercera comprobación, y no lo repite en una hora más; al volver a
+coincidir y fallar otra vez manda otro; un dato por consulta que ya había perdido la clase por su reloj lo dice así; un
+dato que se queda quieto de verdad no avisa; sin destino no se manda nada; dos datos van en un correo; el aviso de prueba
+va marcado y su ruta pide llave. 327 de 327, tipos, y el empaquetado en seco reconoce el enlace (`env.AVISOS`).
+
+**Pendiente.** Sin desplegar. Para publicar: poner el secreto (`npx wrangler secret put AVISOS_PARA`, con una dirección de
+destino ya verificada en el enrutamiento de correo de la cuenta), `npm run deploy` desde `main`, y `POST
+/dpm/v1/admin/aviso` para ver llegar el correo de prueba. Probado dentro de workerd con el enlace de correo local de
+wrangler (arma el mensaje y lo entrega, con acentos); falta ver la entrega de verdad, de Cloudflare al buzón.

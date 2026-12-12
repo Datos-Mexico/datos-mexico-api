@@ -2,6 +2,7 @@
 // Corre una vez por minuto desde el disparador programado del worker y a demanda desde /dpm/v1/admin/evaluar.
 import type { Env } from "../index";
 import { fila, filas } from "../lib/db";
+import { type Falla, avisarFallas } from "./avisos";
 import { type Clase, COMPROBACION_CADA_MIN, COMPROBACION_FALLAS, COMPROBACION_PLAZO_MS, COMPROBACION_TOLERANCIA_MS, DIAS_PARA_VERIFICADA, GRACIA_MS, VENTANA_MS, clasePorIntervalo, fechaMx, iso, menosFina, pisoMinuto, rangoUtcDeFechaMx, sumarDias } from "./comun";
 
 type DatoFila = { sistema: string; dato: string; reloj_fuente_ms: number | null; fuente_tipo: "calendario" | "evento"; latencia_fuente_ms: number | null; via: "consulta" | "entrega"; url_comprobacion: string | null; nombre: string; fuente: string; modo: string; ultima_verificacion: string | null; clase: Clase };
@@ -177,10 +178,29 @@ export async function comprobarCaraPublica(env: Env, ahora: Date, fetchImpl: typ
   return { comprobados: datos.length, coinciden };
 }
 
+/**
+ * Los datos cuya cara pública acaba de fallar por tercera vez seguida en la comprobación de `instante`: ni a la segunda ni a
+ * la cuarta. Es el momento en que la regla del §7 bis le quita la clase a un dato que la tenía, y sale una vez por racha.
+ * Vale para cualquier dato con dirección de comprobación, esté o no en clase: un dato por consulta suele perder la clase por
+ * su reloj antes de la tercera comprobación, y la falla es la misma (su cara pública dice una cosa y el pulso recibe otra).
+ */
+export async function rachasQueEmpiezan(env: Env, instante: string): Promise<Falla[]> {
+  const malas = await filas<{ sistema: string; dato: string; nombre: string; clase: Clase; resultado: string; detalle: string | null }>(env.DB_DPM, "SELECT c.sistema, c.dato, d.nombre, d.clase, c.resultado, c.detalle FROM comprobaciones c JOIN datos d ON d.sistema = c.sistema AND d.dato = c.dato WHERE c.instante = ? AND c.resultado != 'coincide' ORDER BY c.sistema, c.dato", [instante]);
+  const fallas: Falla[] = [];
+  for (const m of malas) {
+    const ultimas = await filas<{ resultado: string }>(env.DB_DPM, "SELECT resultado FROM comprobaciones WHERE sistema = ? AND dato = ? ORDER BY instante DESC LIMIT ?", [m.sistema, m.dato, COMPROBACION_FALLAS + 1]);
+    const racha = ultimas.slice(0, COMPROBACION_FALLAS), anterior = ultimas[COMPROBACION_FALLAS];
+    if (racha.length === COMPROBACION_FALLAS && racha.every((u) => u.resultado !== "coincide") && (!anterior || anterior.resultado === "coincide")) fallas.push({ sistema: m.sistema, dato: m.dato, nombre: m.nombre, clase: m.clase, desde: instante, resultado: m.resultado, detalle: m.detalle });
+  }
+  return fallas;
+}
+
 /** Ciclo del disparador programado: comprobación cada diez minutos (antes de las clases), clases cada minuto, estados una vez por hora (minuto 5). */
 export async function cicloPulso(env: Env, ahora: Date) {
   const comprobacion = ahora.getUTCMinutes() % COMPROBACION_CADA_MIN === 0 ? await comprobarCaraPublica(env, ahora).catch((e) => ({ error: String(e).slice(0, 160) })) : null;
+  // Aviso por correo, una vez por racha, a quien opera el pulso (src/dpm/avisos.ts). Si falla el aviso, el ciclo sigue.
+  const aviso = comprobacion && !("error" in comprobacion) && comprobacion.coinciden < comprobacion.comprobados ? await rachasQueEmpiezan(env, iso(ahora)).then((f) => (f.length ? avisarFallas(env, f) : null)).catch((e) => `no salió: ${String(e).slice(0, 120)}`) : null;
   const clases = await evaluarClases(env, ahora);
   const estados = ahora.getUTCMinutes() === 5 ? await evaluarEstados(env, ahora) : null;
-  return { comprobacion, clases, estados };
+  return { comprobacion, aviso, clases, estados };
 }

@@ -21,6 +21,8 @@
   "durable_objects": { "bindings": [ { "name": "CLIMA_EN_VIVO", "class_name": "ClimaEnVivo" }, { "name": "AERONAVES_EN_VIVO", "class_name": "AeronavesEnVivo" }, { "name": "VUELOS_EN_VIVO", "class_name": "VuelosEnVivo" } ] },
   "migrations": [ { "tag": "clima-en-vivo-v1", "new_sqlite_classes": ["ClimaEnVivo"] }, { "tag": "aeronaves-en-vivo-v1", "new_sqlite_classes": ["AeronavesEnVivo"] }, { "tag": "vuelos-en-vivo-v1", "new_sqlite_classes": ["VuelosEnVivo"] } ],
   "r2_buckets": [ { "binding": "DATOS", "bucket_name": "datosmexico-datos" } ],
+  // Avisos del pulso por correo (src/dpm/avisos.ts). El destino va en el secreto AVISOS_PARA: este repositorio es público.
+  "send_email": [ { "name": "AVISOS" } ],
   "d1_databases": [
     { "binding": "DB_CONSAR", "database_name": "datosmexico-api-consar", "database_id": "7a13a6f9-ab5a-4f9d-8339-65753f7b9f91" },
     { "binding": "DB_ENIGH", "database_name": "datosmexico-api-enigh", "database_id": "75a0d706-0bea-4907-b18c-7014abb6489f" },
