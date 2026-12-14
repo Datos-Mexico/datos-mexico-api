@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>La red de un sistema · Protocolo DPM</title>
+<meta name="description" content="Cómo nacen los datos de un sistema adherido al Protocolo DPM y cómo llegan al pulso, dato por dato y en vivo.">
+<!--
+  La red de un sistema adherido al Protocolo DPM: cómo nacen sus datos y cómo llegan al pulso, tejido como
+  neuronas. Es la página a la que lleva la insignia del protocolo de cada sitio: el pulso la sirve en
+  /dpm/red/<sistema>. Suelta, se abre con doble clic y ?sistema=<id>. Todo lo que se ve sale del pulso
+  (api.datosmexico.org/dpm/v1) y de las tomas públicas que cada dato declaró. Identidad: la del observatorio.
+-->
+<style>
+  @font-face { font-family: "Source Serif 4"; src: url("tipografias/source-serif-4-latin.woff2") format("woff2"); font-weight: 200 900; font-display: swap; }
+  @font-face { font-family: "Inter"; src: url("tipografias/inter-latin.woff2") format("woff2"); font-weight: 100 900; font-display: swap; }
+  @font-face { font-family: "JetBrains Mono"; src: url("tipografias/jetbrains-mono-latin.woff2") format("woff2"); font-weight: 100 800; font-display: swap; }
+  :root { --background: #FAFAF9; --foreground: #0A0A0A; --muted: #57534E; --border: #E7E5E4; --text: #1F2937; --sutil: #4B5563; --tinta: #0f766e;
+    --serif: "Source Serif 4", Georgia, serif; --sans: "Inter", system-ui, -apple-system, sans-serif; --mono: "JetBrains Mono", ui-monospace, monospace; --hoja: 1240px; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--background); color: var(--text); font-family: var(--sans); -webkit-font-smoothing: antialiased; }
+  .cabeza { max-width: var(--hoja); margin: 0 auto; padding: 20px 32px; display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+  .marca { font-family: var(--mono); font-size: 12.5px; letter-spacing: .2em; text-transform: uppercase; color: var(--foreground); display: flex; align-items: center; gap: 10px; text-decoration: none; }
+  .marca i { width: 8px; height: 8px; border-radius: 50%; background: #16a34a; box-shadow: 0 0 0 4px rgba(22,163,74,.14); }
+  .otros { display: flex; flex-wrap: wrap; gap: 6px 18px; justify-content: flex-end; }
+  .otros a { font-size: 13.5px; color: var(--muted); text-decoration: none; display: inline-flex; align-items: center; gap: 7px; }
+  .otros a i { width: 7px; height: 7px; border-radius: 50%; background: var(--c); }
+  .otros a:hover { color: var(--foreground); }
+  .texto { max-width: var(--hoja); margin: 0 auto; padding: 26px 32px 30px; display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); column-gap: 64px; align-items: end; }
+  .eyebrow { grid-column: 1 / -1; font-family: var(--mono); font-size: 12.5px; letter-spacing: .22em; text-transform: uppercase; color: var(--muted); margin: 0 0 18px; }
+  .eyebrow b { color: var(--tinta); font-weight: 600; }
+  h1 { font-family: var(--serif); font-weight: 700; font-size: clamp(30px, 3.4vw, 48px); line-height: 1.14; letter-spacing: -.014em; color: var(--foreground); margin: 0; }
+  .lead { font-size: 17.5px; line-height: 1.55; color: var(--sutil); margin: 0; }
+  #aviso { grid-column: 1 / -1; color: #b91c1c; font-size: 15px; margin: 10px 0 0; }
+
+  /* La franja: blanca, de orilla a orilla, con el lienzo adentro. No es un recuadro aislado ni ocupa toda la pantalla. */
+  .panel { position: relative; height: clamp(560px, 76vh, 840px); overflow: hidden; background: #fff; border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); }
+  canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: pan-y; }
+  .pastilla { position: absolute; top: 20px; left: max(22px, calc(50% - 598px)); background: rgba(255,255,255,.86); border: 1px solid var(--border); border-radius: 999px; padding: 8px 18px 8px 14px; display: flex; align-items: baseline; gap: 10px; backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); max-width: calc(100% - 44px); }
+  .pastilla i { width: 9px; height: 9px; border-radius: 50%; background: var(--tinta); align-self: center; flex: none; }
+  .pastilla b { font-size: 23px; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--foreground); }
+  .pastilla span { font-size: 14.5px; color: var(--sutil); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .leyenda { position: absolute; top: 22px; right: max(22px, calc(50% - 598px)); text-align: right; font-size: 12.5px; color: var(--sutil); line-height: 1.8; pointer-events: none; }
+  .leyenda .t { font-family: var(--mono); font-size: 10.5px; letter-spacing: .16em; text-transform: uppercase; color: var(--muted); }
+  .leyenda i { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--tinta); margin-left: 8px; vertical-align: 1px; }
+  .leyenda i.luz { box-shadow: 0 0 0 3px color-mix(in srgb, var(--tinta) 22%, transparent); }
+  .leyenda i.aro { background: #fff; border: 1.6px solid var(--tinta); }
+  .leyenda i.aro.partido { border-style: dashed; }
+  .lupa { position: absolute; right: max(22px, calc(50% - 598px)); bottom: 44px; display: flex; gap: 6px; }
+  .lupa button { font: 500 14px var(--sans); color: var(--foreground); background: rgba(255,255,255,.92); border: 1px solid var(--border); border-radius: 999px; min-width: 36px; height: 36px; padding: 0 12px; cursor: pointer; }
+  .lupa button:hover { border-color: var(--tinta); color: var(--tinta); }
+  .panel.cerca canvas { cursor: grab; } .panel.cerca canvas:active { cursor: grabbing; }
+  .panel.cerca .leyenda, .panel.cerca .pastilla { opacity: .25; transition: opacity .2s; }
+  .pie { position: absolute; left: 0; right: 0; bottom: 14px; text-align: center; font-family: var(--mono); font-size: 10.5px; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); pointer-events: none; padding: 0 16px; }
+  #ficha { position: absolute; width: 300px; background: rgba(255,255,255,.96); border: 1px solid var(--border); border-radius: 12px; padding: 14px 16px; box-shadow: 0 12px 34px rgba(10,10,10,.12); pointer-events: none; font-size: 13px; line-height: 1.45; }
+  #ficha small { font-family: var(--mono); font-size: 10px; letter-spacing: .14em; text-transform: uppercase; color: var(--tinta); }
+  #ficha b { display: block; font-size: 14.5px; color: var(--foreground); margin: 3px 0 5px; }
+  #ficha p { margin: 0 0 8px; color: var(--sutil); }
+  #ficha dl { margin: 0; display: grid; grid-template-columns: 1fr auto; gap: 3px 12px; font-size: 12.5px; }
+  #ficha dt { color: var(--muted); } #ficha dd { margin: 0; text-align: right; font-family: var(--mono); font-size: 11.5px; color: var(--foreground); }
+
+  .abajo { max-width: var(--hoja); margin: 0 auto; padding: 44px 32px 80px; display: grid; grid-template-columns: minmax(0, .8fr) minmax(0, 1.5fr); gap: 56px; }
+  h2 { font-family: var(--mono); font-size: 12px; letter-spacing: .2em; text-transform: uppercase; color: var(--muted); font-weight: 500; margin: 0 0 16px; }
+  .abajo p { font-size: 15.5px; line-height: 1.6; color: var(--sutil); margin: 0 0 12px; }
+  .abajo p b { color: var(--foreground); font-weight: 600; }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  th { text-align: left; font-family: var(--mono); font-size: 10.5px; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); font-weight: 500; padding: 0 10px 10px 0; border-bottom: 1px solid var(--border); }
+  td { padding: 11px 10px 11px 0; border-bottom: 1px solid var(--border); vertical-align: top; }
+  td b { display: block; font-family: var(--mono); font-size: 12.5px; color: var(--foreground); }
+  td span { color: var(--sutil); font-size: 13px; }
+  td em { display: block; font-style: normal; font-family: var(--mono); font-size: 10.5px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin-top: 4px; }
+  td.k { font-family: var(--mono); font-size: 12px; white-space: nowrap; color: var(--foreground); }
+  td.k small { display: block; font-size: 10.5px; color: var(--muted); margin-top: 3px; }
+  .camino a { display: block; padding: 10px 0; border-bottom: 1px solid var(--border); text-decoration: none; }
+  .camino a b { display: block; font-size: 15px; font-weight: 600; color: var(--foreground); } .camino a span { font-size: 13.5px; color: var(--sutil); }
+  .camino a:hover b { color: var(--tinta); }
+  td a { color: var(--tinta); text-decoration: none; white-space: nowrap; } td i { color: var(--muted); font-style: normal; font-size: 12.5px; }
+  .rutas a { display: block; font-family: var(--mono); font-size: 12.5px; color: var(--foreground); text-decoration: none; padding: 5px 0; word-break: break-all; }
+  .rutas a:hover { color: var(--tinta); }
+  @media (max-width: 860px) { .texto, .abajo { grid-template-columns: 1fr; row-gap: 18px; padding-left: 20px; padding-right: 20px; } .cabeza { padding: 16px 20px; } .leyenda { display: none; } .panel { height: clamp(520px, 82vh, 760px); } }
+</style>
+</head>
+<body>
+  <header class="cabeza">
+    <a class="marca" href="https://datosmexico.org/dpm"><i></i>Protocolo DPM</a>
+    <nav class="otros" id="otros"></nav>
+  </header>
+  <section class="texto">
+    <p class="eyebrow">La red de un sistema · <b id="estado">adhesión</b></p>
+    <h1 id="titulo">La red de un sistema</h1>
+    <p class="lead">Cada neurona es un dato que este sistema declaró en el protocolo. Cada punto, un registro que publica ahora o un dato de su última hora. Cada luz, un dato que el pulso recibió en el último minuto que contó. Nada se mueve a un ritmo que no se haya medido.</p>
+    <p id="aviso"></p>
+  </section>
+  <section class="panel">
+    <canvas id="lienzo"></canvas>
+    <div class="pastilla"><i></i><b id="cifra">—</b><span id="cifra-que">leyendo el pulso…</span></div>
+    <div class="leyenda">
+      <div class="t">Cómo se lee</div>
+      <div><span id="leyenda-puntos">un punto: un registro</span><i></i></div>
+      <div>una luz: un dato que llegó al pulso<i class="luz"></i></div>
+      <div>anillo firme: el dato está en clase<i class="aro"></i></div>
+      <div>anillo partido: clase sostenida con su última hora con entregas<i class="aro partido"></i></div>
+    </div>
+    <div class="lupa"><button id="menos" type="button" aria-label="Alejar">−</button><button id="mas" type="button" aria-label="Acercar">+</button><button id="todo" type="button">Todo</button></div>
+    <div class="pie">visto con dos a tres minutos de retraso · doble clic o pellizco para acercar, arrastra para moverte</div>
+    <div id="ficha" hidden></div>
+  </section>
+  <section class="abajo">
+    <div>
+      <h2>Cómo se lee</h2>
+      <p><b>De izquierda a derecha</b>, el camino de un dato: nace en su fuente (los puntos), pasa por los tres relojes que el protocolo le mide, llega al sistema y de ahí al pulso.</p>
+      <p><b>Las luces</b> son los datos que el pulso contó de este sistema en su último minuto completo. El pulso guarda de cada minuto cuántos llegaron, el primero y el último: las luces van repartidas parejo entre esos dos. Si los puntos del árbol son registros de una toma, cada lectura la trae entera: el árbol destella y la luz sale de su punta.</p>
+      <p><b>Los tres relojes</b> de cada dato son los nudos de su axón: cada cuánto cambia su fuente, la peor espera de la última hora y si su cara pública coincide con lo que reportó.</p>
+      <p><b>Sobre los relojes</b>, cómo nace el dato, con las palabras que declaró en el protocolo: fuente por evento o por calendario; vía consulta o entrega.</p>
+      <p><b>El anillo</b> del cuerpo es su clase: firme si el dato está en clase (por minuto, o doble si es por segundo); punteado si hoy está fuera; partido si la clase se sostiene con la última hora en que hubo a quién entregarle el dato.</p>
+      <p><b>Acércate</b> con doble clic, con el pellizco o con los botones: los puntos se separan y cada uno dice qué registro es.</p>
+      <h2 style="margin-top:34px">Compruébalo</h2>
+      <div class="rutas" id="rutas"></div>
+      <h2 style="margin-top:34px">Sigue el camino</h2>
+      <div class="camino" id="camino"></div>
+    </div>
+    <div>
+      <h2>Sus datos</h2>
+      <table>
+        <thead><tr><th>Dato</th><th>Clase</th><th>Fuente</th><th>Peor espera</th><th>Última hora</th><th></th></tr></thead>
+        <tbody id="datos"></tbody>
+      </table>
+    </div>
+  </section>
+  <script src="red.js"></script>
+</body>
+</html>
