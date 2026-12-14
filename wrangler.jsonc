@@ -7,6 +7,9 @@
   "workers_dev": true,
   "routes": [ { "pattern": "api.datosmexico.org", "custom_domain": true } ],
   "observability": { "enabled": true },
+  // La red de cada sistema del Protocolo DPM (página): /dpm/red/<sistema>. Todo pedido pasa primero por el worker;
+  // estos archivos solo salen por la ruta de src/dpm/red.ts.
+  "assets": { "directory": "./publico", "binding": "ARCHIVOS", "run_worker_first": true, "html_handling": "none", "not_found_handling": "none" },
   "triggers": { "crons": ["* * * * *"] },
   "ratelimits": [
     { "name": "RL_5", "namespace_id": "5005", "simple": { "limit": 5, "period": 60 } },

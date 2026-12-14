@@ -40,6 +40,7 @@ import { AnuiesAgregado, AnuiesCiclos, AnuiesColumnas, AnuiesDescarga, AnuiesEda
 import { UnamAnuarioAgregado, UnamAnuarioCampos, UnamAnuarioCarreras, UnamAnuarioEdades, UnamAnuarioNiveles, UnamAnuarioPlanteles, UnamAnuarioProcedencia, UnamAnuarioSerie, UnamConcursoArchivos, UnamConcursoDistribucion, UnamConcursoEncabezados, UnamConcursoTabla, UnamConcursoUniverso, UnamDescarga, UnamResumen } from "./unam/endpoints";
 import { CuboDatos, CuboFicha, CuboMiembros, CubosCatalogo } from "./cubos/endpoints";
 import { DpmAvisoDePrueba, DpmDato, DpmDatoComprobaciones, DpmDatoDeclarar, DpmDatoHistorial, DpmEstado, DpmEvaluar, DpmIngestas, DpmInsignia, DpmResumenes, DpmSistema, DpmSistemaAlta, DpmSistemaLlave, DpmSerie, DpmTomas, DpmUsuariosLectura, DpmUsuariosReporte, cicloPulso } from "./dpm/endpoints";
+import { servirRed } from "./dpm/red";
 import { ClimaAvisoOriginal, ClimaAvisos, ClimaMalla, ClimaMallaArchivo, ClimaSatelite, ClimaSateliteCuadro } from "./clima/endpoints";
 import { actualizarMallas } from "./clima/malla";
 import { actualizarSatelite } from "./clima/satelite";
@@ -126,6 +127,8 @@ export type Env = {
   /** Avisos del pulso por correo (src/dpm/avisos.ts): el enlace de envío y, en un secreto, a quién. Sin alguno de los dos no se avisa. */
   AVISOS?: { send(mensaje: unknown): Promise<unknown> };
   AVISOS_PARA?: string;
+  /** Archivos de la página «la red de cada sistema» (publico/dpm/red/): solo salen por la ruta /dpm/red de src/dpm/red.ts. */
+  ARCHIVOS?: Fetcher;
   RL_5: RateLimit;
   RL_10: RateLimit;
   RL_15: RateLimit;
@@ -524,6 +527,9 @@ openapi.post("/dpm/v1/usuarios", DpmUsuariosReporte);
 openapi.get("/dpm/v1/insignia/:archivo", DpmInsignia);
 openapi.post("/dpm/v1/admin/evaluar", DpmEvaluar);
 openapi.post("/dpm/v1/admin/aviso", DpmAvisoDePrueba);
+// La red de cada sistema: página para personas, fuera del contrato /dpm/v1 (a ella lleva la insignia de cada sitio).
+app.get("/dpm/red", servirRed);
+app.get("/dpm/red/*", servirRed);
 
 // Erratas (registro público de observaciones sobre datos oficiales; las bases oficiales son de solo lectura)
 openapi.get("/api/v1/erratas", ErratasLista);
