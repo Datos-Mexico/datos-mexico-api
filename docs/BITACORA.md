@@ -3519,3 +3519,35 @@ pulso sigue funcionando con el envío activo.
 **A tener en cuenta.** Con `p=reject`, un correo que diga venir de `@datosmexico.org` y no salga firmado por este
 dominio será rechazado por quien lo reciba. Cualquier servicio nuevo que envíe con ese remitente tiene que salir por
 Cloudflare o firmar con una llave publicada en el dominio.
+
+## 2026-12-14 — La red de cada sistema, en `/dpm/red/<sistema>`
+
+Con el visto bueno de David («Adelante con A, B»: publicar la red, cambiar el enlace de las insignias y enlazar los
+niveles entre sí). Hasta hoy la insignia de cada sitio llevaba a la página del protocolo; ahora lleva a una página que
+enseña al sistema: cómo nacen sus datos y cómo llegan al pulso.
+
+**Qué se hizo.** `#67`: una sola página para todos los sistemas (`publico/dpm/red/`), servida por el worker en
+`/dpm/red/<sistema>` (`src/dpm/red.ts`), fuera del contrato `/dpm/v1`. Lee la ficha del sistema, la serie y las tomas.
+Cada dato es una neurona; cada punto, un registro que su toma publica ahora o una observación de su última hora; los
+tres nudos de su axón, sus tres relojes; cada luz, una observación del último minuto completo de la serie. Un dato
+cuya clase se sostiene con una hora vieja (`ventana.vigente: false`) lo dice a la vista. Desplegado a las 23:32 UTC,
+versión `10cd9a67` (la anterior, `45477d82`). El worker lleva por primera vez un enlace de archivos (`ARCHIVOS`), con
+todo pedido pasando primero por el worker: ninguna otra ruta cambia.
+
+**Revisado en producción.** Las cinco redes responden 200 (`bpm-stream`, `datos-mexico`, `reparacdmx`, `indepar`,
+`networkalert`); un sistema que no existe, 404; `/dpm/red`, 302 a la página del protocolo; `/dpm/red/index.html`,
+`/index.html` y `/red.js`, 404. `/openapi.json`, la insignia y `/api/v1/clima/entrega` responden idénticos a antes del
+despliegue. Vista en Chrome: sin errores en consola, tipografías cargadas, acercamiento con el detalle de cada punto.
+
+**Lo que se revisó antes (A).** El pulso no tiene fallas: los 26 datos con comprobación coinciden. La emisión de BPM
+Stream en «por minuto» y los cero usuarios de Datos México del 13-dic son lecturas correctas de las reglas (0.6.0: sin
+nadie a quien entregar, la clase se sostiene con la última hora con entregas). Tres de los nueve datos en clase la
+sostienen así: `emision-en-vivo`, `clima-entrega` (hora del 12-dic) y `vuelos-asur-entrega` (hora del 9-dic).
+
+**Insignias.** Ya llevan a su red: bpm-stream.com (`bpm-stream#50`), reparacdmx.com (`reparacdmx-landing`, `main`
+`2b60a3c`) y datosmexico.org (`site#215`, que además enlaza la insignia de cada sistema en `/dpm`). INDEPAR tiene su
+solicitud abierta (`INDEPAR#618`): ahí el merge es de David. Network Alert no muestra la insignia en su sitio.
+`INSIGNIA.md` y la guía de adhesión dicen el destino nuevo (`datos-mexico-dpm#42`).
+
+**Pendiente.** Los encabezados de la página y de su programa salen sin `charset` (la página lo declara en su primera
+línea y se lee bien); añadirlo en el siguiente cambio del worker. Sin probar: Safari y teléfono.
