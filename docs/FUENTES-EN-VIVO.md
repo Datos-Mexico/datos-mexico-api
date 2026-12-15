@@ -576,6 +576,27 @@ de 2026 (ZSMG 315.04, ZLFN 440.87, de los resolutivos, sin los profesionales). L
 Rutas: `/api/v1/indicadores` (lo de hoy, y lo vigente de las notas), `/api/v1/indicadores/<clave>` (serie diaria),
 `/api/v1/indicadores/<clave>/<AAAA-MM-DD>` (el que valía ese día), `/inpc`, `/uma`, `/salario-minimo`, `/cobertura`.
 
+## Los avisos de reforma
+
+`src/avisos/`. Cada nota del DOF que reforma, adiciona, deroga, modifica, expide o abroga una ley o un reglamento federal de
+la biblioteca, o una fe de erratas, aclaración, sentencia o declaratoria que lo nombra, queda como aviso el mismo día en que el
+DOF la publica. No espera a la Cámara: su compilación se actualiza días después.
+
+**Cómo.** Cada minuto se revisan las notas de `dof_notas` que llegaron desde la última vez (cursor `visto_en, codigo`, hasta
+5,000 por turno; así entran también las que baja el relleno hacia 2003). Un decreto cuenta solo si lo primero que hace es
+cambiar algo («se reforman…», «se expide…», «se declaran reformadas…»): «se aprueba el informe…» o «se otorgan estímulos…»
+citan una ley sin cambiarla. El título, sin acentos ni mayúsculas, se compara con el nombre de cada ley y reglamento vigente,
+palabra completa; si un nombre está dentro de otro que también aparece, cuenta el más largo («Reglamento de la Ley Aduanera»,
+no «Ley Aduanera»); dos entradas con el mismo nombre (un reglamento de 1972 y el que lo sustituyó) → la que no lleva año. Una
+ley, un código o un reglamento de ley que se expide y la biblioteca aún no tiene queda como aviso «expide» con su nombre.
+
+Probado con los 2,043 decretos, fes de erratas, aclaraciones, sentencias y declaratorias del índice guardado (2023–2026): 353
+avisos. Los decretos que cambian algo y no dan aviso son de otros decretos, reglamentos interiores y reglamentos que la Cámara no
+compila.
+
+**Rutas.** `/api/v1/avisos` (JSON; `ley=lft,cff`, `tipo`, `desde`, `limite`) y `/api/v1/avisos.xml` (canal Atom para cualquier
+lector de RSS). Y `/api/v1/dof/notas.xml`: cualquier búsqueda del DOF como canal Atom (`?q=norma oficial mexicana`).
+
 ## Producción
 
 Desplegado el 6 de diciembre de 2026 con autorización del CEO: las tablas de `src/fuentes/schema.sql`,

@@ -3741,3 +3741,15 @@ en `docs/FUENTES-EN-VIVO.md`, «La decimotercera fuente». Pruebas: 413 de 413.
 `npm run deploy`, y declarar `dof-indicadores` en el pulso. La historia de los indicadores tarda unas dos horas y media; el
 INPC de años anteriores llega conforme el relleno del DOF baja a 2003.
 
+
+## 2026-12-15 — Indicadores publicados; avisos de reforma (construido, sin publicar)
+
+**Publicado** con el «dale, publica» de David: `src/indicadores/schema.sql` en remoto, `#89` (`6cda1fe`) y el ajuste `#90`
+(`e2d88a7`, versión `4e1f7c59`): D1 rechaza patrones de LIKE de más de 50 bytes («LIKE or GLOB pattern too complex»), por eso
+la tasa de mora salía vacía; y las notas del INPC del día 20 no traen texto en el SIDOF. A las 21:50 UTC: 32 de 600 pares de
+historia, INPC de abril a noviembre de 2026, UMA 2026, recargos con mora 2.07 %. Sitio `#227` en producción.
+
+**Tercer punto, avisos de reforma.** Detalle en `docs/FUENTES-EN-VIVO.md`, «Los avisos de reforma». Pruebas: 419 de 419.
+Para publicar: `src/avisos/schema.sql` en remoto antes del código. El correo (suscripción por ley) queda para después: guarda
+direcciones de personas y pide revisar el aviso de privacidad.
+
