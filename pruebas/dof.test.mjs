@@ -135,6 +135,7 @@ function dof(m) {
       return new Response(html, { headers: { "content-type": "text/html" } });
     }
     const archivo = u.searchParams.get("archivo"); s.pedidosPdf.push(archivo); s.repos.push(u.searchParams.get("repo"));
+    if (s.segundosPorPdf) m.avanzar(s.segundosPorPdf * 1000); // lo que tarda en bajar, en el reloj de la prueba
     if (s.noPdf.has(archivo)) { const html = latin1(`<html>${" ".repeat(2_000)}</html>`); return new Response(html, { headers: { "content-type": "text/html", "content-length": String(html.length) } }); }
     const pdf = s.pdfs.get(archivo);
     if (!pdf) return new Response("no", { status: 404 });
@@ -318,11 +319,11 @@ describe("el relleno del histórico", () => {
     for (const [f, ed, firmado] of [["11122026", "MAT", "20261211000210-06'00'"], ["11122026", "VES", "20261211174817-06'00'"], ["10122026", "MAT", "20261210000155-06'00'"], ["09122026", "MAT", "20261209000301-06'00'"]]) s.pdfs.set(`${f}-${ed}.pdf`, await ejemplar({ firmado }));
   }
 
-  test("va hacia atrás: los días sin publicación pasan en el mismo turno, y baja a lo más un día con ejemplares por turno", async () => {
+  test("va hacia atrás: los días sin publicación pasan en el mismo turno, y baja días con ejemplares mientras el turno lleve menos de 40 segundos", async () => {
     mundo = await montar(AHORA); const s = dof(mundo); await semana(s); await arrancar("2026-12-13", "2026-12-09");
-    assert.match(await turno(), /2026-12-13: 0 notas \| 2026-12-12: 0 notas \| 2026-12-11: 2 notas; MAT .* firma verificada; VES/);
-    assert.deepEqual(await estado(), { siguiente: "2026-12-10", activo: 1, dias: 3, ejemplares: 2, fallas_seguidas: 0, reanudar_en: null, ocupado_hasta: null, terminado_en: null });
-    mundo.avanzar(60_000); await turno();
+    s.segundosPorPdf = 15; // cada ejemplar tarda 15 s en bajar: el 11 (dos ejemplares, 30 s) y el 10 (45 s); el 9 ya no cabe
+    assert.match(await turno(), /^2026-12-13: 0 notas \| 2026-12-12: 0 notas \| 2026-12-11: 2 notas; MAT .* firma verificada; VES .* \| 2026-12-10: 1 notas; MAT .*$/);
+    assert.deepEqual(await estado(), { siguiente: "2026-12-09", activo: 1, dias: 4, ejemplares: 3, fallas_seguidas: 0, reanudar_en: null, ocupado_hasta: null, terminado_en: null });
     mundo.avanzar(60_000); await turno();
     assert.deepEqual((await estado()).siguiente, "2026-12-08");
     mundo.avanzar(60_000); assert.match(await turno(), /^terminado: 5 días, 4 ejemplares$/);
@@ -364,10 +365,10 @@ describe("el relleno del histórico", () => {
     e = await estado(); assert.deepEqual([e.siguiente, e.fallas_seguidas, e.reanudar_en], ["2026-12-10", 2, "2026-12-15T12:15:00.000Z"]);
     mundo.poner(Date.parse("2026-12-15T12:15:00.000Z"));
     assert.match(await turno(), /1 ejemplares quedan como faltantes tras 3 intentos/);
-    e = await estado(); assert.deepEqual([e.siguiente, e.fallas_seguidas, e.reanudar_en], ["2026-12-09", 0, null]);
+    e = await estado(); assert.deepEqual([e.siguiente, e.fallas_seguidas, e.reanudar_en], ["2026-12-08", 0, null], "y sigue con el día anterior en el mismo turno");
     assert.deepEqual((await filasDe("SELECT fecha, edicion, intentos FROM dof_faltantes")).map((f) => [f.fecha, f.edicion, f.intentos]), [["2026-12-10", "MAT", 3]]);
     const c = await mundo.api("/api/v1/dof/cobertura");
-    assert.deepEqual([c.faltantes.length, c.relleno.siguiente, c.relleno.activo], [1, "2026-12-09", true]);
+    assert.deepEqual([c.faltantes.length, c.relleno.siguiente, c.relleno.activo], [1, "2026-12-08", true]);
   });
 
   test("si el índice no llega, el día no se salta: se espera y se vuelve a intentar", async () => {

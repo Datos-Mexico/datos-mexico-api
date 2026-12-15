@@ -161,6 +161,15 @@ async function revisar(env: Env, ctx: Contexto, visto: string, mirando: boolean)
     s.push(db.prepare("UPDATE leyes SET reformas_revisadas_en = ? WHERE clave = ?").bind(visto, p.clave));
     if (etags.join("|") !== p.reformas_etag) { s.push(...anunciar(db, "reformas", p.clave, p.clave, visto, false)); hechos.push(`${p.clave}: su página de reformas cambió`); }
   }
+  // La segunda vuelta: lo que quedó faltante por una falla de la red o del servidor (la red de Cloudflare a veces no llega al
+  // de la Cámara: «respondió 522»), no por algo que la Cámara no tenga, se vuelve a intentar tres horas después. Cinco por
+  // lectura. Un 404 no vuelve: eso sí falta en la Cámara.
+  try {
+    const hace3h = new Date(Date.parse(visto) - 3 * 3_600_000).toISOString();
+    const otraVez = await filas<{ tipo: "texto" | "reformas" | "articulos" | "documento"; ruta: string; clave: string }>(db, "SELECT tipo, ruta, clave FROM leyes_faltantes WHERE actualizado_en < ? AND (ultimo_error LIKE '%respondió 5%' OR ultimo_error LIKE '%plazo%' OR ultimo_error LIKE '%abort%' OR ultimo_error LIKE '%network%' OR ultimo_error LIKE '%timed out%') ORDER BY actualizado_en LIMIT 5", [hace3h]);
+    for (const f of otraVez) s.push(...anunciar(db, f.tipo, f.ruta, f.clave, visto, false));
+    if (otraVez.length) hechos.push(`${otraVez.length} faltantes por falla de red, otra vez por bajar`);
+  } catch { /* sin la tabla */ }
   // Las leyes cuyo texto vigente más reciente todavía no está dividido en artículos (src/leyes/textos.ts): se anotan, de veinte
   // en veinte. Así entran las que ya estaban en custodia y cada texto nuevo que llegue.
   try {

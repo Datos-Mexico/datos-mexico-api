@@ -233,13 +233,13 @@ describe("la fuente completa: lista, textos, historia, latencia, pulso y rutas",
     assert.match(f.ficha.escalon_motivo, /carácter informativo/);
   });
 
-  test("la primera lectura guarda la lista y anuncia todo; el custodio baja textos, historias y documentos, cuatro por minuto, tal cual", async () => {
+  test("la primera lectura guarda la lista y anuncia todo; el custodio baja textos, historias y documentos, diez por minuto, tal cual", async () => {
     mundo = await montar(INICIO); const s = camaraCompleta(mundo);
     const [r] = await correr(1);
     assert.deepEqual([r.refrescos, r.observaciones, r.fallas], [1, 0, []]);
     assert.match((await leidas())[0].detalle, /^la lista cambió: 2 leyes, 2 nuevas \(cpeum, lft\)$/);
-    assert.equal(custodios[0].split(" | ").length, 4, "cuatro pedidos por minuto, no más");
-    assert.match(custodios[0], /^lft: texto guardado \(0\.0 MB, 370 páginas\) \| cpeum: texto guardado \(0\.0 MB, 408 páginas\) \| lft: 3 entradas en su historia, 3 nuevas; 5 documentos por bajar \| cpeum: 3 entradas en su historia, 3 nuevas; 6 documentos por bajar$/);
+    assert.equal(custodios[0].split(" | ").length, 10, "diez pedidos por minuto, no más");
+    assert.match(custodios[0], /^lft: texto guardado \(0\.0 MB, 370 páginas\) \| cpeum: texto guardado \(0\.0 MB, 408 páginas\) \| lft: 3 entradas en su historia, 3 nuevas; 5 documentos por bajar \| cpeum: 3 entradas en su historia, 3 nuevas; 6 documentos por bajar \| (?:[^|]+: guardado \([\d.]+ MB\)(?: \| )?){6}$/);
     const [t] = await filasDe("SELECT clave, archivo, bytes, paginas, ultima_reforma, modificado_en, latencia_s, primero, origen, clave_r2, sha256 FROM leyes_textos WHERE clave = 'lft'");
     const lft = s.archivos.get("pdf/LFT.pdf").bytes;
     assert.deepEqual({ ...t }, { clave: "lft", archivo: "LFT.pdf", bytes: lft.length, paginas: 370, ultima_reforma: "2026-05-14", modificado_en: "2026-05-18T23:36:36.000Z", latencia_s: null, primero: 1, origen: `${LEYES_BASE}pdf/LFT.pdf`, clave_r2: "leyes/diputados/pdf/lft/20260518T233636Z-LFT.pdf", sha256: await sha256(lft) });
@@ -390,6 +390,20 @@ describe("la fuente completa: lista, textos, historia, latencia, pulso y rutas",
     s.falla.delete("pdf/LFT.pdf"); s.poner("index.htm", lista(CPEUM, { ...LFT, ultima: "DOF 15/12/2026" }));
     await correr(6);
     assert.deepEqual([(await filasDe("SELECT COUNT(*) AS n FROM leyes_faltantes WHERE tipo = 'texto'"))[0].n, (await filasDe("SELECT COUNT(*) AS n FROM leyes_textos WHERE clave = 'lft'"))[0].n], [0, 1]);
+  });
+
+  test("lo que quedó faltante por una falla de la red se vuelve a intentar tres horas después; lo que la Cámara no tiene, no", async () => {
+    mundo = await montar(INICIO); const s = camaraCompleta(mundo);
+    await correr(7);
+    const hace4h = "2026-12-15T11:00:00.000Z";
+    await mundo.env.DB_PLATAFORMA.batch([
+      mundo.env.DB_PLATAFORMA.prepare("DELETE FROM leyes_documentos WHERE ruta IN ('lft/LFT_ref54_14may26.pdf', 'lft/LFT_ref02_09ene74_ima.pdf')"),
+      mundo.env.DB_PLATAFORMA.prepare("INSERT INTO leyes_faltantes (tipo, ruta, clave, intentos, ultimo_error, actualizado_en) VALUES ('documento', 'lft/LFT_ref54_14may26.pdf', 'lft', 6, 'la Cámara respondió 522 al bajar LFT_ref54_14may26.pdf', ?), ('documento', 'lft/LFT_ref02_09ene74_ima.pdf', 'lft', 6, 'la Cámara respondió 404 al bajar LFT_ref02_09ene74_ima.pdf', ?)").bind(hace4h, hace4h),
+    ]);
+    await correr(5);
+    assert.match((await leidas()).map((l) => l.detalle).join(" | "), /1 faltantes por falla de red, otra vez por bajar/);
+    assert.deepEqual((await filasDe("SELECT ruta FROM leyes_faltantes")).map((f) => f.ruta), ["lft/LFT_ref02_09ene74_ima.pdf"], "el 404 se queda");
+    assert.equal((await filasDe("SELECT COUNT(*) AS n FROM leyes_documentos WHERE ruta = 'lft/LFT_ref54_14may26.pdf'"))[0].n, 1, "el del 522 ya se bajó");
   });
 
   test("si la lista no llega, la lectura falla y no se guarda nada; una ley que sale de la lista se queda, con su fecha de salida", async () => {

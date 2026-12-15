@@ -3,8 +3,9 @@
 // el índice del SIDOF y el ejemplar completo de cada edición, guardado sin cambios y con su firma comprobada.
 //
 // El ritmo. Un turno por minuto (o cada `cada_min` minutos), desde el disparador de cada minuto. En un turno se recorren hasta
-// diez días, pero se baja a lo más un día con ejemplares: los días sin publicación pasan sin costo y el servidor del DOF
-// recibe, cuando mucho, las ediciones de un día por minuto.
+// treinta días y se bajan días con ejemplares mientras el turno lleve menos de 40 segundos: siempre un pedido a la vez, así
+// que el servidor del DOF nunca recibe dos descargas juntas del relleno. Los días sin publicación pasan sin costo. (Hasta el
+// 15 de diciembre de 2026 era un día con ejemplares por turno: unos seis días para llegar a 2003.)
 //
 // Las fallas. Si el índice no llega, el día no se salta: se espera (5, 10, 20, 40 y luego 60 minutos) y se vuelve a
 // intentar. Si un ejemplar no se puede bajar en tres turnos, se anota en `dof_faltantes` y se sigue con el día anterior.
@@ -16,7 +17,8 @@ import type { Env } from "../index";
 import { fila } from "../lib/db";
 import { capturarEjemplar, ejemplaresPendientes, guardarIndices, pedirIndice, type Capturado, type Edicion } from "./fuente";
 
-const DIAS_POR_TURNO = 10;
+const DIAS_POR_TURNO = 30;
+const TIEMPO_POR_TURNO_MS = 40_000; // no se empieza otro día con ejemplares pasado este tiempo del turno
 const PLAZO_TURNO_MS = 10 * 60_000;
 const INTENTOS = 3;
 
@@ -41,7 +43,7 @@ export async function rellenarDof(env: Env, ahora: Date, o: { fetchImpl?: typeof
   const tomado = await db.prepare("UPDATE dof_relleno SET ocupado_hasta = ? WHERE id = 1 AND (ocupado_hasta IS NULL OR ocupado_hasta < ?)").bind(new Date(ahora.getTime() + PLAZO_TURNO_MS).toISOString(), t).run();
   if (!tomado.meta.changes) return "otro turno sigue en curso";
 
-  const control = new AbortController();
+  const control = new AbortController(), inicio = Date.now();
   const reloj = setTimeout(() => control.abort(new Error("el turno pasó de su plazo")), PLAZO_TURNO_MS - 30_000);
   const ctx = { fetch: o.fetchImpl ?? ((a: RequestInfo | URL, b?: RequestInit) => fetch(a, b)), signal: control.signal };
   let { siguiente, dias, ejemplares, bytes, fallas_seguidas: fallas } = e;
@@ -70,7 +72,7 @@ export async function rellenarDof(env: Env, ahora: Date, o: { fetchImpl?: typeof
       } else hechos.push(resumen);
       fallas = 0; reanudar = null;
       siguiente = diaAnterior(fecha); dias++;
-      if (pendientes.length) break; // a lo más un día con ejemplares por turno
+      if (pendientes.length && Date.now() - inicio >= TIEMPO_POR_TURNO_MS) break; // otro día con ejemplares, solo si queda tiempo
     }
   } catch (x) {
     fallas++; error = `${siguiente}: ${mensaje(x)}`; reanudar = pausa(Date.now(), fallas); hechos.push(`falla: ${mensaje(x)}`);
