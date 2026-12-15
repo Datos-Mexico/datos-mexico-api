@@ -641,6 +641,24 @@ Rutas: `/api/v1/rmf`, `/api/v1/rmf/{anio}`, `/api/v1/rmf/{anio}/reglas`, `/api/v
 `/api/v1/rmf/buscar` y `/api/v1/rmf/archivos/{nota}/{n}`. El custodio lee una publicación por minuto, de la más reciente a la
 más antigua.
 
+## Las sentencias de la Suprema Corte publicadas en el DOF
+
+`src/sentencias/`. La Corte manda publicar en el DOF sus sentencias de acciones de inconstitucionalidad, controversias
+constitucionales y declaratorias generales de inconstitucionalidad (669 en el índice guardado al 15-dic-2026, desde agosto de
+2022, y más conforme el relleno del DOF baja a 2003). Cada minuto, hasta tres: el texto de su nota (SIDOF) se guarda en R2 en
+párrafos; del título salen la instancia (Pleno, Salas), el tipo de asunto y el expediente (668 de 669); del encabezado,
+promovente, demandados y ponente; del final, los puntos resolutivos (los ordinales antes del «Notifíquese» que precede a «Así
+lo resolvió…»; así no se toman los de los votos particulares) y la votación, tal cual. Se marcan las que declaran la invalidez de
+una norma y se ligan las leyes y reglamentos federales que nombran sus resolutivos (palabra completa; no cuenta la «Ley de
+Vivienda del Estado de…» como la federal). Buscador en el texto completo.
+
+**Lo que no.** El Semanario Judicial de la Federación (tesis y jurisprudencia: sjf2.scjn.gob.mx) y el buscador jurídico de la
+Corte están detrás de un sistema contra robots (Incapsula): no se leen. El Tribunal Federal de Justicia Administrativa no publica
+sus jurisprudencias en el DOF.
+
+Rutas: `/api/v1/sentencias` (`q`, `tipo`, `ley`, `invalida`, `desde`, `hasta`), `/api/v1/sentencias/{nota}` y
+`/api/v1/sentencias/{nota}/texto`.
+
 ## Producción
 
 Desplegado el 6 de diciembre de 2026 con autorización del CEO: las tablas de `src/fuentes/schema.sql`,
