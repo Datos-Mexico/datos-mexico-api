@@ -43,6 +43,8 @@ describe("lo que se lee de una sentencia", () => {
     assert.equal(s.invalida, true);
     assert.deepEqual(leyesQueNombra(plano(s.resolutivos.join(" ")), LEYES), ["lgmdfp"]);
     assert.equal(leerSentencia(AI.filter((p) => !p.startsWith("TERCERO"))).invalida, false);
+    // En las controversias, quien promueve es la parte actora.
+    assert.equal(leerSentencia(["CONTROVERSIA CONSTITUCIONAL 30/2025", "ACTOR: MUNICIPIO DE SAN PEDRO, ESTADO DE OAXACA", "DEMANDADOS: PODERES LEGISLATIVO Y EJECUTIVO DEL ESTADO DE OAXACA"]).promovente, "MUNICIPIO DE SAN PEDRO, ESTADO DE OAXACA");
   });
 });
 
