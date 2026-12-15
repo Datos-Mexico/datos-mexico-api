@@ -31,7 +31,7 @@ const ORDINAL = /^(?:PRIMERO|SEGUNDO|TERCERO|CUARTO|QUINTO|SEXTO|S[ÉE]PTIMO|OCT
 
 export function leerSentencia(parrafos: string[]): Sentencia {
   const campo = (re: RegExp) => { for (const p of parrafos.slice(0, 40)) { const m = re.exec(p); if (m) return m[1].trim(); } return null; };
-  const promovente = campo(/^PROMOVENTES?\s*:\s*(.+)$/i);
+  const promovente = campo(/^(?:PROMOVENTES?|PARTE ACTORA|ACTOR(?:A|ES)?)\s*:\s*(.+)$/i);
   const demandados = campo(/^(?:DEMANDADOS?|DEMANDADAS?|AUTORIDADES? RESPONSABLES?)\s*:\s*(.+)$/i);
   const ponente = campo(/^(?:MINISTR[OA] |PERSONA MINISTRA )?PONENTE\s*:\s*(.+)$/i);
   // Los resolutivos: hacia atrás desde el «Notifíquese» de la sentencia (el que va antes de «Así lo resolvió»).
