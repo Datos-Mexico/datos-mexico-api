@@ -424,6 +424,35 @@ Guardar historia de los tableros nuevos. Y los vuelos entre dos aeropuertos sin 
 Probarla: `pruebas/vuelos-nacional.test.mjs`, con recortes de lecturas de verdad de los tres grupos (`pruebas/datos/vuelos-mx/`), y
 `pruebas/vuelos-vivo.test.mjs`, con un país de mentira, el objeto durable sobre el SQLite de Node y el pulso de producción en memoria.
 
+## La undécima fuente: el Diario Oficial de la Federación
+
+`src/dof/`. Primera fuente de la biblioteca de documentos oficiales del observatorio: el Diario Oficial de la Federación,
+tal como lo publica la Secretaría de Gobernación. Guarda dos cosas, las dos del propio DOF: el índice de cada día y el
+ejemplar completo de cada edición, con su firma electrónica.
+
+| | |
+|---|---|
+| Escalón | 2. El DOF es la publicación oficial misma: el órgano del Gobierno federal que publica leyes, decretos, reglamentos y acuerdos. No hay escalón más alto para un texto oficial: el observatorio no lo produce ni lo puede derivar. |
+| Condiciones | Textos oficiales. La Ley Federal del Derecho de Autor (art. 14, fr. VIII; texto vigente de la Cámara de Diputados, última reforma DOF 14-05-2026) deja fuera de la protección del derecho de autor los textos legislativos, reglamentarios, administrativos y judiciales, y pide que quien los publique se apegue al texto oficial. Por eso el ejemplar se guarda sin tocar un byte. El `robots.txt` del DOF pide a los robots no recorrer las páginas de cada nota (`nota_detalle.php`): no se leen, solo se enlazan. El índice del día y el ejemplar completo no están cerrados, y el `robots.txt` del SIDOF solo cierra notas sueltas (leídos el 14 de diciembre de 2026). |
+| El índice | Sale del servicio SIDOF de la Secretaría de Gobernación (`sidof.segob.gob.mx/dof/sidof/notas/DD-MM-AAAA`), que lo entrega en JSON: cada nota de la edición matutina, vespertina y extraordinaria con su código del DOF, su título, el poder y la dependencia que la publica, su sección y la página del ejemplar donde empieza. Trae además una entrada sin título antes de las notas de cada dependencia: es su encabezado y no se guarda. El 14 de diciembre de 2026 el índice traía 73 entradas: 16 encabezados, 26 avisos judiciales y generales y 31 publicaciones. Los avisos se guardan y se marcan aparte. |
+| El ejemplar | El PDF que el DOF publica por edición (`abrirPDF.php?archivo=DDMMAAAA-MAT.pdf`; `VES` para la vespertina). El matutino del 14 de diciembre de 2026 pesa 6.1 MB y tiene 156 páginas; el vespertino del 11, 2.7 MB y 36. Se guarda en R2 (`dof/ejemplares/AAAA/MM/`) con su huella SHA-256. La extraordinaria se busca con `EXT`; ese nombre no se ha visto todavía en una edición real: si el DOF no entrega un PDF, las notas se guardan igual y el ejemplar se reintenta en la siguiente lectura. |
+| La firma | Cada ejemplar trae la firma electrónica del DOF (PKCS#7 desprendida, RSA con SHA-1, lugar «DGADOF/SEGOB», motivo «Edición con carácter oficial»). De ella se leen el instante, el lugar y el motivo, y se verifica con la llave pública del certificado que trae: si cambia un solo byte de lo firmado, no se verifica. Comprobado con los dos ejemplares reales de arriba, igual que `pdfsig` de Poppler. No se valida la cadena del certificado hasta su autoridad: eso lo hace cualquier lector de PDF. El nombre y los datos personales del certificado no se guardan. |
+| Reloj de la fuente | Por evento: el evento es la firma del ejemplar. El DOF no declara a qué hora publica; el matutino del 14 de diciembre de 2026 se firmó a las 00:02:28 de la Ciudad de México y el vespertino del 11 a las 17:48:17. Se declaran 15 minutos entre la firma y la entrega mientras no haya medición; con eventos en la ventana, el pulso usa lo medido. |
+| Reloj del refresco | 5 minutos: 288 pedidos al día al SIDOF, de unos 30 KB, y un ejemplar por edición publicada. Durante la primera hora del día se lee también el día anterior, para no perder una edición publicada cerca de la medianoche. |
+| La latencia | Se mide entre la firma y la custodia, y solo si el observatorio estaba mirando: con una lectura correcta en los diez minutos anteriores. La primera vez, o tras una caída, el ejemplar entra sin latencia. |
+| Clase | Fuera de clase: con una lectura cada 5 minutos, un ejemplar puede tardar hasta 5 minutos en entrar. |
+| Custodia | Nada se borra: notas y ejemplares son la biblioteca del observatorio. Costo: unas cien notas al día en D1 y de 3 a 20 MB de PDF al día en R2. |
+
+Rutas: `/api/v1/dof/hoy` (la toma), `/api/v1/dof/dia/{fecha}`, `/api/v1/dof/ejemplar/{fecha}/{edicion}` (el PDF tal cual, con
+su huella en la cabecera `x-sha256`), `/api/v1/dof/notas` (búsqueda en títulos, dependencias y fechas, sin cuenta) y
+`/api/v1/dof/serie`.
+
+Lectura de verdad dentro de workerd, el 15 de diciembre de 2026 a las 02:44 UTC (arnés aislado con solo esta fuente, D1 y R2
+locales, sin reportar al pulso): 57 notas del 14 de diciembre y el ejemplar matutino en 3.7 s; la copia guardada tiene la misma
+huella SHA-256 que el PDF bajado directo del DOF (`3d0a9db0…a3db478`) y su firma se verifica; una segunda lectura no bajó nada
+(0.4 s). Esa lectura encontró dos cosas que las pruebas no veían: los encabezados sin título del índice y que workerd avisa
+cuando una cabecera lleva acentos.
+
 ## Producción
 
 Desplegado el 6 de diciembre de 2026 con autorización del CEO: las tablas de `src/fuentes/schema.sql`,
