@@ -14,6 +14,7 @@ import { ESCALONES, PULSO, SISTEMA } from "../fuentes/molde";
 import { urlIndice, urlNota } from "../dof/fuente";
 import { ATRIBUCION, AVISO, LEYES_FEDERALES, urlDocumento, urlReformas, urlTexto } from "./fuente";
 import { paginasDeReformas, type Documento } from "./diputados";
+import { plano } from "../lib/plano";
 
 const TAG = ["leyes"];
 const { ficha } = LEYES_FEDERALES;
@@ -24,7 +25,7 @@ const procedencia = { fuente: ficha.fuente, fuente_url: ficha.fuente_url, escalo
 const dpm = { sistema: SISTEMA, dato: ficha.dato, ficha: `${PULSO}/datos/${SISTEMA}/${ficha.dato}` };
 
 /** Para comparar títulos: sin acentos, sin mayúsculas, sin signos. */
-export const normalizar = (s: string) => s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+const normalizar = plano;
 const prefijoComun = (a: string, b: string) => { let i = 0; while (i < a.length && i < b.length && a[i] === b[i]) i++; return i; };
 
 type FilaNotaDof = { codigo: number; fecha: string; edicion: string; titulo: string; pagina: number | null };

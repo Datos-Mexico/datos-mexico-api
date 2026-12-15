@@ -28,6 +28,7 @@ import type { Contexto, Fuente, Lectura } from "../fuentes/molde";
 import { ultimaVerificacion } from "../fuentes/molde";
 import { fila } from "../lib/db";
 import { AnalizadorPdf, type Firma } from "./pdf";
+import { plano } from "../lib/plano";
 
 export const SIDOF_BASE = "https://sidof.segob.gob.mx/dof/sidof/notas/";
 export const DOF_BASE = "https://dof.gob.mx/";
@@ -115,12 +116,27 @@ export async function pedirIndice(ctx: Contexto, fecha: string): Promise<Indice>
 export async function guardarIndices(db: D1Database, indices: Indice[], visto: string): Promise<number> {
   const todas = indices.flatMap((i) => i.notas), sentencias: D1PreparedStatement[] = [];
   for (let k = 0; k < todas.length; k += FILAS_POR_SENTENCIA) {
-    const filasJson = todas.slice(k, k + FILAS_POR_SENTENCIA).map((n) => [n.codigo, n.fecha, n.edicion, n.seccion, n.poder, n.organo, n.titulo, n.tipo, n.estado, n.pagina, n.orden]);
-    sentencias.push(db.prepare("INSERT OR IGNORE INTO dof_notas (codigo, fecha, edicion, seccion, poder, organo, titulo, tipo, estado, pagina, orden, visto_en) SELECT json_extract(value, '$[0]'), json_extract(value, '$[1]'), json_extract(value, '$[2]'), json_extract(value, '$[3]'), json_extract(value, '$[4]'), json_extract(value, '$[5]'), json_extract(value, '$[6]'), json_extract(value, '$[7]'), json_extract(value, '$[8]'), json_extract(value, '$[9]'), json_extract(value, '$[10]'), ? FROM json_each(?)").bind(visto, JSON.stringify(filasJson)));
+    const filasJson = todas.slice(k, k + FILAS_POR_SENTENCIA).map((n) => [n.codigo, n.fecha, n.edicion, n.seccion, n.poder, n.organo, n.titulo, n.tipo, n.estado, n.pagina, n.orden, plano(n.titulo)]);
+    sentencias.push(db.prepare("INSERT OR IGNORE INTO dof_notas (codigo, fecha, edicion, seccion, poder, organo, titulo, tipo, estado, pagina, orden, titulo_plano, visto_en) SELECT json_extract(value, '$[0]'), json_extract(value, '$[1]'), json_extract(value, '$[2]'), json_extract(value, '$[3]'), json_extract(value, '$[4]'), json_extract(value, '$[5]'), json_extract(value, '$[6]'), json_extract(value, '$[7]'), json_extract(value, '$[8]'), json_extract(value, '$[9]'), json_extract(value, '$[10]'), json_extract(value, '$[11]'), ? FROM json_each(?)").bind(visto, JSON.stringify(filasJson)));
   }
   for (const i of indices) sentencias.push(db.prepare("INSERT INTO dof_dias (fecha, primera_lectura, ultima_lectura, notas) VALUES (?, ?, ?, ?) ON CONFLICT (fecha) DO UPDATE SET ultima_lectura = excluded.ultima_lectura, notas = excluded.notas").bind(i.fecha, visto, visto, i.notas.length));
   if (sentencias.length) await db.batch(sentencias);
   return (await fila<{ n: number }>(db, "SELECT COUNT(*) AS n FROM dof_notas WHERE visto_en = ?", [visto]))?.n ?? 0;
+}
+
+/** Completa el título en plano de las notas guardadas antes de esa columna, unas cuantas por vez (las encuentra por un índice
+ *  parcial: cuando ya no falta ninguna, preguntar no lee la tabla). Devuelve cuántas completó; nunca lanza. */
+export async function completarTitulosPlanos(db: D1Database, limite = 2_000): Promise<number> {
+  try {
+    const faltan = (await db.prepare("SELECT codigo, titulo FROM dof_notas WHERE titulo_plano IS NULL LIMIT ?").bind(limite).all<{ codigo: number; titulo: string }>()).results ?? [];
+    const sentencias: D1PreparedStatement[] = [];
+    for (let k = 0; k < faltan.length; k += FILAS_POR_SENTENCIA) {
+      const pares = JSON.stringify(faltan.slice(k, k + FILAS_POR_SENTENCIA).map((n) => [n.codigo, plano(n.titulo)]));
+      sentencias.push(db.prepare("UPDATE dof_notas SET titulo_plano = (SELECT json_extract(value, '$[1]') FROM json_each(?) WHERE json_extract(value, '$[0]') = dof_notas.codigo) WHERE codigo IN (SELECT json_extract(value, '$[0]') FROM json_each(?))").bind(pares, pares));
+    }
+    if (sentencias.length) await db.batch(sentencias);
+    return faltan.length;
+  } catch { return 0; } // sin la columna todavía
 }
 
 /** Las ediciones de un índice que el DOF publicó en PDF y el observatorio todavía no guarda, sin las que ya quedaron como

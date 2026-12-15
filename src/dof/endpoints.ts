@@ -6,6 +6,7 @@ import type { AppContext } from "../index";
 import { fila, filas } from "../lib/db";
 import { RESP_429 } from "../lib/comun";
 import { ErrorHttp } from "../lib/errores";
+import { palabras } from "../lib/plano";
 import { ESCALONES, PULSO, SISTEMA } from "../fuentes/molde";
 import { ATRIBUCION, AVISO, DOF_DIARIO, EDICIONES, esAviso, esEdicion, fechaMx, nombreEdicion, urlIndice, urlNota, type Edicion } from "./fuente";
 
@@ -113,7 +114,7 @@ export class DofEjemplar extends OpenAPIRoute {
 export class DofNotas extends OpenAPIRoute {
   schema = {
     tags: TAG, operationId: "dof_notas", summary: "Buscar en las notas del DOF que el observatorio tiene",
-    description: "Las notas del Diario Oficial de la Federación guardadas por el observatorio, de la más reciente a la más antigua. `q` busca en el título (sin distinguir mayúsculas en letras sin acento); `organo` en la dependencia y `poder` en el primer nivel del índice; `desde` y `hasta` (AAAA-MM-DD) limitan las fechas. Hasta `limite` notas (de 1 a 200; por omisión 50). Sin cuenta ni registro: la misma búsqueda para cualquiera.",
+    description: "Las notas del Diario Oficial de la Federación guardadas por el observatorio, de la más reciente a la más antigua. `q` busca en el título sin distinguir acentos ni mayúsculas, palabra por palabra: cada palabra debe aparecer, en cualquier orden («tipo cambio» encuentra «Tipo de cambio…»); `organo` busca en la dependencia y `poder` en el primer nivel del índice, también sin acentos; `desde` y `hasta` (AAAA-MM-DD) limitan las fechas. Hasta `limite` notas (de 1 a 200; por omisión 50). Sin cuenta ni registro: la misma búsqueda para cualquiera.",
     request: { query: z.object({ q: z.string().max(200).optional(), organo: z.string().max(200).optional(), poder: z.string().max(200).optional(), desde: z.string().regex(FECHA).optional(), hasta: z.string().regex(FECHA).optional(), limite: z.number().int().min(1).max(200).default(50).optional() }) },
     responses: { "200": { description: "Notas.", ...contentJson(z.object({ procedencia: Procedencia, total: z.number().int().describe("Notas que cumplen el filtro."), notas: z.array(Nota) })) }, ...RESP_429 },
   };
@@ -124,9 +125,14 @@ export class DofNotas extends OpenAPIRoute {
     const limite = Math.min(200, Math.max(1, Math.trunc(Number(c.req.query("limite") ?? 50)) || 50));
     const condiciones: string[] = [], args: unknown[] = [];
     const like = (v: string) => `%${v.replace(/[\\%_]/g, (x) => `\\${x}`)}%`;
-    if (q) { condiciones.push("titulo LIKE ? ESCAPE '\\'"); args.push(like(q)); }
-    if (organo) { condiciones.push("organo LIKE ? ESCAPE '\\'"); args.push(like(organo)); }
-    if (poder) { condiciones.push("poder LIKE ? ESCAPE '\\'"); args.push(like(poder)); }
+    // Cada palabra, en plano, contra el título en plano; las notas guardadas antes de esa columna se comparan con el título
+    // original mientras el disparador las completa. El DOF escribe dependencias y poderes en mayúsculas sin acentos: lower()
+    // basta para ellos.
+    for (const p of palabras(q)) { condiciones.push("COALESCE(titulo_plano, titulo) LIKE ? ESCAPE '\\'"); args.push(like(p)); }
+    for (const p of palabras(organo)) { condiciones.push("lower(organo) LIKE ? ESCAPE '\\'"); args.push(like(p)); }
+    for (const p of palabras(poder)) { condiciones.push("lower(poder) LIKE ? ESCAPE '\\'"); args.push(like(p)); }
+    // Una búsqueda hecha solo de signos no tiene palabras: no encuentra nada (no es «todo»).
+    if ((q && !palabras(q).length) || (organo && !palabras(organo).length) || (poder && !palabras(poder).length)) condiciones.push("0");
     if (desde) { condiciones.push("fecha >= ?"); args.push(desde); }
     if (hasta) { condiciones.push("fecha <= ?"); args.push(hasta); }
     const donde = condiciones.length ? `WHERE ${condiciones.join(" AND ")}` : "";
