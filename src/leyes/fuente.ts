@@ -28,7 +28,7 @@ import type { Contexto, Fuente, Lectura } from "../fuentes/molde";
 import { ultimaVerificacion } from "../fuentes/molde";
 import { fila, filas } from "../lib/db";
 import { AnalizadorPdf, hex, latin1 } from "../dof/pdf";
-import { LEYES_BASE, interpretarLista, paginasDeReformas, type LeyEnLista } from "./diputados";
+import { LEYES_BASE, interpretarLista, interpretarReglamentos, paginasDeReformas, type LeyEnLista, type ReglamentoEnLista } from "./diputados";
 
 export const ATRIBUCION = "Cámara de Diputados del H. Congreso de la Unión, Secretaría de Servicios Parlamentarios (diputados.gob.mx/LeyesBiblio)";
 export const AVISO = "Textos y reformas tal como los publica la Cámara de Diputados en su compilación de leyes federales, que la propia Cámara declara de carácter informativo: la publicación con validez oficial es el Diario Oficial de la Federación, y cada reforma se liga a su ejemplar del DOF. Cada archivo se guarda sin cambios, con su huella SHA-256 para comprobar que es el mismo.";
@@ -41,13 +41,16 @@ const REVISIONES = 2;                 // textos y páginas de reformas que se re
 const LOTE = 50;                      // sentencias por lote de D1
 
 export const urlLista = () => `${LEYES_BASE}index.htm`;
-export const urlTexto = (archivo: string) => `${LEYES_BASE}pdf/${archivo}`;
+/** El PDF del texto vigente: el de una ley va en `pdf/`; el de un reglamento ya trae su carpeta (`regley/Reg_LAdua.pdf`). */
+export const urlTexto = (archivo: string) => (archivo.includes("/") ? `${LEYES_BASE}${archivo}` : `${LEYES_BASE}pdf/${archivo}`);
+export const urlListaReglamentos = () => `${LEYES_BASE}regla.htm`;
 export const urlReformas = (pagina: string) => `${LEYES_BASE}ref/${pagina}`;
-export const urlDocumento = (ruta: string) => `${LEYES_BASE}ref/${ruta}`;
+/** Un documento de la historia: los de las leyes están en `ref/`; los de los reglamentos, en `regley/` (y su ruta lo dice). */
+export const urlDocumento = (ruta: string) => (ruta.startsWith("regley/") ? `${LEYES_BASE}${ruta}` : `${LEYES_BASE}ref/${ruta}`);
 /** 2026-05-18T23:36:36Z → 20260518T233636Z */
 const sello = (ms: number) => new Date(ms).toISOString().replace(/[-:]/g, "").replace(/\.\d{3}/, "");
-export const claveR2Texto = (clave: string, archivo: string, ms: number, capturaMs?: number) => `leyes/diputados/pdf/${clave}/${sello(ms)}${capturaMs === undefined ? "" : `-captura-${sello(capturaMs)}`}-${archivo}`;
-export const claveR2Documento = (ruta: string) => `leyes/diputados/ref/${ruta}`;
+export const claveR2Texto = (clave: string, archivo: string, ms: number, capturaMs?: number) => `leyes/diputados/pdf/${clave}/${sello(ms)}${capturaMs === undefined ? "" : `-captura-${sello(capturaMs)}`}-${archivo.slice(archivo.lastIndexOf("/") + 1)}`;
+export const claveR2Documento = (ruta: string) => (ruta.startsWith("regley/") ? `leyes/diputados/${ruta}` : `leyes/diputados/ref/${ruta}`);
 const nombreDe = (url: string) => url.slice(url.lastIndexOf("/") + 1);
 export const enMinutos = (s: number) => (s >= 86_400 ? `${Math.floor(s / 86_400)} d ${Math.round((s % 86_400) / 3600)} h` : s >= 3600 ? `${Math.floor(s / 3600)} h ${Math.round((s % 3600) / 60)} min` : s >= 60 ? `${Math.round(s / 60)} min` : `${s} s`);
 
@@ -60,7 +63,7 @@ export type Guardado = { clave_r2: string; bytes: number; sha256: string; pagina
 /** Baja un archivo de la Cámara y lo guarda en R2 sin cambios, por partes, calculando su huella mientras pasa. `destino`
  *  recibe el instante en que la Cámara dice que cambió el archivo (o `null`) y decide dónde guardarlo. Lanza si no llega
  *  completo o si un PDF no es un PDF; en ese caso no queda nada guardado. */
-export async function guardarArchivo(env: Env, ctx: Contexto, url: string, destino: (modificadoMs: number | null) => Promise<string>, tipo: "pdf" | "zip"): Promise<Guardado> {
+export async function guardarArchivo(env: Env, ctx: Contexto, url: string, destino: (modificadoMs: number | null) => Promise<string>, tipo: "pdf" | "zip" | "doc"): Promise<Guardado> {
   const r = await ctx.fetch(url, { signal: ctx.signal, headers: CABECERAS, ...SIN_COPIA });
   if (!r.ok || !r.body) { await r.body?.cancel(); throw new Error(`la Cámara respondió ${r.status} al bajar ${nombreDe(url)}`); }
   const total = Number(r.headers.get("content-length"));
@@ -75,7 +78,7 @@ export async function guardarArchivo(env: Env, ctx: Contexto, url: string, desti
   const Fija = (globalThis as unknown as { FixedLengthStream?: new (n: number) => TransformStream<Uint8Array, Uint8Array> }).FixedLengthStream;
   const tubo = Fija ? new Fija(total) : new TransformStream<Uint8Array, Uint8Array>();
   const escritor = tubo.writable.getWriter(), lector = r.body.getReader();
-  const guardado = env.DATOS.put(clave, tubo.readable, { httpMetadata: { contentType: tipo === "pdf" ? "application/pdf" : "application/zip" }, customMetadata: { origen: url } });
+  const guardado = env.DATOS.put(clave, tubo.readable, { httpMetadata: { contentType: tipo === "pdf" ? "application/pdf" : tipo === "doc" ? "application/msword" : "application/zip" }, customMetadata: { origen: url } });
   try {
     for (;;) {
       const { done, value } = await lector.read();
@@ -109,7 +112,7 @@ type FilaLey = { clave: string; numero: number | null; nombre: string; publicada
 /** Guarda la lista: las leyes nuevas, las que cambiaron y las que salieron. Lo que cambió en el texto (otro archivo, otra
  *  última reforma) se anota para bajar su texto y su página de reformas. */
 export async function guardarLista(db: D1Database, leyes: LeyEnLista[], visto: string, mirando: boolean): Promise<{ nuevas: string[]; cambiadas: string[]; retiradas: string[] }> {
-  const previas = new Map((await filas<FilaLey>(db, "SELECT clave, numero, nombre, publicada, publicada_texto, ultima_reforma, ultima_reforma_texto, nota, archivo, retirada_en FROM leyes")).map((p) => [p.clave, p]));
+  const previas = new Map((await filas<FilaLey>(db, "SELECT clave, numero, nombre, publicada, publicada_texto, ultima_reforma, ultima_reforma_texto, nota, archivo, retirada_en FROM leyes WHERE tipo = 'ley'")).map((p) => [p.clave, p]));
   const s: D1PreparedStatement[] = [], nuevas: string[] = [], cambiadas: string[] = [], retiradas: string[] = [];
   const enLista = new Set<string>();
   for (const l of leyes) {
@@ -138,6 +141,73 @@ export async function guardarLista(db: D1Database, leyes: LeyEnLista[], visto: s
   return { nuevas, cambiadas, retiradas };
 }
 
+type FilaHistoria = { archivo: string; numero: string | null; tipo: string; titulo: string | null; fecha: string | null; documentos: string; proceso_legislativo: string | null };
+
+/** Guarda la lista de reglamentos: como la de leyes (los nuevos, los que cambiaron, los que salieron; el texto nuevo se anota
+ *  para bajar), y además su historia, que viene en la misma lista: cada entrada y sus documentos por bajar. */
+export async function guardarReglamentos(db: D1Database, regs: ReglamentoEnLista[], visto: string, mirando: boolean): Promise<{ nuevas: string[]; cambiadas: string[]; retiradas: string[]; documentos: number }> {
+  const leyes = new Set((await filas<{ clave: string }>(db, "SELECT clave FROM leyes WHERE tipo = 'ley'")).map((x) => x.clave));
+  const previas = new Map((await filas<FilaLey>(db, "SELECT clave, numero, nombre, publicada, publicada_texto, ultima_reforma, ultima_reforma_texto, nota, archivo, retirada_en FROM leyes WHERE tipo = 'reglamento'")).map((p) => [p.clave, p]));
+  const historia = new Map((await filas<FilaHistoria & { clave: string }>(db, "SELECT r.clave, r.archivo, r.numero, r.tipo, r.titulo, r.fecha, r.documentos, r.proceso_legislativo FROM leyes_reformas r JOIN leyes l ON l.clave = r.clave WHERE l.tipo = 'reglamento'")).map((h) => [`${h.clave}|${h.archivo}`, h]));
+  const conocidos = new Set((await filas<{ ruta: string }>(db, "SELECT ruta FROM leyes_documentos WHERE ruta LIKE 'regley/%' UNION SELECT ruta FROM leyes_pendientes WHERE tipo = 'documento' AND ruta LIKE 'regley/%' UNION SELECT ruta FROM leyes_faltantes WHERE tipo = 'documento' AND ruta LIKE 'regley/%'")).map((x) => x.ruta));
+  const s: D1PreparedStatement[] = [], nuevas: string[] = [], cambiadas: string[] = [], retiradas: string[] = [];
+  const enLista = new Set<string>();
+  let documentos = 0;
+  for (const r of regs) {
+    const clave = leyes.has(r.clave) ? `rl_${r.clave}` : r.clave; // nunca la clave de una ley
+    enLista.add(clave);
+    const p = previas.get(clave);
+    const campos = [r.numero, r.nombre, r.publicada, r.publicada_texto, r.ultima_reforma, r.ultima_reforma_texto, r.nota, r.archivo];
+    if (!p) {
+      s.push(db.prepare("INSERT INTO leyes (numero, nombre, publicada, publicada_texto, ultima_reforma, ultima_reforma_texto, nota, archivo, clave, vista_en, cambiada_en, tipo) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'reglamento')").bind(...campos, clave, visto, visto));
+      s.push(...anunciar(db, "texto", clave, clave, visto, mirando));
+      nuevas.push(clave);
+    } else {
+      const delTexto = p.archivo !== r.archivo || p.ultima_reforma_texto !== r.ultima_reforma_texto || p.retirada_en !== null;
+      const otro = p.numero !== r.numero || p.nombre !== r.nombre || p.publicada !== r.publicada || p.publicada_texto !== r.publicada_texto || p.ultima_reforma !== r.ultima_reforma || p.nota !== r.nota;
+      if (delTexto || otro) s.push(db.prepare("UPDATE leyes SET numero = ?, nombre = ?, publicada = ?, publicada_texto = ?, ultima_reforma = ?, ultima_reforma_texto = ?, nota = ?, archivo = ?, cambiada_en = ?, retirada_en = NULL WHERE clave = ?").bind(...campos, visto, clave));
+      if (delTexto) { s.push(...anunciar(db, "texto", clave, clave, visto, mirando)); cambiadas.push(clave); }
+    }
+    for (const e of r.entradas) {
+      const docs = JSON.stringify(e.documentos), h = historia.get(`${clave}|${e.archivo}`);
+      if (!h) s.push(db.prepare("INSERT INTO leyes_reformas (clave, archivo, numero, tipo, titulo, fecha, documentos, proceso_legislativo, vista_en, actualizada_en) VALUES (?, ?, ?, ?, NULL, ?, ?, NULL, ?, ?)").bind(clave, e.archivo, e.numero, e.tipo, e.fecha, docs, visto, visto));
+      else if (h.numero !== e.numero || h.tipo !== e.tipo || h.fecha !== e.fecha || h.documentos !== docs) s.push(db.prepare("UPDATE leyes_reformas SET numero = ?, tipo = ?, fecha = ?, documentos = ?, actualizada_en = ? WHERE clave = ? AND archivo = ?").bind(e.numero, e.tipo, e.fecha, docs, visto, clave, e.archivo));
+      for (const d of e.documentos) if (!conocidos.has(d.archivo)) { conocidos.add(d.archivo); s.push(...anunciar(db, "documento", d.archivo, clave, visto, false).slice(1)); documentos++; }
+    }
+  }
+  for (const p of previas.values()) if (!enLista.has(p.clave) && p.retirada_en === null) {
+    s.push(db.prepare("UPDATE leyes SET retirada_en = ? WHERE clave = ?").bind(visto, p.clave));
+    retiradas.push(p.clave);
+  }
+  await enLotes(db, s);
+  return { nuevas, cambiadas, retiradas, documentos };
+}
+
+/** La lista de reglamentos, si cambió. Una falla aquí no tumba la lectura de las leyes: se dice en el detalle. */
+async function leerListaReglamentos(db: D1Database, ctx: Contexto, visto: string, mirando: boolean): Promise<{ n: number | null; resumen: string }> {
+  try {
+    const estado = await fila<{ etag: string | null; modificada_en: string | null; n: number }>(db, "SELECT etag, modificada_en, n FROM leyes_otras_listas WHERE lista = 'reglamentos'");
+    const cabeceras: Record<string, string> = { ...CABECERAS };
+    if (estado?.etag) cabeceras["if-none-match"] = estado.etag;
+    else if (estado?.modificada_en) cabeceras["if-modified-since"] = new Date(estado.modificada_en).toUTCString();
+    const r = await ctx.fetch(urlListaReglamentos(), { signal: ctx.signal, headers: cabeceras, ...SIN_COPIA });
+    if (r.status === 304 && estado) {
+      await r.body?.cancel();
+      await db.prepare("UPDATE leyes_otras_listas SET comprobada_en = ? WHERE lista = 'reglamentos'").bind(visto).run();
+      return { n: estado.n, resumen: `la de reglamentos no cambió (${estado.n})` };
+    }
+    if (!r.ok) { await r.body?.cancel(); return { n: estado?.n ?? null, resumen: `la Cámara respondió ${r.status} al pedir la lista de reglamentos` }; }
+    const regs = interpretarReglamentos(latin1(new Uint8Array(await r.arrayBuffer())), new Date(Date.parse(visto)).getUTCFullYear());
+    const c = await guardarReglamentos(db, regs, visto, mirando && estado !== null);
+    const lm = Date.parse(r.headers.get("last-modified") ?? "");
+    await db.prepare("INSERT INTO leyes_otras_listas (lista, etag, modificada_en, leida_en, comprobada_en, n) VALUES ('reglamentos', ?, ?, ?, ?, ?) ON CONFLICT (lista) DO UPDATE SET etag = excluded.etag, modificada_en = excluded.modificada_en, leida_en = excluded.leida_en, comprobada_en = excluded.comprobada_en, n = excluded.n")
+      .bind(r.headers.get("etag"), Number.isFinite(lm) ? new Date(lm).toISOString() : null, visto, visto, regs.length).run();
+    return { n: regs.length, resumen: [`la de reglamentos cambió: ${regs.length}`, c.nuevas.length ? `${c.nuevas.length} nuevos` : "", c.cambiadas.length ? `${c.cambiadas.length} con texto nuevo (${c.cambiadas.slice(0, 5).join(", ")})` : "", c.retiradas.length ? `${c.retiradas.length} salieron` : "", c.documentos ? `${c.documentos} documentos por bajar` : ""].filter(Boolean).join(", ") };
+  } catch (x) {
+    return { n: null, resumen: `la lista de reglamentos no se pudo leer (${String(x instanceof Error ? x.message : x).slice(0, 120)})` };
+  }
+}
+
 /** Pregunta por unos cuantos textos y páginas de reformas, los que llevan más tiempo sin revisar, si siguen siendo los
  *  guardados. Solo la cabecera (HEAD): el archivo se baja si cambió. Una pregunta que falla no tumba la lectura. */
 async function revisar(env: Env, ctx: Contexto, visto: string, mirando: boolean): Promise<string[]> {
@@ -153,7 +223,7 @@ async function revisar(env: Env, ctx: Contexto, visto: string, mirando: boolean)
     s.push(db.prepare("UPDATE leyes SET texto_revisado_en = ? WHERE clave = ?").bind(visto, t.clave));
     if (etag !== t.texto_etag) { s.push(...anunciar(db, "texto", t.clave, t.clave, visto, mirando)); hechos.push(`${t.clave}: su texto cambió`); }
   }
-  const paginas = await filas<{ clave: string; reformas_etag: string }>(db, "SELECT clave, reformas_etag FROM leyes l WHERE retirada_en IS NULL AND reformas_etag IS NOT NULL AND NOT EXISTS (SELECT 1 FROM leyes_pendientes p WHERE p.tipo = 'reformas' AND p.ruta = l.clave) ORDER BY reformas_revisadas_en, clave LIMIT ?", [REVISIONES]);
+  const paginas = await filas<{ clave: string; reformas_etag: string }>(db, "SELECT clave, reformas_etag FROM leyes l WHERE tipo = 'ley' AND retirada_en IS NULL AND reformas_etag IS NOT NULL AND NOT EXISTS (SELECT 1 FROM leyes_pendientes p WHERE p.tipo = 'reformas' AND p.ruta = l.clave) ORDER BY reformas_revisadas_en, clave LIMIT ?", [REVISIONES]);
   for (const p of paginas) {
     const etags: (string | null)[] = [];
     for (const pagina of paginasDeReformas(p.clave)) etags.push(await cabecera(urlReformas(pagina)));
@@ -214,6 +284,7 @@ export async function leerLeyes(env: Env, instante: Date, ctx: Contexto): Promis
     await r.body?.cancel();
     throw new Error(`la Cámara respondió ${r.status} al pedir la lista de leyes`);
   }
+  const reglamentos = await leerListaReglamentos(db, ctx, visto, mirando);
   const revisiones = await revisar(env, ctx, visto, mirando);
   // Lo que el custodio guardó desde la lectura anterior: los textos que entraron en custodia.
   const entraron = ultima ? await filas<{ clave: string; bytes: number; latencia_s: number | null; primero: number }>(db, "SELECT clave, bytes, latencia_s, primero FROM leyes_textos WHERE capturado_en > ? AND capturado_en <= ? ORDER BY capturado_en", [ultima, visto]) : [];
@@ -221,11 +292,12 @@ export async function leerLeyes(env: Env, instante: Date, ctx: Contexto): Promis
   const peor = medidos.length ? Math.max(...medidos.map((e) => e.latencia_s!)) : null;
   const detalle = [
     resumen,
+    reglamentos.resumen,
     ...revisiones,
     ...(entraron.length ? [`entraron ${entraron.length} textos${entraron.length <= 5 ? ` (${entraron.map((e) => `${e.clave} ${(e.bytes / 1e6).toFixed(1)} MB${e.latencia_s !== null ? `, latencia ${enMinutos(e.latencia_s)}` : ""}`).join("; ")})` : ""}`] : []),
   ].join("; ");
   return {
-    items: enLista, nuevos: entraron.length,
+    items: enLista + (reglamentos.n ?? 0), nuevos: entraron.length,
     ...(medidos.length && peor !== null ? { evento: { n: medidos.length, latencia_max_ms: peor * 1000 } } : {}),
     detalle,
   };

@@ -10,6 +10,7 @@
 // Las páginas están en ISO-8859-1 y escritas a mano: los mismos datos aparecen con formatos distintos de una ley a otra. Lo
 // que no se entiende no se adivina: se guarda el texto tal cual y queda sin fecha.
 
+const sinMarcas = (t: string) => t.normalize("NFD").replace(/\p{M}/gu, "");
 export const LEYES_BASE = "https://www.diputados.gob.mx/LeyesBiblio/";
 
 const ENTIDADES: Record<string, string> = { nbsp: " ", amp: "&", quot: "\"", lt: "<", gt: ">", apos: "'", ordm: "º", ordf: "ª", deg: "°", laquo: "«", raquot: "»", raquo: "»", ndash: "–", mdash: "—", hellip: "…", iexcl: "¡", iquest: "¿", uuml: "ü", Uuml: "Ü", ntilde: "ñ", Ntilde: "Ñ", aacute: "á", eacute: "é", iacute: "í", oacute: "ó", uacute: "ú", Aacute: "Á", Eacute: "É", Iacute: "Í", Oacute: "Ó", Uacute: "Ú", sect: "§", middot: "·", rsquo: "’", lsquo: "‘", rdquo: "”", ldquo: "“" };
@@ -140,18 +141,18 @@ export type Entrada = {
 
 const FECHA_EN_TEXTO = /(\d{1,2})[/-](\d{1,2})[/-](\d{4})/g;
 
-function claseDe(nombre: string): ClaseDocumento {
+export function claseDe(nombre: string): ClaseDocumento {
   const n = nombre.toLowerCase();
   if (/_notifica/.test(n)) return "notificacion";
   if (/_engrose/.test(n)) return "engrose";
   if (/_voto/.test(n)) return "voto";
   if (/_anexo/.test(n)) return "anexo";
-  if (/_fe(\d*|_orig)?_/.test(n)) return "fe_de_erratas";
+  if (/_fe(\d*|_orig)?_|_fe\d{6}\./.test(n)) return "fe_de_erratas";
   if (/_acla/.test(n)) return "aclaracion";
   return "publicacion";
 }
 
-function tipoDe(nombre: string): TipoEntrada {
+export function tipoDe(nombre: string): TipoEntrada {
   const n = nombre.toLowerCase();
   if (/_sent\d/.test(n)) return "sentencia";
   if (/_orig(?=[_.%-])/.test(n)) return "original";
@@ -163,7 +164,7 @@ function tipoDe(nombre: string): TipoEntrada {
   if (/_decla\d/.test(n)) return "declaratoria";
   if (/_lista\d/.test(n)) return "lista";
   if (/_abro/.test(n)) return "abrogacion";
-  if (/_fe(\d*|_orig)?_/.test(n)) return "fe_de_erratas";
+  if (/_fe(\d*|_orig)?_|_fe\d{6}\./.test(n)) return "fe_de_erratas";
   if (/_acla/.test(n)) return "aclaracion";
   if (/expmot|^proy_|^dd_/.test(n.split("/").pop() ?? "")) return "antecedente";
   return "otro";
@@ -226,4 +227,72 @@ export function interpretarReformas(paginas: string[], clave: string, anioActual
   }
   if (!entradas.length) throw new Error(`la página de reformas de ${clave} no trae ningún documento`);
   return entradas;
+}
+
+// ── La lista de reglamentos de leyes federales ─────────────────────────────────────────────────────────────────────────────
+//
+// LeyesBiblio/regla.htm: una fila por reglamento, con su número, su nombre, su historia en la misma celda (la publicación
+// original, cada reforma, cada actualización de cantidades, cada fe de erratas, con su archivo en `regley/`), la fecha de su
+// publicación original y su texto vigente en PDF y en Word. No hay página de reformas aparte: la historia sale de aquí.
+
+export type ReglamentoEnLista = Omit<LeyEnLista, "archivo"> & {
+  /** El PDF del texto vigente, con su carpeta: `regley/Reg_LAdua.pdf`. */
+  archivo: string;
+  entradas: Entrada[];
+};
+
+/** La clave de un reglamento: el nombre de su PDF en minúsculas (`regley/Reg_LAdua.pdf` → `reg_ladua`). */
+export const claveDeReglamento = (archivo: string) => archivo.slice(archivo.lastIndexOf("/") + 1).replace(/\.pdf$/i, "").toLowerCase().replace(/[^a-z0-9_.-]+/g, "_");
+
+/** Lee la lista de reglamentos. Lanza si no encuentra ninguno. */
+export function interpretarReglamentos(html: string, anioActual: number): ReglamentoEnLista[] {
+  const out: ReglamentoEnLista[] = [], vistas = new Set<string>();
+  for (const fila of html.split(/<tr\b/i).slice(1)) {
+    const c = celdas(fila);
+    if (c.length < 4) continue;
+    const pdf = /href="(regley\/[^"]+?\.pdf)"/i.exec(c.slice(2).join(" "));
+    if (!pdf) continue;
+    const archivo = pdf[1];
+    const clave = claveDeReglamento(archivo);
+    if (vistas.has(clave)) continue;
+    // El nombre es el primer párrafo de la celda (a veces en negritas, a veces no; a veces partido: «<b>REGLAMENTO</b> de la…»).
+    const primerParrafo = /<p\b[^>]*>([\s\S]*?)(?:<\/p>|<p\b)/i.exec(c[1]);
+    const nombre = primerParrafo ? textoVisible(primerParrafo[1]).replace(/\s+([.,;:])/g, "$1") : "";
+    if (!nombre) continue;
+    // La historia: cada enlace a `regley/` de la celda del nombre es un documento, con su fecha (la del texto del enlace o,
+    // si no la trae, la de su nombre de archivo) y su tipo (por su nombre de archivo, como en las páginas de reformas).
+    // Si el nombre del archivo no dice qué es, lo dice la etiqueta en cursivas que va antes del enlace («Reforma», «Fe de E.»).
+    const entradas: Entrada[] = [];
+    let etiqueta: TipoEntrada | null = null;
+    for (const m of c[1].matchAll(/<i>([\s\S]*?)<\/i>|<a\b[^>]*href="(regley\/[^"]+?\.(?:doc|docx|pdf|zip))"[^>]*>([\s\S]*?)<\/a>/gi)) {
+      if (m[1] !== undefined) {
+        const e = sinMarcas(textoVisible(m[1])).toLowerCase();
+        etiqueta = /original/.test(e) ? "original" : /reforma/.test(e) ? "reforma" : /cantidad|cuota/.test(e) ? "cantidades" : /fe de e/.test(e) ? "fe_de_erratas" : /aclara/.test(e) ? "aclaracion" : /vigencia/.test(e) ? "aviso" : etiqueta;
+        continue;
+      }
+      const ruta = m[2].trim();
+      const fecha = fechaDof(textoVisible(m[3])) ?? fechaDeArchivo(ruta.split("/").pop()!, anioActual);
+      const numero = /_(?:ref|cant)(\d+)/i.exec(ruta)?.[1] ?? null;
+      const porNombre = tipoDe(ruta);
+      const tipo = porNombre !== "otro" ? porNombre : /_vig_/i.test(ruta) ? "aviso" : etiqueta ?? "otro";
+      entradas.push({ archivo: ruta, numero, tipo, titulo: null, fecha, documentos: [{ archivo: ruta, fecha, clase: tipo === "fe_de_erratas" ? "fe_de_erratas" : tipo === "aclaracion" ? "aclaracion" : claseDe(ruta), imagen: /_ima\./i.test(ruta) }], proceso_legislativo: [] });
+    }
+    // Lo que la Cámara anota del reglamento mismo: «Reglamento Abrogado», «Antes "Reglamento de …"». Lo demás de la celda son
+    // las etiquetas de su historia.
+    const celdaTexto = textoVisible(c[1]);
+    const resto = [/Reglamento\s+Abrogado/i.exec(celdaTexto)?.[0], /Antes\s+"[^"]+"/i.exec(celdaTexto)?.[0]].filter(Boolean).join("; ");
+    const publicadaTexto = textoVisible(c[2]) || null;
+    const publicada = publicadaTexto ? fechaDof(publicadaTexto) : null;
+    const cambios = entradas.filter((e) => e.tipo !== "original" && e.fecha).map((e) => e.fecha!).sort();
+    const numero = Number(textoVisible(c[0]).replace(/\D/g, ""));
+    vistas.add(clave);
+    out.push({
+      clave, numero: Number.isInteger(numero) && numero > 0 ? numero : null, nombre,
+      publicada, publicada_texto: publicadaTexto ? `DOF ${publicadaTexto}` : null,
+      ultima_reforma: cambios.at(-1) ?? null, ultima_reforma_texto: cambios.length ? `DOF ${cambios.at(-1)!.split("-").reverse().join("/")}` : "Sin reforma",
+      nota: resto || null, archivo, entradas,
+    });
+  }
+  if (!out.length) throw new Error("la lista de reglamentos de la Cámara no trae ningún reglamento");
+  return out;
 }

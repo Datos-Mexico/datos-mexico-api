@@ -18,7 +18,8 @@ const MAXIMO_DOC = 120 * 1024 * 1024;  // el .doc más grande visto pesa unos 20
 const MAXIMO_TEXTO = 800_000;           // D1 guarda valores de hasta 2 MB: un artículo más largo (una tarifa) se corta aquí
 const LOTE_JSON = 900_000;              // caracteres por sentencia de inserción
 
-export const urlDoc = (archivoPdf: string) => `${LEYES_BASE}doc/${archivoPdf.replace(/\.pdf$/i, ".doc")}`;
+/** El .doc del texto vigente: junto al PDF de un reglamento (`regley/Reg_LAdua.doc`) o en `doc/` para una ley. */
+export const urlDoc = (archivoPdf: string) => (archivoPdf.includes("/") ? `${LEYES_BASE}${archivoPdf.replace(/\.pdf$/i, ".doc")}` : `${LEYES_BASE}doc/${archivoPdf.replace(/\.pdf$/i, ".doc")}`);
 const sello = (ms: number) => new Date(ms).toISOString().replace(/[-:]/g, "").replace(/\.\d{3}/, "");
 const hex = (b: ArrayBuffer) => Array.from(new Uint8Array(b), (x) => x.toString(16).padStart(2, "0")).join("");
 

@@ -24,7 +24,20 @@ CREATE TABLE IF NOT EXISTS leyes (
   articulos_doc_sha TEXT,              -- huella del .doc del que salieron sus artículos (src/leyes/textos.ts)
   articulos_en TEXT,                   -- cuándo se dividió en artículos por última vez
   articulos_ultima_reforma TEXT,       -- la última reforma que dice el propio .doc («Última reforma publicada DOF …»)
-  articulos_n INTEGER                  -- cuántos artículos tiene su cuerpo
+  articulos_n INTEGER,                 -- cuántos artículos tiene su cuerpo
+  tipo TEXT NOT NULL DEFAULT 'ley'     -- ley o reglamento (src/leyes/diputados.ts, interpretarReglamentos)
+);
+CREATE INDEX IF NOT EXISTS leyes_tipo ON leyes (tipo);
+
+-- Las otras listas de la Cámara que se leen además de la de leyes (por ahora, la de reglamentos: regla.htm), para pedirlas
+-- solo si cambiaron.
+CREATE TABLE IF NOT EXISTS leyes_otras_listas (
+  lista TEXT PRIMARY KEY,
+  etag TEXT,
+  modificada_en TEXT,
+  leida_en TEXT NOT NULL,
+  comprobada_en TEXT NOT NULL,
+  n INTEGER NOT NULL
 );
 
 -- Cada texto vigente que el observatorio tiene en custodia. Una ley suma uno cada vez que la Cámara publica un texto nuevo.

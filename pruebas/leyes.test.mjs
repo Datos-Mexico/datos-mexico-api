@@ -5,7 +5,7 @@
 import assert from "node:assert/strict";
 import { afterEach, describe, test } from "node:test";
 import { montar } from "./pulso.mjs";
-import { LEYES_BASE, fechaDeArchivo, fechaDof, interpretarLista, interpretarReformas, paginasDeReformas, textoVisible } from "../src/leyes/diputados.ts";
+import { LEYES_BASE, fechaDeArchivo, fechaDof, interpretarLista, interpretarReformas, interpretarReglamentos, paginasDeReformas, textoVisible } from "../src/leyes/diputados.ts";
 import { LEYES_FEDERALES } from "../src/leyes/fuente.ts";
 import { custodiarLeyes } from "../src/leyes/custodio.ts";
 import { notaQueCorresponde } from "../src/leyes/endpoints.ts";
@@ -127,6 +127,24 @@ function camaraCompleta(m) {
   return s;
 }
 
+// --- La lista de reglamentos, como la escribe la Cámara (regla.htm): la historia va en la misma celda del nombre -------------
+const filaReglamento = ({ numero, nombre, historia = "", publicada, archivo, nota = "" }) => `
+		<tr>
+			<td ${TD} width="4%"><p align="center"><font size="2" color="#595843" face="Verdana">${numero}</font></td>
+			<td ${TD} style="width: 67%">
+				<p style="line-height:100%; margin-top:0; margin-bottom:3px">${nombre}</p>
+				${nota}<p style="line-height:100%">&nbsp;</p>
+				${historia}</td>
+			<td ${TD} width="15%"><p align="center"><font size="2" face="Verdana">${publicada}</font></td>
+			<td ${TD} width="6%"><p><a target="_blank" href="regley/${archivo}.pdf"><font>PDF</font></a></td>
+			<td ${TD} width="6%"><p><a href="regley/${archivo}.doc"><font>WORD</font></a></td>
+		</tr>`;
+const REG_LFT = { numero: "01", nombre: "<b><font>REGLAMENTO</font></b> de los Artículos 121 y 122 de la Ley Federal del Trabajo", publicada: "05/06/2014", archivo: "Reg_Art121-122_LFT_050614",
+  historia: '<p><font size="2" face="Verdana"><i>Original </i><a href="regley/Reg_Art121-122_LFT_050614_orig.doc">DOF 05/06/2014</a></font></p><p><font size="2" face="Verdana"><i>Reforma </i><a href="regley/Reg_Art121-122_LFT_ref01_15dic26.doc">DOF 15/12/2026</a></font></p>' };
+const REG_ADUANA = { numero: "02", nombre: "<b><font>REGLAMENTO de la Ley Aduanera</font></b>", publicada: "20/04/2015", archivo: "Reg_LAdua", nota: '<p><font size="2" face="Verdana">Reglamento Abrogado</font></p>',
+  historia: '<p><font size="2"><i>Cantidades</i> <a href="regley/Reg_LAdua_cant01_22dic17.doc">DOF 22/12/2017</a>, <a href="regley/Reg_LAdua_cant02_24dic20.doc"> 24/12/2020</a></font></p><p><font size="2"><i>Fe de E.</i> <a href="regley/Reg_LAdua_fe010294.doc">01/02/1994</a></font></p>' };
+const listaReglamentos = (...r) => latin1(`<html><body><table><tr><td colspan="2"><b>TEXTO VIGENTE</b></td></tr>${r.map(filaReglamento).join("")}</table></body></html>`);
+
 describe("lo que se entiende de la lista de la Cámara", () => {
   test("cada ley con su clave, su número, su nombre, sus fechas del DOF y su PDF; la cabecera no es una ley", () => {
     const l = interpretarLista(deLatin1(lista(CPEUM, LFT)));
@@ -158,6 +176,19 @@ describe("lo que se entiende de la lista de la Cámara", () => {
     assert.deepEqual([fechaDeArchivo("LFT_ref54_14may26.pdf", 2026), fechaDeArchivo("LFT_ref01_24abr72_ima.pdf", 2026), fechaDeArchivo("CPEUM_orig_05feb1917.pdf", 2026), fechaDeArchivo("124.pdf", 2026)], ["2026-05-14", "1972-04-24", "1917-02-05", null]);
     assert.equal(textoVisible("<b>LEY</b>&nbsp;Federal &amp; <i>del</i>\n  Trabajo"), "LEY Federal & del Trabajo");
   });
+});
+
+describe("lo que se entiende de la lista de reglamentos", () => {
+  test("cada reglamento con su clave, su nombre (también partido en negritas), su texto en regley/ y su historia de la misma celda", () => {
+    const r = interpretarReglamentos(deLatin1(listaReglamentos(REG_LFT, REG_ADUANA)), 2026);
+    assert.deepEqual(r.map((x) => [x.clave, x.nombre, x.archivo, x.publicada, x.ultima_reforma, x.nota]), [
+      ["reg_art121-122_lft_050614", "REGLAMENTO de los Artículos 121 y 122 de la Ley Federal del Trabajo", "regley/Reg_Art121-122_LFT_050614.pdf", "2014-06-05", "2026-12-15", null],
+      ["reg_ladua", "REGLAMENTO de la Ley Aduanera", "regley/Reg_LAdua.pdf", "2015-04-20", "2020-12-24", "Reglamento Abrogado"],
+    ]);
+    assert.deepEqual(r[0].entradas.map((e) => [e.tipo, e.fecha, e.archivo]), [["original", "2014-06-05", "regley/Reg_Art121-122_LFT_050614_orig.doc"], ["reforma", "2026-12-15", "regley/Reg_Art121-122_LFT_ref01_15dic26.doc"]]);
+    assert.deepEqual(r[1].entradas.map((e) => [e.tipo, e.fecha]), [["cantidades", "2017-12-22"], ["cantidades", "2020-12-24"], ["fe_de_erratas", "1994-02-01"]], "la fecha del texto del enlace, o la del nombre del archivo; el tipo, del nombre o de la etiqueta");
+  });
+  test("una lista sin reglamentos no es una lectura", () => assert.throws(() => interpretarReglamentos("<html><body>Mantenimiento</body></html>", 2026), /no trae ningún reglamento/));
 });
 
 describe("lo que se entiende de la historia de una ley", () => {
@@ -237,7 +268,7 @@ describe("la fuente completa: lista, textos, historia, latencia, pulso y rutas",
     mundo = await montar(INICIO); const s = camaraCompleta(mundo);
     const [r] = await correr(1);
     assert.deepEqual([r.refrescos, r.observaciones, r.fallas], [1, 0, []]);
-    assert.match((await leidas())[0].detalle, /^la lista cambió: 2 leyes, 2 nuevas \(cpeum, lft\)$/);
+    assert.match((await leidas())[0].detalle, /^la lista cambió: 2 leyes, 2 nuevas \(cpeum, lft\); la Cámara respondió 404 al pedir la lista de reglamentos$/, "sin lista de reglamentos, las leyes se leen igual");
     assert.equal(custodios[0].split(" | ").length, 10, "diez pedidos por minuto, no más");
     assert.match(custodios[0], /^lft: texto guardado \(0\.0 MB, 370 páginas\) \| cpeum: texto guardado \(0\.0 MB, 408 páginas\) \| lft: 3 entradas en su historia, 3 nuevas; 5 documentos por bajar \| cpeum: 3 entradas en su historia, 3 nuevas; 6 documentos por bajar \| (?:[^|]+: guardado \([\d.]+ MB\)(?: \| )?){6}$/);
     const [t] = await filasDe("SELECT clave, archivo, bytes, paginas, ultima_reforma, modificado_en, latencia_s, primero, origen, clave_r2, sha256 FROM leyes_textos WHERE clave = 'lft'");
@@ -254,7 +285,7 @@ describe("la fuente completa: lista, textos, historia, latencia, pulso y rutas",
     await correr(2); // la lectura de las 15:05: la lista no cambió; cuenta los dos textos que entraron, sin latencia
     const l = await leidas();
     assert.deepEqual([l.length, l[1].items, l[1].nuevos], [2, 2, 2]);
-    assert.match(l[1].detalle, /^la lista no cambió \(2 leyes\); 2 leyes por dividir en artículos; entraron 2 textos \(lft .*; cpeum .*\)$/);
+    assert.match(l[1].detalle, /^la lista no cambió \(2 leyes\); la Cámara respondió 404 al pedir la lista de reglamentos; 2 leyes por dividir en artículos; entraron 2 textos \(lft .*; cpeum .*\)$/);
     assert.ok(s.pedidos.includes("GET index.htm (si cambió)"), "la segunda vez pregunta si cambió");
     assert.deepEqual(s.pedidos.filter((p) => p.startsWith("HEAD")).sort(), ["HEAD pdf/CPEUM.pdf", "HEAD pdf/LFT.pdf", "HEAD ref/cpeum.htm", "HEAD ref/cpeum_crono.htm", "HEAD ref/lft.htm"], "la revisión por turno: solo cabeceras");
   });
@@ -390,6 +421,42 @@ describe("la fuente completa: lista, textos, historia, latencia, pulso y rutas",
     s.falla.delete("pdf/LFT.pdf"); s.poner("index.htm", lista(CPEUM, { ...LFT, ultima: "DOF 15/12/2026" }));
     await correr(6);
     assert.deepEqual([(await filasDe("SELECT COUNT(*) AS n FROM leyes_faltantes WHERE tipo = 'texto'"))[0].n, (await filasDe("SELECT COUNT(*) AS n FROM leyes_textos WHERE clave = 'lft'"))[0].n], [0, 1]);
+  });
+
+  test("los reglamentos: su lista, su texto en regley/, su historia de la misma celda, sus artículos, su ley y su DOF; la lista de leyes no los da por retirados", async () => {
+    mundo = await montar(INICIO); const s = camaraCompleta(mundo), antes = Date.parse("2026-10-09T01:47:49Z");
+    s.poner("regla.htm", listaReglamentos(REG_LFT, REG_ADUANA), antes);
+    for (const a of ["Reg_Art121-122_LFT_050614", "Reg_LAdua"]) {
+      s.poner(`regley/${a}.pdf`, pdf(20, a), antes);
+      s.poner(`regley/${a}.doc`, wordDeMentira([`REGLAMENTO ${a}`, "Última reforma publicada DOF 15-12-2026", "Artículo 1.- Este reglamento tiene por objeto regular el reparto de utilidades a los trabajadores.", "Artículo reformado DOF 15-12-2026", "Artículo 2.- Para los efectos de este reglamento se entiende por utilidad la renta gravable."]), antes);
+    }
+    for (const d of ["Reg_Art121-122_LFT_050614_orig.doc", "Reg_Art121-122_LFT_ref01_15dic26.doc", "Reg_LAdua_cant01_22dic17.doc", "Reg_LAdua_cant02_24dic20.doc", "Reg_LAdua_fe010294.doc"]) s.poner(`regley/${d}`, latin1(`\xd0\xcf\x11\xe0 ${d} ${"x".repeat(400)}`), antes);
+    // El DOF del 15 de diciembre: la reforma del reglamento no trae título en la lista; se encuentra por su nombre.
+    await mundo.env.DB_PLATAFORMA.batch([
+      mundo.env.DB_PLATAFORMA.prepare("INSERT INTO dof_dias (fecha, primera_lectura, ultima_lectura, notas) VALUES ('2026-12-15', ?, ?, 2)").bind(INICIO, INICIO),
+      mundo.env.DB_PLATAFORMA.prepare("INSERT INTO dof_notas (codigo, fecha, edicion, titulo, pagina, orden, visto_en) VALUES (5807701, '2026-12-15', 'MAT', 'ACUERDO por el que se da a conocer el calendario.', 3, 1, ?), (5807702, '2026-12-15', 'MAT', 'DECRETO por el que se reforma el Reglamento de los Artículos 121 y 122 de la Ley Federal del Trabajo.', 18, 2, ?)").bind(INICIO, INICIO),
+      mundo.env.DB_PLATAFORMA.prepare("INSERT INTO dof_ejemplares (fecha, edicion, archivo, clave_r2, bytes, sha256, paginas, firma_verificada, capturado_en, origen) VALUES ('2026-12-15', 'MAT', '15122026-MAT.pdf', 'x', 1, 'x', 80, 1, ?, 'https://dof.gob.mx/')").bind(INICIO),
+    ]);
+    await correr(12);
+    assert.match((await leidas())[0].detalle, /la de reglamentos cambió: 2, 2 nuevos, 5 documentos por bajar/);
+    assert.deepEqual((await filasDe("SELECT clave, tipo, retirada_en FROM leyes ORDER BY tipo, clave")).map((x) => [x.clave, x.tipo, x.retirada_en]), [["cpeum", "ley", null], ["lft", "ley", null], ["reg_art121-122_lft_050614", "reglamento", null], ["reg_ladua", "reglamento", null]], "la lista de leyes no retira los reglamentos");
+    const [t] = await filasDe("SELECT clave_r2, origen FROM leyes_textos WHERE clave = 'reg_ladua'");
+    assert.deepEqual([t.origen, t.clave_r2.endsWith("-Reg_LAdua.pdf")], [`${LEYES_BASE}regley/Reg_LAdua.pdf`, true]);
+    assert.equal((await filasDe("SELECT COUNT(*) AS n FROM leyes_documentos WHERE ruta LIKE 'regley/%'"))[0].n, 5);
+    assert.ok(await mundo.env.DATOS.head("leyes/diputados/regley/Reg_LAdua_fe010294.doc"));
+    // Las rutas: la lista de reglamentos, cada uno con su ley; la ley con sus reglamentos; la historia con su DOF por el nombre.
+    const regs = await mundo.api("/api/v1/leyes?tipo=reglamento");
+    assert.deepEqual(regs.leyes.map((x) => [x.clave, x.tipo, x.relacionadas.map((r) => r.clave)]), [["reg_art121-122_lft_050614", "reglamento", ["lft"]], ["reg_ladua", "reglamento", []]]);
+    assert.deepEqual((await mundo.api("/api/v1/leyes")).leyes.map((x) => x.clave), ["cpeum", "lft"], "por omisión, solo leyes");
+    assert.deepEqual((await mundo.api("/api/v1/leyes/lft")).ley.relacionadas, [{ clave: "reg_art121-122_lft_050614", nombre: "REGLAMENTO de los Artículos 121 y 122 de la Ley Federal del Trabajo", tipo: "reglamento" }]);
+    const f = await mundo.api("/api/v1/leyes/reg_art121-122_lft_050614");
+    assert.equal(f.ley.url_reformas_oficial, `${LEYES_BASE}regla.htm`);
+    const ref = f.historia.find((e) => e.tipo === "reforma");
+    assert.deepEqual([ref.fecha, ref.dof.nota?.codigo, ref.dof.nota?.url_ejemplar], ["2026-12-15", 5807702, "https://api.prueba/api/v1/dof/ejemplar/2026-12-15/MAT#page=18"]);
+    assert.deepEqual(ref.articulos_tocados.map((a) => a.articulo), ["1"]);
+    const b = await mundo.api("/api/v1/leyes/buscar?q=reparto%20utilidades");
+    assert.deepEqual(b.resultados.map((r) => [r.ley, r.tipo]).sort(), [["reg_art121-122_lft_050614", "reglamento"], ["reg_ladua", "reglamento"]]);
+    assert.deepEqual((await mundo.api("/api/v1/leyes/cobertura")).lista.reglamentos, 2);
   });
 
   test("lo que quedó faltante por una falla de la red se vuelve a intentar tres horas después; lo que la Cámara no tiene, no", async () => {

@@ -96,7 +96,7 @@ export async function leerReformas(env: Env, ctx: Contexto, clave: string): Prom
 export async function guardarDocumento(env: Env, ctx: Contexto, clave: string, ruta: string): Promise<string> {
   const db = env.DB_PLATAFORMA;
   if (await fila(db, "SELECT 1 AS x FROM leyes_documentos WHERE ruta = ?", [ruta])) return `${ruta}: ya estaba guardado`;
-  const g = await guardarArchivo(env, ctx, urlDocumento(ruta), async () => claveR2Documento(ruta), /\.zip$/i.test(ruta) ? "zip" : "pdf");
+  const g = await guardarArchivo(env, ctx, urlDocumento(ruta), async () => claveR2Documento(ruta), /\.zip$/i.test(ruta) ? "zip" : /\.docx?$/i.test(ruta) ? "doc" : "pdf");
   await db.prepare("INSERT OR REPLACE INTO leyes_documentos (ruta, clave, clave_r2, bytes, sha256, paginas, modificado_en, capturado_en) VALUES (?, ?, ?, ?, ?, ?, ?, ?)")
     .bind(ruta, clave, g.clave_r2, g.bytes, g.sha256, g.paginas, g.modificado_en, new Date(Date.now()).toISOString()).run();
   return `${ruta}: guardado (${(g.bytes / 1e6).toFixed(2)} MB)`;
