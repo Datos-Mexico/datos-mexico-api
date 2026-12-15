@@ -3,10 +3,28 @@
 import type { Env } from "../index";
 import { fila, filas } from "../lib/db";
 import { type Falla, avisarFallas } from "./avisos";
-import { type Clase, COMPROBACION_CADA_MIN, COMPROBACION_FALLAS, COMPROBACION_PLAZO_MS, COMPROBACION_TOLERANCIA_MS, DIAS_PARA_VERIFICADA, GRACIA_MS, VENTANA_MS, clasePorIntervalo, fechaMx, iso, menosFina, pisoMinuto, rangoUtcDeFechaMx, sumarDias } from "./comun";
+import { type Clase, type Motivo, MINUTO_MS, COMPROBACION_CADA_MIN, COMPROBACION_FALLAS, COMPROBACION_PLAZO_MS, COMPROBACION_TOLERANCIA_MS, DIAS_PARA_VERIFICADA, GRACIA_MS, VENTANA_MS, clasePorIntervalo, fechaMx, iso, menosFina, pisoMinuto, rangoUtcDeFechaMx, sumarDias } from "./comun";
 
-type DatoFila = { sistema: string; dato: string; reloj_fuente_ms: number | null; fuente_tipo: "calendario" | "evento"; latencia_fuente_ms: number | null; via: "consulta" | "entrega"; url_comprobacion: string | null; nombre: string; fuente: string; modo: string; ultima_verificacion: string | null; clase: Clase };
-type Resumen = { primero: string; ultimo: string; intervalo_max_ms: number; eventos: number | null; latencia_fuente_max_ms: number | null; entregas: number | null; latencia_entrega_max_ms: number | null };
+type DatoFila = { sistema: string; dato: string; reloj_fuente_ms: number | null; fuente_tipo: "calendario" | "evento"; latencia_fuente_ms: number | null; via: "consulta" | "entrega"; url_comprobacion: string | null; nombre: string; fuente: string; modo: string; ultima_verificacion: string | null; clase: Clase; a_demanda: number | null };
+type Resumen = { minuto: string; refrescos: number; primero: string; ultimo: string; intervalo_max_ms: number; eventos: number | null; latencia_fuente_max_ms: number | null; entregas: number | null; latencia_entrega_max_ms: number | null };
+
+/**
+ * 0.12.0, vía de consulta a demanda (PROTOCOLO.md §6): el peor intervalo entre dos consultas seguidas de una misma racha.
+ * Una racha termina cuando pasa un minuto entero sin consultas: ese hueco no es un dato viejo, es que nadie lo estaba
+ * mirando. Cuentan los intervalos dentro de un minuto (si tuvo dos consultas o más) y los que cruzan a su minuto vecino.
+ * Una consulta suelta, sin otra en su minuto ni en el vecino, no mide nada: `null` si la hora no tuvo ningún intervalo.
+ */
+export function peorIntervaloDeRacha(cubetas: { minuto: string; refrescos: number; primero: string; ultimo: string; intervalo_max_ms: number }[]): number | null {
+  let W: number | null = null, prev: (typeof cubetas)[number] | null = null;
+  for (const b of cubetas) {
+    if (b.refrescos >= 2) W = Math.max(W ?? 0, b.intervalo_max_ms);
+    if (prev && Date.parse(b.minuto) - Date.parse(prev.minuto) === MINUTO_MS) W = Math.max(W ?? 0, Date.parse(b.primero) - Date.parse(prev.ultimo));
+    prev = b;
+  }
+  return W;
+}
+/** El minuto más reciente, anterior a `antes`, en que un dato a demanda tuvo un intervalo medido: dos consultas o más, o una consulta en el minuto vecino. */
+const ULTIMA_RACHA_MEDIDA = "SELECT r.minuto FROM resumenes r WHERE r.sistema = ? AND r.dato = ? AND r.puntual = 1 AND r.minuto < ? AND (r.refrescos >= 2 OR EXISTS (SELECT 1 FROM resumenes p WHERE p.sistema = r.sistema AND p.dato = r.dato AND p.puntual = 1 AND p.minuto = strftime('%Y-%m-%dT%H:%M:%fZ', r.minuto, '-1 minute'))) ORDER BY r.minuto DESC LIMIT 1";
 
 /**
  * Evalúa la clase de todos los datos al cierre del minuto T = piso(ahora) − 5 min.
@@ -17,15 +35,18 @@ export async function evaluarClases(env: Env, ahora: Date): Promise<{ instante_e
   const T = new Date(pisoMinuto(ahora).getTime() - GRACIA_MS);
   const S = new Date(T.getTime() - VENTANA_MS);
   const tIso = iso(T), sIso = iso(S), ahoraIso = iso(ahora);
-  const datos = await filas<DatoFila>(env.DB_DPM, "SELECT sistema, dato, reloj_fuente_ms, fuente_tipo, latencia_fuente_ms, via, url_comprobacion, nombre, fuente, modo, ultima_verificacion, clase FROM datos ORDER BY sistema, dato");
+  const datos = await filas<DatoFila>(env.DB_DPM, "SELECT sistema, dato, reloj_fuente_ms, fuente_tipo, latencia_fuente_ms, via, url_comprobacion, nombre, fuente, modo, ultima_verificacion, clase, a_demanda FROM datos ORDER BY sistema, dato");
   const sentencias: D1PreparedStatement[] = [];
   let cambios = 0;
-  const COLS = "primero, ultimo, intervalo_max_ms, eventos, latencia_fuente_max_ms, entregas, latencia_entrega_max_ms";
+  const COLS = "minuto, refrescos, primero, ultimo, intervalo_max_ms, eventos, latencia_fuente_max_ms, entregas, latencia_entrega_max_ms";
   for (const d of datos) {
     const cubetas = await filas<Resumen>(env.DB_DPM, `SELECT ${COLS} FROM resumenes WHERE sistema = ? AND dato = ? AND puntual = 1 AND minuto >= ? AND minuto < ? ORDER BY minuto`, [d.sistema, d.dato, sIso, tIso]);
     let nueva: Clase; let w: number | null = null;
     let ventanaHasta: string | null = null; // 0.5.0/0.6.0: fin de la hora medida cuando no es la vigente (vía de entrega)
     let medidas = cubetas;
+    // 0.12.0: lo que se dice de todo dato, tenga clase o no. `cadencia`: cada cuánto vuelve el sistema por él, o cuánto tarda
+    // en entregarlo. `cota`: el reloj de su fuente con que se evaluó. `motivo`: por qué no está en clase.
+    let cadencia: number | null = null, cota: number | null = null, motivo: Motivo | null = null;
     // §7.4 clase por reloj, según la vía.
     if (d.via === "entrega") {
       // Vía de entrega: W es la peor latencia de extremo a extremo de las entregas de la ventana.
@@ -43,7 +64,23 @@ export async function evaluarClases(env: Env, ahora: Date): Promise<{ instante_e
         }
       }
       if (conEntregas.length === 0) nueva = "sin-ventana";
-      else { w = Math.max(...conEntregas.map((b) => b.latencia_entrega_max_ms as number)); nueva = clasePorIntervalo(w); }
+      else { w = Math.max(...conEntregas.map((b) => b.latencia_entrega_max_ms as number)); nueva = clasePorIntervalo(w); cadencia = w; }
+    } else if (d.a_demanda) {
+      // 0.12.0, consulta a demanda: el dato se refresca mientras alguien lo consulta. Su clase sale de las rachas de consultas
+      // y, como en la entrega, sin consultas en la hora vigente conserva la de su hora más reciente con una racha medida:
+      // sin nadie mirando no hay nada que envejezca. La sostiene la comprobación de cara pública (§7 bis).
+      let W = peorIntervaloDeRacha(cubetas);
+      if (W === null) {
+        const ultima = await fila<{ minuto: string }>(env.DB_DPM, ULTIMA_RACHA_MEDIDA, [d.sistema, d.dato, sIso]);
+        if (ultima) {
+          const hasta = new Date(Date.parse(ultima.minuto) + MINUTO_MS), desde = new Date(hasta.getTime() - VENTANA_MS);
+          medidas = await filas<Resumen>(env.DB_DPM, `SELECT ${COLS} FROM resumenes WHERE sistema = ? AND dato = ? AND puntual = 1 AND minuto >= ? AND minuto < ? ORDER BY minuto`, [d.sistema, d.dato, iso(desde), iso(hasta)]);
+          W = peorIntervaloDeRacha(medidas);
+          ventanaHasta = iso(hasta);
+        }
+      }
+      if (W === null) nueva = "sin-ventana";
+      else { w = W; nueva = clasePorIntervalo(W); cadencia = W; }
     } else {
       // §7.2 cobertura: hace falta un resumen puntual anterior al inicio de la ventana.
       const anterior = await fila<Resumen>(env.DB_DPM, `SELECT ${COLS} FROM resumenes WHERE sistema = ? AND dato = ? AND puntual = 1 AND minuto < ? ORDER BY minuto DESC LIMIT 1`, [d.sistema, d.dato, sIso]);
@@ -56,15 +93,22 @@ export async function evaluarClases(env: Env, ahora: Date): Promise<{ instante_e
           prev = Date.parse(b.ultimo);
         }
         W = Math.max(W, T.getTime() - prev);
-        w = W; nueva = clasePorIntervalo(W);
+        w = W; nueva = clasePorIntervalo(W); cadencia = W;
+        // Un dato que no volvió en toda la hora (el que va por día, por ejemplo): su cadencia no es lo que lleva sin volver,
+        // sino el mayor entre eso y lo que tardó la vez anterior.
+        if (cubetas.length === 0) {
+          const penultimo = await fila<{ ultimo: string }>(env.DB_DPM, "SELECT ultimo FROM resumenes WHERE sistema = ? AND dato = ? AND puntual = 1 AND minuto < ? ORDER BY minuto DESC LIMIT 1", [d.sistema, d.dato, anterior.minuto]);
+          if (penultimo) cadencia = Math.max(W, Date.parse(anterior.primero) - Date.parse(penultimo.ultimo));
+        }
       }
     }
+    if (nueva === "fuera-de-clase") motivo = "refresco";
     // §7.5 cota de la fuente, según el tipo de fuente.
     if (nueva !== "sin-ventana") {
       if (d.fuente_tipo === "evento") {
         const observada = medidas.filter((b) => (b.eventos ?? 0) > 0 && b.latencia_fuente_max_ms !== null).map((b) => b.latencia_fuente_max_ms as number);
         const peorObservada = observada.length ? Math.max(...observada) : null;
-        if (d.latencia_fuente_ms === null) nueva = "fuera-de-clase";
+        if (d.latencia_fuente_ms === null) { nueva = "fuera-de-clase"; motivo ??= "sin-cota"; }
         else {
           if (peorObservada !== null && peorObservada > d.latencia_fuente_ms) {
             // La realidad supera lo declarado: el pulso eleva la latencia declarada y lo deja en el historial del catálogo.
@@ -72,26 +116,30 @@ export async function evaluarClases(env: Env, ahora: Date): Promise<{ instante_e
             sentencias.push(env.DB_DPM.prepare("INSERT OR REPLACE INTO datos_historial (sistema, dato, desde, nombre, fuente, reloj_fuente_ms, fuente_tipo, latencia_fuente_ms, via, modo, ultima_verificacion, nota) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)").bind(d.sistema, d.dato, tIso, d.nombre, d.fuente, d.reloj_fuente_ms, d.fuente_tipo, peorObservada, d.via, d.modo, d.ultima_verificacion, `latencia de la fuente elevada por el pulso de ${d.latencia_fuente_ms} a ${peorObservada} ms (observada en la ventana)`));
             d.latencia_fuente_ms = peorObservada;
           }
-          nueva = menosFina(nueva, clasePorIntervalo(peorObservada ?? d.latencia_fuente_ms));
+          cota = peorObservada ?? d.latencia_fuente_ms;
+          if (clasePorIntervalo(cota) === "fuera-de-clase") motivo ??= "fuente";
+          nueva = menosFina(nueva, clasePorIntervalo(cota));
         }
       } else {
-        nueva = menosFina(nueva, clasePorIntervalo(d.reloj_fuente_ms));
+        cota = d.reloj_fuente_ms;
+        if (clasePorIntervalo(cota) === "fuera-de-clase") motivo ??= cota === null ? "sin-cota" : "fuente";
+        nueva = menosFina(nueva, clasePorIntervalo(cota));
       }
     }
     // §7 bis (0.4): sin dirección de comprobación no hay clase; tres comprobaciones seguidas fallidas tampoco.
     if (nueva !== "sin-ventana" && nueva !== "fuera-de-clase") {
-      if (!d.url_comprobacion) nueva = "fuera-de-clase";
+      if (!d.url_comprobacion) { nueva = "fuera-de-clase"; motivo = "sin-comprobacion"; }
       else {
         const ultimas = await filas<{ resultado: string }>(env.DB_DPM, "SELECT resultado FROM comprobaciones WHERE sistema = ? AND dato = ? ORDER BY instante DESC LIMIT ?", [d.sistema, d.dato, COMPROBACION_FALLAS]);
-        if (ultimas.length >= COMPROBACION_FALLAS && ultimas.every((u) => u.resultado !== "coincide")) nueva = "fuera-de-clase";
+        if (ultimas.length >= COMPROBACION_FALLAS && ultimas.every((u) => u.resultado !== "coincide")) { nueva = "fuera-de-clase"; motivo = "comprobacion"; }
       }
     }
     if (nueva !== d.clase) {
       cambios++;
       sentencias.push(env.DB_DPM.prepare("INSERT OR REPLACE INTO clases (sistema, dato, desde, clase, w_ms, ventana_hasta) VALUES (?, ?, ?, ?, ?, ?)").bind(d.sistema, d.dato, tIso, nueva, w, ventanaHasta));
-      sentencias.push(env.DB_DPM.prepare("UPDATE datos SET clase = ?, clase_desde = ?, w_ms = ?, ventana_hasta = ?, instante_evaluado = ?, evaluado_en = ? WHERE sistema = ? AND dato = ?").bind(nueva, tIso, w, ventanaHasta, tIso, ahoraIso, d.sistema, d.dato));
+      sentencias.push(env.DB_DPM.prepare("UPDATE datos SET clase = ?, clase_desde = ?, w_ms = ?, ventana_hasta = ?, instante_evaluado = ?, evaluado_en = ?, motivo = ?, cota_ms = ?, cadencia_ms = ? WHERE sistema = ? AND dato = ?").bind(nueva, tIso, w, ventanaHasta, tIso, ahoraIso, motivo, cota, cadencia, d.sistema, d.dato));
     } else {
-      sentencias.push(env.DB_DPM.prepare("UPDATE datos SET w_ms = ?, ventana_hasta = ?, instante_evaluado = ?, evaluado_en = ? WHERE sistema = ? AND dato = ?").bind(w, ventanaHasta, tIso, ahoraIso, d.sistema, d.dato));
+      sentencias.push(env.DB_DPM.prepare("UPDATE datos SET w_ms = ?, ventana_hasta = ?, instante_evaluado = ?, evaluado_en = ?, motivo = ?, cota_ms = ?, cadencia_ms = ? WHERE sistema = ? AND dato = ?").bind(w, ventanaHasta, tIso, ahoraIso, motivo, cota, cadencia, d.sistema, d.dato));
     }
   }
   if (sentencias.length) await env.DB_DPM.batch(sentencias);

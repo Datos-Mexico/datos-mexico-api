@@ -252,7 +252,7 @@ operador lo documenta y le pone nombre propio a ese agente (`ChatGPT-User`, `Cla
 | Dónde entra | En la API, `contarUso` (`src/uso/medio.ts`) anota después de responder, con la respuesta ya entregada. En el sitio, su propio Worker anota en la misma tabla. |
 | Rutas | `/api/v1/uso/asistentes` (cuántas, por asistente, por sitio y las rutas más leídas) y `/api/v1/uso/asistentes/serie` (hora por hora). Solo publican lo que la cuenta ya incluyó: lo mismo que se reportó al pulso. |
 
-**Personas** (los «usuarios DPM diarios» del protocolo, §7). Personas distintas que, en un día, recibieron un dato en clase: por consulta (ECOBICI) o por entrega en vivo (el clima, el tablero de vuelos, las aeronaves).
+**Personas** (las «personas atendidas» del protocolo, §7). Desde el protocolo 0.12.0: personas distintas que, en un día, abrieron una página del observatorio o recibieron un dato en vivo, por consulta (ECOBICI) o por entrega (el clima, el tablero de vuelos, las aeronaves). Hasta la 0.11.0 solo se contaba a quien recibió un dato en clase; lo que sigue describe esa regla en lo que toca a los días anteriores.
 
 | | |
 |---|---|

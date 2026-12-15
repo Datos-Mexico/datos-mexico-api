@@ -7,8 +7,8 @@ import { ErrorHttp } from "../lib/errores";
 import { RESP_401, RESP_403, SEGURIDAD, requiereAdmin } from "../lib/auth";
 import { RESP_429 } from "../lib/comun";
 import {
-  CLASES, type Clase, EN_CLASE, ESTADOS, FUENTE_TIPOS, GRACIA_MS, RESULTADOS_COMPROBACION, MAX_ATRASO_MS, MAX_ATRASO_USUARIOS_DIAS, MAX_RESUMENES, MINUTO_MS, MODOS, PROTOCOLO_URL, PROTOCOLO_VERSION, SLUG, type Sistema, VIAS,
-  e422, esFechaValida, fechaMx, iso, masFina, nuevaLlave, parseInstante, pisoMinuto, rangoUtcDeFechaMx, sha256hex, sistemaConLlave, sistemaPorId, slugRuta, sumarDias, validar, VENTANA_MS,
+  CLASES, type Clase, EN_CLASE, ESTADOS, FUENTE_TIPOS, GRACIA_MS, RESULTADOS_COMPROBACION, MAX_ATRASO_MS, MAX_ATRASO_USUARIOS_DIAS, MAX_RESUMENES, MINUTO_MS, MODOS, MOTIVOS, type Motivo, PROTOCOLO_LEMA, PROTOCOLO_NOMBRE, PROTOCOLO_URL, PROTOCOLO_VERSION, SLUG, type Sistema, VIAS,
+  cadenciaEnPalabras, e422, esFechaValida, fechaMx, iso, masFina, nuevaLlave, parseInstante, pisoMinuto, rangoUtcDeFechaMx, sha256hex, sistemaConLlave, sistemaPorId, slugRuta, sumarDias, validar, VENTANA_MS,
 } from "./comun";
 import { cicloPulso, comprobarCaraPublica, evaluarClases, evaluarEstados } from "./evaluacion";
 import { avisarFallas } from "./avisos";
@@ -23,11 +23,12 @@ const LLAVE = [{ LlaveDPM: [] }];
 const ok = (d: string, e: z.ZodTypeAny) => ({ "200": { description: d, ...contentJson(e) } });
 const CAMPOS_SISTEMA = "sistema, nombre, operador, url, estado, adhesion_declarada, llave_hash, creado_en";
 
-type DatoFila = { sistema: string; dato: string; nombre: string; fuente: string; reloj_fuente_ms: number | null; fuente_tipo: "calendario" | "evento"; latencia_fuente_ms: number | null; via: "consulta" | "entrega"; url_comprobacion: string | null; toma_url: string | null; modo: "servido" | "custodiado"; ultima_verificacion: string | null; clase: Clase; clase_desde: string | null; w_ms: number | null; ventana_hasta: string | null; instante_evaluado: string | null; evaluado_en: string | null; declarado_en: string };
+type DatoFila = { sistema: string; dato: string; nombre: string; fuente: string; reloj_fuente_ms: number | null; fuente_tipo: "calendario" | "evento"; latencia_fuente_ms: number | null; via: "consulta" | "entrega"; url_comprobacion: string | null; toma_url: string | null; modo: "servido" | "custodiado"; ultima_verificacion: string | null; clase: Clase; clase_desde: string | null; w_ms: number | null; ventana_hasta: string | null; instante_evaluado: string | null; evaluado_en: string | null; declarado_en: string; a_demanda: number | null; motivo: Motivo | null; cota_ms: number | null; cadencia_ms: number | null };
 const Comprobacion = z.object({ url: z.string().nullable(), ultima: z.object({ instante: z.string(), resultado: z.enum(RESULTADOS_COMPROBACION), detalle: z.string().nullable() }).nullable() });
 const Toma = z.object({ url: z.string() }).nullable().describe("0.7.0: la dirección pública donde cualquiera se conecta y recibe el dato. `null`: el dato no declaró una (por ejemplo, porque no es público).");
 const Ritmo = z.object({ por_segundo: z.number(), datos: z.number().int(), minutos: z.number().int() }).nullable().describe("0.7.0: cuántos datos por segundo trajo el dato mientras fluyó, en la misma hora sobre la que se calculó su clase: eventos de la fuente si la fuente es por evento, observaciones nuevas si es por calendario, entre los segundos de los minutos que reportaron. Solo resúmenes puntuales. Un dato se cuenta una vez, cuando entra; volver a entregarlo no lo vuelve a contar. `null`: sin ventana, o ningún minuto reportado en ella.");
-const DatoPublico = z.object({ sistema: z.string(), dato: z.string(), nombre: z.string(), fuente: z.string(), fuente_tipo: z.enum(FUENTE_TIPOS), via: z.enum(VIAS), modo: z.enum(MODOS), toma: Toma, ritmo: Ritmo, comprobacion: Comprobacion, relojes: z.object({ fuente_ms: z.number().int().nullable().describe("Fuente por calendario: periodo de publicación. Fuente por evento: latencia de entrega declarada (el pulso la eleva si observa una mayor)."), refresco_peor_intervalo_ms: z.number().int().nullable().describe("Vía de consulta: peor intervalo entre consultas de la última ventana. Vía de entrega: peor latencia del evento a la persona."), verificacion: z.string().nullable() }), clase: z.enum(CLASES), clase_desde: z.string().nullable(), ventana: z.object({ desde: z.string(), hasta: z.string(), vigente: z.boolean() }).nullable().describe("La hora sobre la que se calculó la clase. Vía de entrega (0.6.0): si en la hora vigente nadie recibió el dato, es la hora más reciente con entregas (sin límite de antigüedad; la clase se sostiene mientras la comprobación de cara pública siga coincidiendo), y `vigente` es falso."), instante_evaluado: z.string().nullable(), evaluado_en: z.string().nullable(), declarado_en: z.string() });
+const Cadencia = z.object({ ms: z.number().int(), texto: z.string() }).nullable().describe("0.12.0: la cadencia del dato, dicha en palabras, tenga clase o no. Vía de consulta: cada cuánto vuelve el sistema por él («cada 5 minutos»); si no volvió en la última hora, el mayor entre lo que lleva sin volver y lo que tardó la vez anterior. Consulta a demanda: el peor intervalo de una racha de consultas («cada 15 segundos, mientras alguien lo consulta»). Vía de entrega: lo que más tardó una entrega («llega en 7 segundos»). `null`: sin ventana.");
+const DatoPublico = z.object({ sistema: z.string(), dato: z.string(), nombre: z.string(), fuente: z.string(), fuente_tipo: z.enum(FUENTE_TIPOS), via: z.enum(VIAS), a_demanda: z.boolean().describe("0.12.0: vía de consulta a demanda. El dato se refresca solo mientras alguien lo consulta; sin consultas conserva la clase de su hora más reciente con una racha medida."), modo: z.enum(MODOS), toma: Toma, ritmo: Ritmo, cadencia: Cadencia, al_dia: z.boolean().nullable().describe("0.12.0: el sistema vuelve por el dato al menos tan seguido como su fuente lo publica o lo entrega: no agrega más retraso que el de la propia fuente. `null`: vía de entrega, sin ventana o fuente sin reloj declarado."), motivo: z.enum(MOTIVOS).nullable().describe("0.12.0: por qué el dato no está en clase. `refresco`: su cadencia pasa de un minuto, que no es una falla; `fuente`: su fuente publica o entrega más lento que un minuto; `sin-cota`: no declaró el reloj de su fuente; `sin-comprobacion`: no declaró dirección de comprobación; `comprobacion`: tres comprobaciones seguidas sin coincidir. `null`: en clase o sin ventana."), comprobacion: Comprobacion, relojes: z.object({ fuente_ms: z.number().int().nullable().describe("Fuente por calendario: periodo de publicación. Fuente por evento: latencia de entrega declarada (el pulso la eleva si observa una mayor)."), refresco_peor_intervalo_ms: z.number().int().nullable().describe("Vía de consulta: peor intervalo entre consultas de la última ventana. Vía de entrega: peor latencia del evento a la persona."), verificacion: z.string().nullable() }), clase: z.enum(CLASES), clase_desde: z.string().nullable(), ventana: z.object({ desde: z.string(), hasta: z.string(), vigente: z.boolean() }).nullable().describe("La hora sobre la que se calculó la clase. Vía de entrega (0.6.0): si en la hora vigente nadie recibió el dato, es la hora más reciente con entregas (sin límite de antigüedad; la clase se sostiene mientras la comprobación de cara pública siga coincidiendo), y `vigente` es falso."), instante_evaluado: z.string().nullable(), evaluado_en: z.string().nullable(), declarado_en: z.string() });
 type UltimaComprobacion = { instante: string; resultado: "coincide" | "no-coincide" | "sin-respuesta"; detalle: string | null };
 async function ultimaComprobacion(c: AppContext, sistema: string, dato: string): Promise<UltimaComprobacion | null> { return fila<UltimaComprobacion>(c.env.DB_DPM, "SELECT instante, resultado, detalle FROM comprobaciones WHERE sistema = ? AND dato = ? ORDER BY instante DESC LIMIT 1", [sistema, dato]); }
 type RitmoDeDato = { por_segundo: number; datos: number; minutos: number };
@@ -50,7 +51,18 @@ async function ritmoDe(c: AppContext, d: DatoFila): Promise<RitmoDeDato | null> 
   const datos = r.n ?? 0;
   return { por_segundo: Math.round((datos / (r.minutos * 60)) * 10_000) / 10_000, datos, minutos: r.minutos };
 }
-const datoPublico = (d: DatoFila, ultima: UltimaComprobacion | null = null, ritmo: RitmoDeDato | null = null) => ({ sistema: d.sistema, dato: d.dato, nombre: d.nombre, fuente: d.fuente, fuente_tipo: d.fuente_tipo ?? "calendario", via: d.via ?? "consulta", modo: d.modo, toma: d.toma_url ? { url: d.toma_url } : null, ritmo, comprobacion: { url: d.url_comprobacion ?? null, ultima }, relojes: { fuente_ms: (d.fuente_tipo ?? "calendario") === "evento" ? d.latencia_fuente_ms : d.reloj_fuente_ms, refresco_peor_intervalo_ms: d.w_ms, verificacion: d.ultima_verificacion }, clase: d.clase, clase_desde: d.clase_desde, ventana: ventanaDe(d), instante_evaluado: d.instante_evaluado, evaluado_en: d.evaluado_en, declarado_en: d.declarado_en });
+const datoPublico = (d: DatoFila, ultima: UltimaComprobacion | null = null, ritmo: RitmoDeDato | null = null) => ({ sistema: d.sistema, dato: d.dato, nombre: d.nombre, fuente: d.fuente, fuente_tipo: d.fuente_tipo ?? "calendario", via: d.via ?? "consulta", a_demanda: !!d.a_demanda, modo: d.modo, toma: d.toma_url ? { url: d.toma_url } : null, ritmo, cadencia: cadenciaDe(d), al_dia: alDia(d), motivo: d.clase === "fuera-de-clase" ? (d.motivo ?? null) : null, comprobacion: { url: d.url_comprobacion ?? null, ultima }, relojes: { fuente_ms: (d.fuente_tipo ?? "calendario") === "evento" ? d.latencia_fuente_ms : d.reloj_fuente_ms, refresco_peor_intervalo_ms: d.w_ms, verificacion: d.ultima_verificacion }, clase: d.clase, clase_desde: d.clase_desde, ventana: ventanaDe(d), instante_evaluado: d.instante_evaluado, evaluado_en: d.evaluado_en, declarado_en: d.declarado_en });
+/** 0.12.0: la cadencia en palabras. Sale de lo que la evaluación midió; un dato evaluado antes de la 0.12.0 usa su peor intervalo. */
+function cadenciaDe(d: DatoFila): { ms: number; texto: string } | null {
+  const ms = d.cadencia_ms ?? d.w_ms;
+  if (ms === null || ms === undefined || d.clase === "sin-ventana") return null;
+  return { ms, texto: cadenciaEnPalabras(ms, d.via ?? "consulta", !!d.a_demanda) };
+}
+/** 0.12.0: al día con su fuente. Solo en la vía de consulta: en la de entrega la latencia ya va de la fuente a la persona. */
+function alDia(d: DatoFila): boolean | null {
+  if ((d.via ?? "consulta") !== "consulta" || d.clase === "sin-ventana" || d.cadencia_ms === null || d.cadencia_ms === undefined || d.cota_ms === null || d.cota_ms === undefined) return null;
+  return d.cadencia_ms <= d.cota_ms;
+}
 function ventanaDe(d: DatoFila): { desde: string; hasta: string; vigente: boolean } | null {
   const hasta = d.ventana_hasta ?? d.instante_evaluado;
   if (!hasta || d.clase === "sin-ventana") return null;
@@ -82,58 +94,59 @@ async function diasReportados7(c: AppContext, sistema: string): Promise<number> 
 }
 const sistemaPublico = async (c: AppContext, s: Sistema) => ({ sistema: s.sistema, nombre: s.nombre, operador: s.operador, url: s.url, estado: s.estado, adhesion_declarada: s.adhesion_declarada, estado_desde: await estadoDesde(c, s.sistema), ultimo_reporte: (await fila<{ t: string | null }>(c.env.DB_DPM, "SELECT MAX(recibido) AS t FROM resumenes WHERE sistema = ?", [s.sistema]))?.t ?? null, dias_reportados_7: await diasReportados7(c, s.sistema), datos: await datosPublicos(c, s.sistema) });
 
-/** ¿Tuvo el dato alguna clase DPM/DPS/DPMS en algún instante de [inicio, fin)? Se lee del historial de clases. */
-async function enClaseDurante(c: AppContext, sistema: string, dato: string, inicio: string, fin: string): Promise<boolean> {
-  const r = await fila<{ n: number }>(c.env.DB_DPM,
-    `SELECT COUNT(*) AS n FROM clases k WHERE k.sistema = ? AND k.dato = ? AND k.clase IN ('DPM','DPS','DPMS') AND k.desde < ?
-       AND COALESCE((SELECT MIN(k2.desde) FROM clases k2 WHERE k2.sistema = k.sistema AND k2.dato = k.dato AND k2.desde > k.desde), '9999-12-31T00:00:00.000Z') > ?`, [sistema, dato, fin, inicio]);
-  return (r?.n ?? 0) > 0;
-}
-
 // ------------------------------------------------------------------ lecturas públicas (§9)
+
+/** Lo que cuenta de un minuto, con la misma regla del ritmo (§8, 0.7.0): los eventos de la fuente, si los reportó, o sus observaciones nuevas. */
+const CUENTA_DEL_MINUTO = "CASE WHEN COALESCE(eventos, 0) > 0 THEN eventos ELSE observaciones END";
 
 export class DpmEstado extends OpenAPIRoute {
   schema = {
-    tags: TAG, operationId: "dpm_estado", summary: "Estado del pulso: sistemas, clases vigentes, caudal y usuarios DPM diarios",
-    description: "La única fuente autorizada de las cifras del Protocolo DPM. Sistemas adheridos con su estado, cada dato con su clase vigente (calculada por reloj al cierre de cada minuto, con cinco minutos de gracia), los dos caudales con su ventana (nunca sumados) y los usuarios DPM diarios del último día completo, sumados por sistema. Solo los sistemas con adhesión verificada aportan a las cifras.",
-    responses: { ...ok("Estado del pulso.", z.object({ protocolo: z.object({ nombre: z.string(), version: z.string(), url: z.string() }), calculado_en: z.string(), instante_evaluado: z.string().nullable(), sistemas: z.array(SistemaPublico), caudal: z.object({ refresco: z.object({ observaciones_por_minuto: z.number().nullable(), observaciones: z.number().int(), ventana: z.string(), desde: z.string(), hasta: z.string() }), ingesta: z.object({ observaciones_por_minuto: z.number().nullable(), observaciones: z.number().int(), ventana: z.string(), desde: z.string(), hasta: z.string() }), nota: z.string() }), usuarios_dpm_diarios: z.object({ fecha: z.string(), total: z.number().int().nullable(), por_sistema: z.array(z.object({ sistema: z.string(), usuarios_distintos: z.number().int(), metodo: z.string(), cuenta: z.boolean(), motivo: z.string().nullable() })), leyenda: z.string() }), regla: z.string() })), ...RESP_429 },
+    tags: TAG, operationId: "dpm_estado", summary: "Estado del pulso: sistemas, clases vigentes, personas, latido y caudal",
+    description: "De aquí sale toda cifra del Protocolo DPM. Sistemas adheridos con su estado; cada dato con su clase vigente (calculada por reloj al cierre de cada minuto, con cinco minutos de gracia), su cadencia en palabras y si está al día con su fuente; las personas atendidas el último día completo, sumadas por sistema; el latido (datos por segundo en la última hora, separando lo medido de lo emitido o calculado) y los dos caudales con su ventana (nunca sumados). Desde la 0.12.0 cuentan todos los sistemas adheridos desde su primer reporte; cada cifra dice además cuánto viene de sistemas con adhesión verificada.",
+    responses: { ...ok("Estado del pulso.", z.object({
+      protocolo: z.object({ nombre: z.string(), lema: z.string(), version: z.string(), url: z.string() }), calculado_en: z.string(), instante_evaluado: z.string().nullable(), sistemas: z.array(SistemaPublico),
+      personas: z.object({ fecha: z.string(), total: z.number().int().nullable(), de_sistemas_verificados: z.number().int(), por_sistema: z.array(z.object({ sistema: z.string(), personas: z.number().int(), metodo: z.string(), adhesion: z.enum(ESTADOS) })), leyenda: z.string() }).describe("0.12.0: personas distintas que recibieron al menos un dato de cada sistema el último día completo (America/Mexico_City). Las cuenta cada sistema, con el método que declara y sin identificar a nadie. Cuentan todos los sistemas adheridos que reportaron ese día."),
+      latido: z.object({ por_segundo: z.number(), medidos_por_segundo: z.number(), emitidos_o_calculados_por_segundo: z.number(), datos: z.number().int(), desde: z.string(), hasta: z.string(), nota: z.string() }).nullable().describe("0.12.0: datos por segundo que trajeron todos los sistemas en la última hora evaluada, con la regla del ritmo. Lo medido va aparte de lo emitido, calculado o simulado, que no es medición nueva."),
+      caudal: z.object({ refresco: z.object({ observaciones_por_minuto: z.number().nullable(), observaciones: z.number().int(), de_sistemas_verificados: z.number().int(), ventana: z.string(), desde: z.string(), hasta: z.string() }), ingesta: z.object({ observaciones_por_minuto: z.number().nullable(), observaciones: z.number().int(), de_sistemas_verificados: z.number().int(), ventana: z.string(), desde: z.string(), hasta: z.string() }), nota: z.string() }),
+      usuarios_dpm_diarios: z.object({ fecha: z.string(), total: z.number().int().nullable(), por_sistema: z.array(z.object({ sistema: z.string(), usuarios_distintos: z.number().int(), metodo: z.string(), cuenta: z.boolean(), motivo: z.string().nullable() })), leyenda: z.string() }).describe("Se conserva para quien ya la lee. Desde la 0.12.0 dice lo mismo que `personas`."),
+      regla: z.string() })), ...RESP_429 },
   };
   async handle(c: AppContext) {
     const ahora = new Date();
     const sistemas = await filas<Sistema>(c.env.DB_DPM, `SELECT ${CAMPOS_SISTEMA} FROM sistemas ORDER BY adhesion_declarada, sistema`);
     const publicos = []; for (const s of sistemas) publicos.push(await sistemaPublico(c, s));
     const instante_evaluado = (await fila<{ t: string | null }>(c.env.DB_DPM, "SELECT MAX(instante_evaluado) AS t FROM datos"))?.t ?? null;
-    // §8 caudal de refresco: observaciones custodiadas con verificación, de sistemas verificados, últimas 24 h, entre 1,440.
+    // §8 caudal de refresco: observaciones custodiadas con verificación, de todos los sistemas adheridos (0.12.0), últimas 24 h, entre 1,440.
     const hace24h = iso(ahora.getTime() - 24 * 60 * MINUTO_MS), hace30d = iso(ahora.getTime() - 30 * 24 * 60 * MINUTO_MS);
-    const refresco = (await fila<{ n: number | null }>(c.env.DB_DPM, "SELECT SUM(r.observaciones) AS n FROM resumenes r JOIN datos d ON d.sistema = r.sistema AND d.dato = r.dato JOIN sistemas s ON s.sistema = r.sistema WHERE s.estado = 'verificada' AND d.modo = 'custodiado' AND d.ultima_verificacion IS NOT NULL AND r.minuto >= ?", [hace24h]))?.n ?? 0;
-    const ingesta = (await fila<{ n: number | null }>(c.env.DB_DPM, "SELECT SUM(i.observaciones) AS n FROM ingestas i JOIN sistemas s ON s.sistema = i.sistema WHERE s.estado = 'verificada' AND i.verificacion_metodo IS NOT NULL AND i.fin >= ?", [hace30d]))?.n ?? 0;
-    const hayVerificados = sistemas.some((s) => s.estado === "verificada");
+    const refresco = await fila<{ n: number | null; v: number | null }>(c.env.DB_DPM, "SELECT SUM(r.observaciones) AS n, SUM(CASE WHEN s.estado = 'verificada' THEN r.observaciones ELSE 0 END) AS v FROM resumenes r JOIN datos d ON d.sistema = r.sistema AND d.dato = r.dato JOIN sistemas s ON s.sistema = r.sistema WHERE d.modo = 'custodiado' AND d.ultima_verificacion IS NOT NULL AND r.minuto >= ?", [hace24h]);
+    const ingesta = await fila<{ n: number | null; v: number | null }>(c.env.DB_DPM, "SELECT SUM(i.observaciones) AS n, SUM(CASE WHEN s.estado = 'verificada' THEN i.observaciones ELSE 0 END) AS v FROM ingestas i JOIN sistemas s ON s.sistema = i.sistema WHERE i.verificacion_metodo IS NOT NULL AND i.fin >= ?", [hace30d]);
+    const haySistemas = sistemas.length > 0;
     const redondeo = (x: number) => Math.round(x * 100) / 100;
-    // §8 usuarios DPM diarios del último día completo en America/Mexico_City.
-    const fecha = sumarDias(fechaMx(ahora), -1); const { inicio, fin } = rangoUtcDeFechaMx(fecha);
-    const reportes = await filas<{ sistema: string; usuarios_distintos: number; metodo: string; datos: string; estado: string }>(c.env.DB_DPM, "SELECT u.sistema, u.usuarios_distintos, u.metodo, u.datos, s.estado FROM usuarios_dia u JOIN sistemas s ON s.sistema = u.sistema WHERE u.fecha = ? ORDER BY u.sistema", [fecha]);
-    const por_sistema = []; let total: number | null = hayVerificados ? 0 : null;
-    for (const r of reportes) {
-      let cuenta = false; let motivo: string | null = null;
-      if (r.estado !== "verificada") motivo = "sistema sin adhesión verificada";
-      else {
-        const datos: string[] = JSON.parse(r.datos);
-        for (const d of datos) if (await enClaseDurante(c, r.sistema, d, iso(inicio), iso(fin))) { cuenta = true; break; }
-        if (!cuenta) motivo = "ninguno de los datos reportados tuvo clase ese día";
-      }
-      if (cuenta) total = (total ?? 0) + r.usuarios_distintos;
-      por_sistema.push({ sistema: r.sistema, usuarios_distintos: r.usuarios_distintos, metodo: r.metodo, cuenta, motivo });
+    // §8 personas atendidas el último día completo en America/Mexico_City (0.12.0): todos los sistemas que reportaron ese día.
+    const fecha = sumarDias(fechaMx(ahora), -1);
+    const reportes = await filas<{ sistema: string; usuarios_distintos: number; metodo: string; estado: "declarada" | "verificada" }>(c.env.DB_DPM, "SELECT u.sistema, u.usuarios_distintos, u.metodo, s.estado FROM usuarios_dia u JOIN sistemas s ON s.sistema = u.sistema WHERE u.fecha = ? ORDER BY u.sistema", [fecha]);
+    const total = reportes.length ? reportes.reduce((n, r) => n + r.usuarios_distintos, 0) : null;
+    const deVerificados = reportes.filter((r) => r.estado === "verificada").reduce((n, r) => n + r.usuarios_distintos, 0);
+    // §8 latido (0.12.0): lo que trajeron todos los sistemas en la última hora evaluada, con la regla del ritmo, entre 3,600.
+    let latido = null;
+    if (instante_evaluado) {
+      const desde = iso(Date.parse(instante_evaluado) - VENTANA_MS);
+      const l = await fila<{ n: number | null; e: number | null }>(c.env.DB_DPM, `SELECT SUM(${CUENTA_DEL_MINUTO}) AS n, SUM(CASE WHEN observaciones = 0 AND COALESCE(eventos, 0) > 0 THEN eventos ELSE 0 END) AS e FROM resumenes INDEXED BY resumenes_minuto WHERE minuto >= ? AND minuto < ? AND puntual = 1`, [desde, instante_evaluado]);
+      const datos = l?.n ?? 0, emitidos = l?.e ?? 0, porSegundo = (x: number) => Math.round((x / 3600) * 10_000) / 10_000;
+      latido = { por_segundo: porSegundo(datos), medidos_por_segundo: porSegundo(datos - emitidos), emitidos_o_calculados_por_segundo: porSegundo(emitidos), datos, desde, hasta: instante_evaluado, nota: "Datos por segundo de todos los sistemas en la última hora evaluada. Lo emitido, calculado o simulado no es medición nueva: va aparte y nunca entra al caudal." };
     }
     return {
-      protocolo: { nombre: "Protocolo DPM · Datos Por Minuto", version: PROTOCOLO_VERSION, url: PROTOCOLO_URL },
+      protocolo: { nombre: PROTOCOLO_NOMBRE, lema: PROTOCOLO_LEMA, version: PROTOCOLO_VERSION, url: PROTOCOLO_URL },
       calculado_en: iso(ahora), instante_evaluado, sistemas: publicos,
+      personas: { fecha, total, de_sistemas_verificados: deVerificados, por_sistema: reportes.map((r) => ({ sistema: r.sistema, personas: r.usuarios_distintos, metodo: r.metodo, adhesion: r.estado })), leyenda: "Personas distintas que recibieron al menos un dato de cada sistema ese día. Las cuenta cada sistema, con el método que declara y sin identificar a nadie. Sumadas por sistema: quien usa dos sistemas cuenta dos veces." },
+      latido,
       caudal: {
-        refresco: { observaciones_por_minuto: hayVerificados ? redondeo(refresco / 1440) : null, observaciones: refresco, ventana: "últimas 24 horas", desde: hace24h, hasta: iso(ahora) },
-        ingesta: { observaciones_por_minuto: hayVerificados ? redondeo(ingesta / (30 * 1440)) : null, observaciones: ingesta, ventana: "últimos 30 días", desde: hace30d, hasta: iso(ahora) },
-        nota: "Dos renglones separados que nunca se suman. Solo observaciones custodiadas y verificadas de sistemas con adhesión verificada.",
+        refresco: { observaciones_por_minuto: haySistemas ? redondeo((refresco?.n ?? 0) / 1440) : null, observaciones: refresco?.n ?? 0, de_sistemas_verificados: refresco?.v ?? 0, ventana: "últimas 24 horas", desde: hace24h, hasta: iso(ahora) },
+        ingesta: { observaciones_por_minuto: haySistemas ? redondeo((ingesta?.n ?? 0) / (30 * 1440)) : null, observaciones: ingesta?.n ?? 0, de_sistemas_verificados: ingesta?.v ?? 0, ventana: "últimos 30 días", desde: hace30d, hasta: iso(ahora) },
+        nota: "Dos renglones separados que nunca se suman. Observaciones custodiadas y verificadas de todos los sistemas adheridos; `de_sistemas_verificados` dice cuántas vienen de los que ya tienen adhesión verificada.",
       },
-      usuarios_dpm_diarios: { fecha, total, por_sistema, leyenda: "Sumados por sistema: una persona que usa dos sistemas adheridos cuenta dos veces. Solo cuentan los sistemas verificados que tuvieron al menos un dato en clase ese día." },
-      regla: "Ninguna cifra del Protocolo DPM se enuncia en público si no la produjo este pulso. Un valor null significa que aún no hay cifra que decir.",
+      usuarios_dpm_diarios: { fecha, total, por_sistema: reportes.map((r) => ({ sistema: r.sistema, usuarios_distintos: r.usuarios_distintos, metodo: r.metodo, cuenta: true, motivo: null })), leyenda: "Dice lo mismo que `personas`. Sumados por sistema: una persona que usa dos sistemas adheridos cuenta dos veces." },
+      regla: "Toda cifra del Protocolo DPM sale de este pulso, y cada una dice cómo se midió. Un valor null significa que aún no hay cifra que decir.",
     };
   }
 }
@@ -151,12 +164,12 @@ export class DpmDato extends OpenAPIRoute {
   async handle(c: AppContext) { const d = await datoPorId(c, slugRuta(c.req.param("sistema"), "sistema"), slugRuta(c.req.param("dato"), "dato")); return datoPublico(d, await ultimaComprobacion(c, d.sistema, d.dato), await ritmoDe(c, d)); }
 }
 export class DpmDatoHistorial extends OpenAPIRoute {
-  schema = { tags: TAG, operationId: "dpm_dato_historial", summary: "Historial de clases de un dato (no se edita) y versiones de su catálogo", request: { params: z.object({ sistema: z.string(), dato: z.string() }) }, responses: { ...ok("Historial.", z.object({ sistema: z.string(), dato: z.string(), clases: z.array(z.object({ desde: z.string(), clase: z.enum(CLASES), w_ms: z.number().int().nullable(), ventana_hasta: z.string().nullable() })), catalogo: z.array(z.object({ desde: z.string(), nombre: z.string(), fuente: z.string(), reloj_fuente_ms: z.number().int().nullable(), fuente_tipo: z.enum(FUENTE_TIPOS), latencia_fuente_ms: z.number().int().nullable(), via: z.enum(VIAS), modo: z.enum(MODOS), ultima_verificacion: z.string().nullable(), nota: z.string().nullable() })) })), ...RESP_404, ...RESP_422, ...RESP_429 } };
+  schema = { tags: TAG, operationId: "dpm_dato_historial", summary: "Historial de clases de un dato (no se edita) y versiones de su catálogo", request: { params: z.object({ sistema: z.string(), dato: z.string() }) }, responses: { ...ok("Historial.", z.object({ sistema: z.string(), dato: z.string(), clases: z.array(z.object({ desde: z.string(), clase: z.enum(CLASES), w_ms: z.number().int().nullable(), ventana_hasta: z.string().nullable() })), catalogo: z.array(z.object({ desde: z.string(), nombre: z.string(), fuente: z.string(), reloj_fuente_ms: z.number().int().nullable(), fuente_tipo: z.enum(FUENTE_TIPOS), latencia_fuente_ms: z.number().int().nullable(), via: z.enum(VIAS), a_demanda: z.boolean(), modo: z.enum(MODOS), ultima_verificacion: z.string().nullable(), nota: z.string().nullable() })) })), ...RESP_404, ...RESP_422, ...RESP_429 } };
   async handle(c: AppContext) {
     const d = await datoPorId(c, slugRuta(c.req.param("sistema"), "sistema"), slugRuta(c.req.param("dato"), "dato"));
     const clases = await filas<{ desde: string; clase: Clase; w_ms: number | null; ventana_hasta: string | null }>(c.env.DB_DPM, "SELECT desde, clase, w_ms, ventana_hasta FROM clases WHERE sistema = ? AND dato = ? ORDER BY desde", [d.sistema, d.dato]);
-    const catalogo = await filas<{ desde: string; nombre: string; fuente: string; reloj_fuente_ms: number | null; fuente_tipo: "calendario" | "evento"; latencia_fuente_ms: number | null; via: "consulta" | "entrega"; modo: "servido" | "custodiado"; ultima_verificacion: string | null; nota: string | null }>(c.env.DB_DPM, "SELECT desde, nombre, fuente, reloj_fuente_ms, fuente_tipo, latencia_fuente_ms, via, modo, ultima_verificacion, nota FROM datos_historial WHERE sistema = ? AND dato = ? ORDER BY desde", [d.sistema, d.dato]);
-    return { sistema: d.sistema, dato: d.dato, clases, catalogo };
+    const catalogo = await filas<{ desde: string; nombre: string; fuente: string; reloj_fuente_ms: number | null; fuente_tipo: "calendario" | "evento"; latencia_fuente_ms: number | null; via: "consulta" | "entrega"; a_demanda: number | null; modo: "servido" | "custodiado"; ultima_verificacion: string | null; nota: string | null }>(c.env.DB_DPM, "SELECT desde, nombre, fuente, reloj_fuente_ms, fuente_tipo, latencia_fuente_ms, via, a_demanda, modo, ultima_verificacion, nota FROM datos_historial WHERE sistema = ? AND dato = ? ORDER BY desde", [d.sistema, d.dato]);
+    return { sistema: d.sistema, dato: d.dato, clases, catalogo: catalogo.map((k) => ({ ...k, a_demanda: !!k.a_demanda })) };
   }
 }
 export class DpmTomas extends OpenAPIRoute {
@@ -177,8 +190,6 @@ export class DpmTomas extends OpenAPIRoute {
     return { calculado_en: iso(new Date()), tomas, sin_toma: datos.length - tomas.length };
   }
 }
-/** Lo que cuenta de un minuto, con la misma regla del ritmo (§8, 0.7.0): los eventos de la fuente, si los reportó, o sus observaciones nuevas. */
-const CUENTA_DEL_MINUTO = "CASE WHEN COALESCE(eventos, 0) > 0 THEN eventos ELSE observaciones END";
 const SERIE_MINUTOS = 15, SERIE_HORAS = 24, SERIE_CACHE_S = 20;
 const DeLaSerie = z.object({ sistema: z.string(), dato: z.string() });
 
@@ -238,10 +249,10 @@ export class DpmSerie extends OpenAPIRoute {
 
 export class DpmUsuariosLectura extends OpenAPIRoute {
   schema = {
-    tags: TAG, operationId: "dpm_usuarios", summary: "Usuarios DPM diarios por fecha y por sistema",
-    description: "Reportes de usuarios distintos por día (America/Mexico_City) con su método de conteo. `desde` y `hasta` en AAAA-MM-DD; por omisión, los últimos 30 días completos. La columna `cuenta` dice si ese reporte entra en la cifra pública (sistema verificado con al menos un dato en clase ese día).",
+    tags: TAG, operationId: "dpm_usuarios", summary: "Personas atendidas por fecha y por sistema",
+    description: "Reportes de personas distintas por día (America/Mexico_City) con su método de conteo. `desde` y `hasta` en AAAA-MM-DD; por omisión, los últimos 30 días completos. Desde la 0.12.0 cuentan todos los sistemas adheridos que reportaron ese día; `adhesion` dice el estado del sistema al leer y `cuenta` se conserva, siempre verdadera, para quien ya la lee.",
     request: { query: z.object({ desde: z.string().optional(), hasta: z.string().optional() }) },
-    responses: { ...ok("Usuarios por día.", z.object({ desde: z.string(), hasta: z.string(), dias: z.array(z.object({ fecha: z.string(), total: z.number().int(), por_sistema: z.array(z.object({ sistema: z.string(), usuarios_distintos: z.number().int(), metodo: z.string(), cuenta: z.boolean() })) })), leyenda: z.string() })), ...RESP_422, ...RESP_429 },
+    responses: { ...ok("Usuarios por día.", z.object({ desde: z.string(), hasta: z.string(), dias: z.array(z.object({ fecha: z.string(), total: z.number().int(), por_sistema: z.array(z.object({ sistema: z.string(), usuarios_distintos: z.number().int(), metodo: z.string(), adhesion: z.enum(ESTADOS), cuenta: z.boolean() })) })), leyenda: z.string() })), ...RESP_422, ...RESP_429 },
   };
   async handle(c: AppContext) {
     const ayer = sumarDias(fechaMx(new Date()), -1);
@@ -250,25 +261,23 @@ export class DpmUsuariosLectura extends OpenAPIRoute {
     if (!esFechaValida(hasta)) throw e422(["query", "hasta"], "Fecha inválida (AAAA-MM-DD)", hasta);
     if (desde > hasta) throw e422(["query", "desde"], "desde no puede ser posterior a hasta", desde);
     if (sumarDias(desde, 366) <= hasta) throw e422(["query", "hasta"], "El rango no puede exceder 366 días", hasta);
-    const reportes = await filas<{ sistema: string; fecha: string; usuarios_distintos: number; metodo: string; datos: string; estado: string }>(c.env.DB_DPM, "SELECT u.sistema, u.fecha, u.usuarios_distintos, u.metodo, u.datos, s.estado FROM usuarios_dia u JOIN sistemas s ON s.sistema = u.sistema WHERE u.fecha >= ? AND u.fecha <= ? ORDER BY u.fecha, u.sistema", [desde, hasta]);
-    const porFecha = new Map<string, { fecha: string; total: number; por_sistema: { sistema: string; usuarios_distintos: number; metodo: string; cuenta: boolean }[] }>();
+    const reportes = await filas<{ sistema: string; fecha: string; usuarios_distintos: number; metodo: string; estado: "declarada" | "verificada" }>(c.env.DB_DPM, "SELECT u.sistema, u.fecha, u.usuarios_distintos, u.metodo, s.estado FROM usuarios_dia u JOIN sistemas s ON s.sistema = u.sistema WHERE u.fecha >= ? AND u.fecha <= ? ORDER BY u.fecha, u.sistema", [desde, hasta]);
+    const porFecha = new Map<string, { fecha: string; total: number; por_sistema: { sistema: string; usuarios_distintos: number; metodo: string; adhesion: "declarada" | "verificada"; cuenta: boolean }[] }>();
     for (const r of reportes) {
       const dia = porFecha.get(r.fecha) ?? { fecha: r.fecha, total: 0, por_sistema: [] }; porFecha.set(r.fecha, dia);
-      let cuenta = false;
-      if (r.estado === "verificada") { const { inicio, fin } = rangoUtcDeFechaMx(r.fecha); for (const d of JSON.parse(r.datos) as string[]) if (await enClaseDurante(c, r.sistema, d, iso(inicio), iso(fin))) { cuenta = true; break; } }
-      if (cuenta) dia.total += r.usuarios_distintos;
-      dia.por_sistema.push({ sistema: r.sistema, usuarios_distintos: r.usuarios_distintos, metodo: r.metodo, cuenta });
+      dia.total += r.usuarios_distintos;
+      dia.por_sistema.push({ sistema: r.sistema, usuarios_distintos: r.usuarios_distintos, metodo: r.metodo, adhesion: r.estado, cuenta: true });
     }
-    return { desde, hasta, dias: [...porFecha.values()], leyenda: "Sumados por sistema: una persona que usa dos sistemas adheridos cuenta dos veces." };
+    return { desde, hasta, dias: [...porFecha.values()], leyenda: "Personas distintas que recibieron al menos un dato de cada sistema ese día. Sumadas por sistema: quien usa dos sistemas adheridos cuenta dos veces." };
   }
 }
 export class DpmInsignia extends OpenAPIRoute {
-  schema = { tags: TAG, operationId: "dpm_insignia", summary: "La insignia viva de un sistema (SVG)", description: "`/dpm/v1/insignia/{sistema}.svg`. Muestra el estado de adhesión y, si el sistema está verificado y tiene datos en clase, la clase más fina vigente. Cambia sola en el minuto siguiente a cada evaluación.", request: { params: z.object({ archivo: z.string().describe("<sistema>.svg") }), query: z.object({ estilo: z.enum(["completa", "minima"]).optional().describe("`minima`: un punto y «Protocolo DPM», sin fondo, para pies de página sobrios; dice lo mismo que la completa."), tono: z.enum(["claro", "oscuro"]).optional().describe("Solo con `estilo=minima`: `oscuro` para fondos oscuros.") }) }, responses: { "200": { description: "SVG de la insignia.", content: { "image/svg+xml": { schema: z.string() } } }, ...RESP_404, ...RESP_422, ...RESP_429 } };
+  schema = { tags: TAG, operationId: "dpm_insignia", summary: "La insignia viva de un sistema (SVG)", description: "`/dpm/v1/insignia/{sistema}.svg`. Muestra la clase más fina vigente del sistema, desde que el pulso la confirma (0.12.0), o su estado de adhesión si no tiene datos en clase. Cambia sola en el minuto siguiente a cada evaluación.", request: { params: z.object({ archivo: z.string().describe("<sistema>.svg") }), query: z.object({ estilo: z.enum(["completa", "minima"]).optional().describe("`minima`: un punto y «Protocolo DPM», sin fondo, para pies de página sobrios; dice lo mismo que la completa."), tono: z.enum(["claro", "oscuro"]).optional().describe("Solo con `estilo=minima`: `oscuro` para fondos oscuros.") }) }, responses: { "200": { description: "SVG de la insignia.", content: { "image/svg+xml": { schema: z.string() } } }, ...RESP_404, ...RESP_422, ...RESP_429 } };
   async handle(c: AppContext) {
     const archivo = c.req.param("archivo") ?? "";
     if (!archivo.endsWith(".svg")) throw new ErrorHttp(404, "la insignia se sirve como <sistema>.svg");
     const s = await sistemaPorId(c, slugRuta(archivo.slice(0, -4), "sistema"));
-    const clase = s.estado === "verificada" ? masFina((await datosDe(c, s.sistema)).map((d) => d.clase)) : null;
+    const clase = masFina((await datosDe(c, s.sistema)).map((d) => d.clase));
     const svg = c.req.query("estilo") === "minima" ? svgInsigniaMinima(s.estado, clase, c.req.query("tono") === "oscuro" ? "oscuro" : "claro") : svgInsignia(textoInsignia(s.estado, clase), s.estado, clase);
     return new Response(svg, { headers: { "content-type": "image/svg+xml; charset=utf-8", "cache-control": "public, max-age=60" } });
   }
@@ -276,11 +285,11 @@ export class DpmInsignia extends OpenAPIRoute {
 
 // ------------------------------------------------------------------ reportes de los sistemas (§3-§6)
 
-const Declaracion = z.object({ nombre: z.string().min(1).max(200), fuente: z.string().min(1).max(200), fuente_tipo: z.enum(FUENTE_TIPOS).default("calendario").optional(), reloj_fuente_ms: z.number().int().min(0).nullable().optional(), latencia_fuente_ms: z.number().int().min(0).nullable().optional(), via: z.enum(VIAS).default("consulta").optional(), url_comprobacion: z.string().url().max(500).regex(/^https:\/\//, "la dirección de comprobación debe ser https").nullable().optional(), toma_url: z.string().url().max(500).regex(/^(https|wss):\/\//, "la toma debe ser una dirección https o wss").nullable().optional(), modo: z.enum(MODOS), ultima_verificacion: z.string().nullable().optional() });
+const Declaracion = z.object({ nombre: z.string().min(1).max(200), fuente: z.string().min(1).max(200), fuente_tipo: z.enum(FUENTE_TIPOS).default("calendario").optional(), reloj_fuente_ms: z.number().int().min(0).nullable().optional(), latencia_fuente_ms: z.number().int().min(0).nullable().optional(), via: z.enum(VIAS).default("consulta").optional(), url_comprobacion: z.string().url().max(500).regex(/^https:\/\//, "la dirección de comprobación debe ser https").nullable().optional(), toma_url: z.string().url().max(500).regex(/^(https|wss):\/\//, "la toma debe ser una dirección https o wss").nullable().optional(), a_demanda: z.boolean().optional(), modo: z.enum(MODOS), ultima_verificacion: z.string().nullable().optional() });
 export class DpmDatoDeclarar extends OpenAPIRoute {
   schema = {
     tags: TAG, operationId: "dpm_dato_declarar", summary: "Declarar o actualizar un dato en el catálogo (llave del sistema)", security: LLAVE,
-    description: "§3. `fuente_tipo` `calendario` (por omisión): `reloj_fuente_ms` es la cota, el periodo con el que la fuente publica; `null` deja al dato fuera de clase. `fuente_tipo` `evento`: `latencia_fuente_ms` es la latencia de entrega declarada del evento al sistema, cota cuando la ventana no tiene eventos; el pulso la eleva si observa una mayor y una redeclaración no puede bajarla por debajo de la peor observada en los últimos siete días; `null` deja al dato fuera de clase. `via` `consulta` (por omisión) o `entrega` (protocolo 0.3 §6). `url_comprobacion` (0.4 §8 bis): dirección pública https que responde `{ultimo_refresco, refrescos_ultima_hora}`; sin ella el dato no puede estar en clase. `toma_url` (0.7 §6 bis): la dirección pública (https o wss) donde cualquiera se conecta y recibe el dato; no interviene en la clase. `ultima_verificacion` es el reloj de la verificación; sin él, un dato custodiado no cuenta en el caudal. Cada versión queda en el historial del dato.",
+    description: "§3. `fuente_tipo` `calendario` (por omisión): `reloj_fuente_ms` es la cota, el periodo con el que la fuente publica; `null` deja al dato fuera de clase. `fuente_tipo` `evento`: `latencia_fuente_ms` es la latencia de entrega declarada del evento al sistema, cota cuando la ventana no tiene eventos; el pulso la eleva si observa una mayor y una redeclaración no puede bajarla por debajo de la peor observada en los últimos siete días; `null` deja al dato fuera de clase. `via` `consulta` (por omisión) o `entrega` (protocolo 0.3 §6). `url_comprobacion` (0.4 §8 bis): dirección pública https que responde `{ultimo_refresco, refrescos_ultima_hora}`; sin ella el dato no puede estar en clase. `toma_url` (0.7 §6 bis): la dirección pública (https o wss) donde cualquiera se conecta y recibe el dato; no interviene en la clase. `a_demanda` (0.12 §6, solo vía de consulta): el dato se refresca solo mientras alguien lo consulta (una pantalla abierta); su clase sale de las rachas de consultas y, sin consultas, conserva la de su hora más reciente con una racha medida. `ultima_verificacion` es el reloj de la verificación; sin él, un dato custodiado no cuenta en el caudal. Cada versión queda en el historial del dato.",
     request: { params: z.object({ sistema: z.string(), dato: z.string() }), body: contentJson(Declaracion) },
     responses: { ...ok("Dato declarado.", DatoPublico), ...RESP_401_LLAVE, ...RESP_404, ...RESP_422, ...RESP_429 },
   };
@@ -290,6 +299,8 @@ export class DpmDatoDeclarar extends OpenAPIRoute {
     const b = validar(Declaracion, await c.req.json().catch(() => ({})));
     const verificacion = b.ultima_verificacion == null ? null : iso(parseInstante(b.ultima_verificacion, ["body", "ultima_verificacion"]));
     const fuenteTipo = b.fuente_tipo ?? "calendario", via = b.via ?? "consulta";
+    if (b.a_demanda && via !== "consulta") throw e422(["body", "a_demanda"], "a_demanda solo se admite en la vía de consulta", b.a_demanda);
+    const aDemanda = b.a_demanda ? 1 : 0;
     const reloj = fuenteTipo === "calendario" ? (b.reloj_fuente_ms ?? null) : null;
     let latencia = fuenteTipo === "evento" ? (b.latencia_fuente_ms ?? null) : null;
     let nota: string | null = null;
@@ -302,8 +313,8 @@ export class DpmDatoDeclarar extends OpenAPIRoute {
     }
     const ahora = iso(new Date());
     await c.env.DB_DPM.batch([
-      c.env.DB_DPM.prepare("INSERT INTO datos (sistema, dato, nombre, fuente, reloj_fuente_ms, fuente_tipo, latencia_fuente_ms, via, url_comprobacion, toma_url, modo, ultima_verificacion, declarado_en) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (sistema, dato) DO UPDATE SET nombre = excluded.nombre, fuente = excluded.fuente, reloj_fuente_ms = excluded.reloj_fuente_ms, fuente_tipo = excluded.fuente_tipo, latencia_fuente_ms = excluded.latencia_fuente_ms, via = excluded.via, url_comprobacion = excluded.url_comprobacion, toma_url = excluded.toma_url, modo = excluded.modo, ultima_verificacion = excluded.ultima_verificacion").bind(sistema, dato, b.nombre, b.fuente, reloj, fuenteTipo, latencia, via, b.url_comprobacion ?? null, b.toma_url ?? null, b.modo, verificacion, ahora),
-      c.env.DB_DPM.prepare("INSERT OR REPLACE INTO datos_historial (sistema, dato, desde, nombre, fuente, reloj_fuente_ms, fuente_tipo, latencia_fuente_ms, via, url_comprobacion, toma_url, modo, ultima_verificacion, nota) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)").bind(sistema, dato, ahora, b.nombre, b.fuente, reloj, fuenteTipo, latencia, via, b.url_comprobacion ?? null, b.toma_url ?? null, b.modo, verificacion, nota),
+      c.env.DB_DPM.prepare("INSERT INTO datos (sistema, dato, nombre, fuente, reloj_fuente_ms, fuente_tipo, latencia_fuente_ms, via, url_comprobacion, toma_url, a_demanda, modo, ultima_verificacion, declarado_en) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (sistema, dato) DO UPDATE SET nombre = excluded.nombre, fuente = excluded.fuente, reloj_fuente_ms = excluded.reloj_fuente_ms, fuente_tipo = excluded.fuente_tipo, latencia_fuente_ms = excluded.latencia_fuente_ms, via = excluded.via, url_comprobacion = excluded.url_comprobacion, toma_url = excluded.toma_url, a_demanda = excluded.a_demanda, modo = excluded.modo, ultima_verificacion = excluded.ultima_verificacion").bind(sistema, dato, b.nombre, b.fuente, reloj, fuenteTipo, latencia, via, b.url_comprobacion ?? null, b.toma_url ?? null, aDemanda, b.modo, verificacion, ahora),
+      c.env.DB_DPM.prepare("INSERT OR REPLACE INTO datos_historial (sistema, dato, desde, nombre, fuente, reloj_fuente_ms, fuente_tipo, latencia_fuente_ms, via, url_comprobacion, toma_url, a_demanda, modo, ultima_verificacion, nota) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)").bind(sistema, dato, ahora, b.nombre, b.fuente, reloj, fuenteTipo, latencia, via, b.url_comprobacion ?? null, b.toma_url ?? null, aDemanda, b.modo, verificacion, nota),
     ]);
     const d = await datoPorId(c, sistema, dato); return datoPublico(d, await ultimaComprobacion(c, d.sistema, d.dato), await ritmoDe(c, d));
   }
@@ -398,11 +409,11 @@ export class DpmIngestas extends OpenAPIRoute {
   }
 }
 
-const Usuarios = z.object({ sistema: z.string().regex(SLUG), fecha: z.string(), usuarios_distintos: z.number().int().min(0), metodo: z.string().min(1).max(200), datos: z.array(z.string().regex(SLUG)).min(1).max(100) });
+const Usuarios = z.object({ sistema: z.string().regex(SLUG), fecha: z.string(), usuarios_distintos: z.number().int().min(0), metodo: z.string().min(1).max(200), datos: z.array(z.string().regex(SLUG)).max(100).optional() });
 export class DpmUsuariosReporte extends OpenAPIRoute {
   schema = {
-    tags: TAG, operationId: "dpm_usuarios_reporte", summary: "Reportar usuarios distintos de un día (llave del sistema)", security: LLAVE,
-    description: "§6. Un conteo por sistema y día civil (America/Mexico_City): personas distintas que recibieron al menos un dato de los listados. Nunca identificadores. Un segundo reporte de la misma fecha la reemplaza si llega dentro de los siete días siguientes; después se rechaza. No se aceptan fechas futuras ni el día en curso.",
+    tags: TAG, operationId: "dpm_usuarios_reporte", summary: "Reportar las personas atendidas en un día (llave del sistema)", security: LLAVE,
+    description: "§6. Un conteo por sistema y día civil (America/Mexico_City): personas distintas que recibieron al menos un dato del sistema, con el método con que se contaron. Nunca identificadores. `datos` es opcional desde la 0.12.0: los datos del catálogo que esas personas recibieron, si el sistema los distingue. Un segundo reporte de la misma fecha la reemplaza si llega dentro de los siete días siguientes; después se rechaza. No se aceptan fechas futuras ni el día en curso.",
     request: { body: contentJson(Usuarios) },
     responses: { "201": { description: "Reporte registrado.", ...contentJson(z.object({ sistema: z.string(), fecha: z.string(), usuarios_distintos: z.number().int(), metodo: z.string(), datos: z.array(z.string()), recibido: z.string() })) }, ...RESP_401_LLAVE, ...RESP_404, ...RESP_422, ...RESP_429 },
   };
@@ -413,9 +424,10 @@ export class DpmUsuariosReporte extends OpenAPIRoute {
     if (b.fecha >= hoy) throw e422(["body", "fecha"], "solo se reportan días completos: la fecha debe ser anterior al día en curso en America/Mexico_City", b.fecha);
     if (sumarDias(b.fecha, MAX_ATRASO_USUARIOS_DIAS) < hoy) throw e422(["body", "fecha"], `reporte de hace más de ${MAX_ATRASO_USUARIOS_DIAS} días: ya no se acepta`, b.fecha);
     const declarados = new Set((await datosDe(c, b.sistema)).map((d) => d.dato));
-    for (const d of b.datos) if (!declarados.has(d)) throw new ErrorHttp(404, `el dato ${d} no está declarado en el catálogo de ${b.sistema}`);
-    await c.env.DB_DPM.prepare("INSERT OR REPLACE INTO usuarios_dia (sistema, fecha, usuarios_distintos, metodo, datos, recibido) VALUES (?, ?, ?, ?, ?, ?)").bind(b.sistema, b.fecha, b.usuarios_distintos, b.metodo, JSON.stringify([...new Set(b.datos)]), iso(ahora)).run();
-    return c.json({ sistema: b.sistema, fecha: b.fecha, usuarios_distintos: b.usuarios_distintos, metodo: b.metodo, datos: [...new Set(b.datos)], recibido: iso(ahora) }, 201);
+    const listados = [...new Set(b.datos ?? [])];
+    for (const d of listados) if (!declarados.has(d)) throw new ErrorHttp(404, `el dato ${d} no está declarado en el catálogo de ${b.sistema}`);
+    await c.env.DB_DPM.prepare("INSERT OR REPLACE INTO usuarios_dia (sistema, fecha, usuarios_distintos, metodo, datos, recibido) VALUES (?, ?, ?, ?, ?, ?)").bind(b.sistema, b.fecha, b.usuarios_distintos, b.metodo, JSON.stringify(listados), iso(ahora)).run();
+    return c.json({ sistema: b.sistema, fecha: b.fecha, usuarios_distintos: b.usuarios_distintos, metodo: b.metodo, datos: listados, recibido: iso(ahora) }, 201);
   }
 }
 

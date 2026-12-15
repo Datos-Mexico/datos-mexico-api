@@ -3772,4 +3772,21 @@ David pidió completar la biblioteca sin pedirle permiso en cada paso. Publicado
 
 Quinto punto, la Miscelánea: detalle en `docs/FUENTES-EN-VIVO.md`, «La Resolución Miscelánea Fiscal». Dependencia nueva:
 `unpdf` 2.2.3 (pdf.js para servidores), fija; el Worker pasa de 2.0 a 2.6 MB comprimido. Pruebas: 426 de 426.
+## 2026-12-15 — Pulso 0.12.0: todo lo que pasa se cuenta (construido, sin publicar)
+
+El protocolo pasó a llamarse Datos Por México (`datos-mexico-dpm#51`, 0.11.0) y su principio a «todo lo que pasa se cuenta, y
+cada cifra dice cómo se midió». Este cambio lo lleva al pulso. Pruebas: 438 de 438 (`pruebas/dpm-todo-se-cuenta.test.mjs`).
+
+- **Personas y caudal:** cuentan todos los sistemas adheridos desde su primer reporte; cada cifra dice cuánto viene de
+  sistemas verificados. `/estado` trae `personas` y `latido` (datos por segundo de la última hora, lo medido aparte de lo
+  emitido o calculado). `usuarios_dpm_diarios` se conserva y dice lo mismo que `personas`.
+- **Cada dato** dice su `cadencia` en palabras («cada 5 minutos»), si está `al_dia` con su fuente y el `motivo` por el que no
+  tiene clase. La página de la red lo muestra en lugar de «fuera de clase».
+- **Consulta a demanda** (`a_demanda` en el catálogo): una pantalla que se refresca solo mientras alguien la mira conserva
+  la clase de su hora más reciente con una racha medida, como la entrega desde la 0.6.0.
+- **Insignia:** muestra la clase desde que el pulso la confirma, con adhesión declarada o verificada.
+- **Datos México** le reporta al pulso a todas las personas del día (`src/uso/personas.ts`); el sitio marcará a quien abre
+  una página (`MARCA_PAGINA`).
+
+Para publicar: `src/dpm/schema_0_12.sql` en `datosmexico-api-dpm` **antes** del código (la evaluación escribe sus columnas).
 

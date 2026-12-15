@@ -50,7 +50,7 @@ describe("el cálculo como fuente (0.9.0 §4)", () => {
     assert.equal(d.ritmo.por_segundo, 1);
     assert.equal(d.comprobacion.ultima?.resultado, "coincide");
     const e = await mundo.leer("/estado");
-    assert.equal(e.protocolo.version, "0.10.0");
+    assert.equal(e.protocolo.version, "0.12.0");
     assert.equal(e.caudal.refresco.observaciones, antes, "calcular no es medir: el caudal no se mueve");
   });
 
