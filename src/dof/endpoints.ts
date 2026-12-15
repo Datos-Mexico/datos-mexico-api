@@ -119,32 +119,37 @@ export class DofNotas extends OpenAPIRoute {
     responses: { "200": { description: "Notas.", ...contentJson(z.object({ procedencia: Procedencia, total: z.number().int().describe("Notas que cumplen el filtro."), notas: z.array(Nota) })) }, ...RESP_429 },
   };
   async handle(c: AppContext) {
-    const db = c.env.DB_PLATAFORMA, base = new URL(c.req.url).origin;
-    const q = (c.req.query("q") ?? "").trim().slice(0, 200), organo = (c.req.query("organo") ?? "").trim().slice(0, 200), poder = (c.req.query("poder") ?? "").trim().slice(0, 200);
-    const desde = FECHA.test(c.req.query("desde") ?? "") ? c.req.query("desde")! : null, hasta = FECHA.test(c.req.query("hasta") ?? "") ? c.req.query("hasta")! : null;
-    const limite = Math.min(200, Math.max(1, Math.trunc(Number(c.req.query("limite") ?? 50)) || 50));
-    const condiciones: string[] = [], args: unknown[] = [];
-    const like = (v: string) => `%${v.replace(/[\\%_]/g, (x) => `\\${x}`)}%`;
-    // Cada palabra, en plano, contra el título en plano; las notas guardadas antes de esa columna se comparan con el título
-    // original mientras el disparador las completa. El DOF escribe dependencias y poderes en mayúsculas sin acentos: lower()
-    // basta para ellos.
-    for (const p of palabras(q)) { condiciones.push("COALESCE(titulo_plano, titulo) LIKE ? ESCAPE '\\'"); args.push(like(p)); }
-    for (const p of palabras(organo)) { condiciones.push("lower(organo) LIKE ? ESCAPE '\\'"); args.push(like(p)); }
-    for (const p of palabras(poder)) { condiciones.push("lower(poder) LIKE ? ESCAPE '\\'"); args.push(like(p)); }
-    // Una búsqueda hecha solo de signos no tiene palabras: no encuentra nada (no es «todo»).
-    if ((q && !palabras(q).length) || (organo && !palabras(organo).length) || (poder && !palabras(poder).length)) condiciones.push("0");
-    if (desde) { condiciones.push("fecha >= ?"); args.push(desde); }
-    if (hasta) { condiciones.push("fecha <= ?"); args.push(hasta); }
-    const donde = condiciones.length ? `WHERE ${condiciones.join(" AND ")}` : "";
-    const [total, lista] = await Promise.all([
-      fila<{ n: number }>(db, `SELECT COUNT(*) AS n FROM dof_notas ${donde}`, args),
-      filas<FilaNota>(db, `SELECT codigo, fecha, edicion, seccion, poder, organo, titulo, tipo, pagina FROM dof_notas ${donde} ORDER BY fecha DESC, ${ORDEN_EDICION}, orden, codigo LIMIT ${limite}`, args),
-    ]);
-    const fechas = [...new Set(lista.map((n) => n.fecha))];
-    const custodia = fechas.length ? await filas<{ fecha: string; edicion: string }>(db, `SELECT fecha, edicion FROM dof_ejemplares WHERE fecha IN (${fechas.map(() => "?").join(", ")})`, fechas) : [];
-    const enCustodia = new Set(custodia.map((e) => `${e.fecha}|${e.edicion}`));
-    return { procedencia, total: total?.n ?? 0, notas: lista.map((n) => nota(base, n, enCustodia)) };
+    const r = await buscarNotasDof(c.env.DB_PLATAFORMA, new URL(c.req.url).origin, (k) => c.req.query(k));
+    return { procedencia, ...r };
   }
+}
+
+/** La búsqueda de /api/v1/dof/notas, para ella y para su canal Atom (src/avisos/endpoints.ts). */
+export async function buscarNotasDof(db: D1Database, base: string, query: (k: string) => string | undefined) {
+  const q = (query("q") ?? "").trim().slice(0, 200), organo = (query("organo") ?? "").trim().slice(0, 200), poder = (query("poder") ?? "").trim().slice(0, 200);
+  const desde = FECHA.test(query("desde") ?? "") ? query("desde")! : null, hasta = FECHA.test(query("hasta") ?? "") ? query("hasta")! : null;
+  const limite = Math.min(200, Math.max(1, Math.trunc(Number(query("limite") ?? 50)) || 50));
+  const condiciones: string[] = [], args: unknown[] = [];
+  const like = (v: string) => `%${v.replace(/[\\%_]/g, (x) => `\\${x}`)}%`;
+  // Cada palabra, en plano, contra el título en plano; las notas guardadas antes de esa columna se comparan con el título
+  // original mientras el disparador las completa. El DOF escribe dependencias y poderes en mayúsculas sin acentos: lower()
+  // basta para ellos.
+  for (const p of palabras(q)) { condiciones.push("COALESCE(titulo_plano, titulo) LIKE ? ESCAPE '\\'"); args.push(like(p)); }
+  for (const p of palabras(organo)) { condiciones.push("lower(organo) LIKE ? ESCAPE '\\'"); args.push(like(p)); }
+  for (const p of palabras(poder)) { condiciones.push("lower(poder) LIKE ? ESCAPE '\\'"); args.push(like(p)); }
+  // Una búsqueda hecha solo de signos no tiene palabras: no encuentra nada (no es «todo»).
+  if ((q && !palabras(q).length) || (organo && !palabras(organo).length) || (poder && !palabras(poder).length)) condiciones.push("0");
+  if (desde) { condiciones.push("fecha >= ?"); args.push(desde); }
+  if (hasta) { condiciones.push("fecha <= ?"); args.push(hasta); }
+  const donde = condiciones.length ? `WHERE ${condiciones.join(" AND ")}` : "";
+  const [total, lista] = await Promise.all([
+    fila<{ n: number }>(db, `SELECT COUNT(*) AS n FROM dof_notas ${donde}`, args),
+    filas<FilaNota>(db, `SELECT codigo, fecha, edicion, seccion, poder, organo, titulo, tipo, pagina FROM dof_notas ${donde} ORDER BY fecha DESC, ${ORDEN_EDICION}, orden, codigo LIMIT ${limite}`, args),
+  ]);
+  const fechas = [...new Set(lista.map((n) => n.fecha))];
+  const custodia = fechas.length ? await filas<{ fecha: string; edicion: string }>(db, `SELECT fecha, edicion FROM dof_ejemplares WHERE fecha IN (${fechas.map(() => "?").join(", ")})`, fechas) : [];
+  const enCustodia = new Set(custodia.map((e) => `${e.fecha}|${e.edicion}`));
+  return { total: total?.n ?? 0, notas: lista.map((n) => nota(base, n, enCustodia)) };
 }
 
 export class DofSerie extends OpenAPIRoute {
