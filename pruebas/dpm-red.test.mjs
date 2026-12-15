@@ -65,6 +65,26 @@ describe("la red de cada sistema", () => {
     assert.equal(b.headers.get("location"), "/dpm/red/datos-mexico");
   });
 
+  test("una toma se entiende si es JSON o si es una tabla en CSV", async () => {
+    await import("../publico/dpm/red/red.js"); // sin página, el programa solo entrega sus cuentas
+    const { deCsv, deToma, registrosDe } = globalThis.redDeUnSistema;
+    // JSON: el arreglo de registros más largo, con su nombre y lo que vale.
+    const json = JSON.stringify({ generado: "x", estaciones: [{ nombre: "CE-001 Río Sena", bicis: 7 }, { nombre: "CE-002 Río Guadalquivir", bicis: 0 }], otros: [{ a: 1 }] });
+    assert.deepEqual(deToma(json), [{ nombre: "CE-001 Río Sena", valor: 7, que: "bicis" }, { nombre: "CE-002 Río Guadalquivir", valor: 0, que: "bicis" }]);
+    // CSV como el de INDEPAR: fin de línea de Windows, celdas vacías y un texto entre comillas con coma.
+    const csv = 'fecha,afore,comision_sobre_saldo_pct,total_cuentas,nota\r\n1997-12-01,banamex,,1368487.0,"uno, dos"\r\n1997-12-01,inbursa,,294633.0,\r\n';
+    const filas = deCsv(csv);
+    assert.equal(filas.length, 2);
+    assert.deepEqual(filas[0], { fecha: "1997-12-01", afore: "banamex", comision_sobre_saldo_pct: "", total_cuentas: 1368487, nota: "uno, dos" });
+    const reg = deToma(csv);
+    assert.deepEqual(reg[0], { nombre: "banamex · 1997-12", valor: 1368487, que: "total_cuentas" }, "el registro se nombra por su afore y su mes, y vale su primera cifra");
+    assert.equal(reg[1].nombre, "inbursa · 1997-12");
+    // Lo que no es ni lo uno ni lo otro no inventa registros.
+    assert.deepEqual(deToma("<html>no</html>"), []);
+    assert.deepEqual(deToma(""), []);
+    assert.deepEqual(registrosDe({ sin: "arreglos" }), []);
+  });
+
   test("la página lee del pulso solo rutas que el pulso publica", () => {
     const programa = readFileSync(new URL("../publico/dpm/red/red.js", import.meta.url), "utf8");
     assert.match(programa, /api\.datosmexico\.org\/dpm\/v1/);

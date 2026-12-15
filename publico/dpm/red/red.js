@@ -21,7 +21,40 @@
   const NEGRO = '#0A0A0A', VERDE = '#0a5c30', TAU = Math.PI * 2;
   const MONO = '"JetBrains Mono", ui-monospace, monospace', SANS = 'Inter, system-ui, sans-serif';
   const CLASE = { DPMS: 'por milisegundo', DPS: 'por segundo', DPM: 'por minuto', 'fuera-de-clase': 'fuera de clase', 'sin-ventana': 'sin datos en la última hora' };
-  const TOPE_DE_PUNTOS = 1100, TOPE_DE_LUCES = 520, VIAJE = 3400;
+  const TOPE_DE_PUNTOS = 3000, TOPE_DE_LUCES = 520, VIAJE = 3400;
+
+  // ——— lo que una toma publica ahora: el arreglo de registros más largo que traiga
+  const ROTULOS = ['nombre', 'titulo', 'name', 'title', 'estacion', 'lugar', 'aerolinea', 'buque', 'plataforma', 'afore', 'aparato', 'set', 'clave', 'id'];
+  const VALORES = ['magnitud', 'bicis', 'bicis_disponibles', 'valor', 'total', 'pulsos', 'temperatura', 'personas', 'frp', 'eslora', 'lecturas', 'recursos_administrados_mdp', 'precio', 'n'];
+  function registrosDe(json) {
+    let mejor = [];
+    const ver = (o, n) => {
+      if (Array.isArray(o)) { if (o.length > mejor.length && o.every((x) => x && typeof x === 'object' && !Array.isArray(x))) mejor = o; if (n < 3) o.slice(0, 30).forEach((x) => ver(x, n + 1)); }
+      else if (o && typeof o === 'object' && n < 3) Object.values(o).forEach((v) => ver(v, n + 1));
+    };
+    ver(json, 0);
+    return mejor.map((r) => {
+      const esFecha = (x) => typeof x === 'string' && /^\d{4}-\d{2}(-\d{2})?/.test(x);
+      const kr = ROTULOS.find((k) => typeof r[k] === 'string' && r[k]) ?? Object.keys(r).find((k) => typeof r[k] === 'string' && r[k].length > 1 && r[k].length < 60 && !esFecha(r[k])) ?? Object.keys(r).find((k) => esFecha(r[k]));
+      const kf = Object.keys(r).find((k) => k !== kr && esFecha(r[k])); // un registro con fecha la lleva en su nombre: «banamex · 1997-12»
+      const kv = VALORES.find((k) => Number.isFinite(r[k])) ?? Object.keys(r).find((k) => Number.isFinite(r[k]) && r[k] > 0 && !/lat|lon|lng|id|_ms|año|anio/i.test(k));
+      return { nombre: kr ? `${String(r[kr])}${kf ? ` · ${String(r[kf]).slice(0, 7)}` : ''}` : '', valor: kv ? Number(r[kv]) : 1, que: kv ?? '' };
+    });
+  }
+
+  // Una toma puede ser JSON o una tabla en CSV (un conjunto de datos publicado como archivo): se lee como texto y se entiende después.
+  const pedirTexto = async (url, ms = 12000) => { const corta = new AbortController(), t = setTimeout(() => corta.abort(), ms); try { const r = await fetch(url, { cache: 'no-store', signal: corta.signal }); return r.ok ? await r.text() : null; } catch { return null; } finally { clearTimeout(t); } };
+  const celdas = (linea) => { const c = []; let v = '', dentro = false; for (let i = 0; i < linea.length; i++) { const k = linea[i]; if (dentro) { if (k === '"') { if (linea[i + 1] === '"') { v += '"'; i++; } else dentro = false; } else v += k; } else if (k === '"') dentro = true; else if (k === ',') { c.push(v); v = ''; } else v += k; } c.push(v); return c; };
+  function deCsv(texto) {
+    const lineas = texto.split(/\r?\n/).filter((l) => l.trim() !== '');
+    if (lineas.length < 2 || !lineas[0].includes(',')) return null;
+    const cab = celdas(lineas[0]).map((c) => c.trim());
+    return lineas.slice(1).map((l) => { const v = celdas(l), o = {}; cab.forEach((c, i) => { const x = (v[i] ?? '').trim(); o[c] = x !== '' && /^-?\d+(\.\d+)?$/.test(x) ? Number(x) : x; }); return o; });
+  }
+  const deToma = (texto) => { if (!texto) return []; const t = texto.trimStart(); if (t[0] === '{' || t[0] === '[') { try { return registrosDe(JSON.parse(t)); } catch { return []; } } const filas = deCsv(texto); return filas ? registrosDe(filas) : []; };
+  // Sin página (en las pruebas) solo se entregan estas cuentas: cómo se entiende lo que publica una toma.
+  if (typeof document === 'undefined') { globalThis.redDeUnSistema = { deCsv, registrosDe, deToma }; return; }
+
   const q = new URLSearchParams(location.search), enRuta = location.pathname.match(/\/dpm\/red\/([a-z0-9-]+)\/?$/)?.[1] ?? null;
   const id = q.get('sistema') || enRuta || 'bpm-stream', tinta = TINTA[id] || '#0f766e';
   const enlaceA = (s) => (enRuta ? `/dpm/red/${encodeURIComponent(s)}` : `?sistema=${encodeURIComponent(s)}`);
@@ -41,23 +74,6 @@
   const limpio = (s) => String(s ?? '').replace(/[&<>"]/g, (x) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[x]));
   const pedir = async (url, ms = 9000) => { const corta = new AbortController(), t = setTimeout(() => corta.abort(), ms); try { const r = await fetch(url, { cache: 'no-store', signal: corta.signal }); return r.ok ? await r.json() : null; } catch { return null; } finally { clearTimeout(t); } };
 
-  // ——— lo que una toma publica ahora: el arreglo de registros más largo que traiga
-  const ROTULOS = ['nombre', 'titulo', 'name', 'title', 'estacion', 'lugar', 'aerolinea', 'buque', 'plataforma', 'set', 'clave', 'id'];
-  const VALORES = ['magnitud', 'bicis', 'bicis_disponibles', 'valor', 'total', 'pulsos', 'temperatura', 'personas', 'frp', 'eslora', 'lecturas'];
-  function registrosDe(json) {
-    let mejor = [];
-    const ver = (o, n) => {
-      if (Array.isArray(o)) { if (o.length > mejor.length && o.every((x) => x && typeof x === 'object' && !Array.isArray(x))) mejor = o; if (n < 3) o.slice(0, 30).forEach((x) => ver(x, n + 1)); }
-      else if (o && typeof o === 'object' && n < 3) Object.values(o).forEach((v) => ver(v, n + 1));
-    };
-    ver(json, 0);
-    return mejor.map((r) => {
-      const kr = ROTULOS.find((k) => typeof r[k] === 'string' && r[k]) ?? Object.keys(r).find((k) => typeof r[k] === 'string' && r[k].length > 1 && r[k].length < 60);
-      const kv = VALORES.find((k) => Number.isFinite(r[k])) ?? Object.keys(r).find((k) => Number.isFinite(r[k]) && r[k] > 0 && !/lat|lon|lng|id|_ms|año|anio/i.test(k));
-      return { nombre: kr ? String(r[kr]) : '', valor: kv ? Number(r[kv]) : 1, que: kv ?? '' };
-    });
-  }
-
   // ——— lectura
   async function leerPulso() {
     const [f, serie, estado] = await Promise.all([pedir(`${PULSO}/sistemas/${encodeURIComponent(id)}`), pedir(`${PULSO}/serie`), pedir(`${PULSO}/estado`)]);
@@ -72,7 +88,9 @@
     const delMinuto = new Map(mios.filter((r) => r.minuto === minuto).map((r) => [r.dato, r]));
     datos = f.datos.map((d) => {
       const antes = previos.get(d.dato), r = delMinuto.get(d.dato);
-      return { ...d, registros: antes?.registros ?? [], enElMinuto: r?.datos ?? 0, primero: r?.primero ?? null, ultimo: r?.ultimo ?? null, enLaHora: d.ritmo?.datos ?? 0 };
+      // Sus minutos completos con algo contado, del más reciente al más viejo: cada uno será una rama de su árbol.
+      const susMinutos = mios.filter((x) => x.dato === d.dato && minutos.includes(x.minuto) && (x.datos ?? 0) > 0).sort((a, b) => (a.minuto < b.minuto ? 1 : -1)).map((x) => ({ minuto: x.minuto, datos: x.datos }));
+      return { ...d, registros: antes?.registros ?? [], enElMinuto: r?.datos ?? 0, primero: r?.primero ?? null, ultimo: r?.ultimo ?? null, enLaHora: d.ritmo?.datos ?? 0, minutos: susMinutos };
     });
     otros = (estado?.sistemas ?? []).filter((s) => s.sistema !== id).map((s) => ({ ...s, enElMinuto: (serie?.minutos?.resumenes ?? []).filter((r) => r.sistema === s.sistema && r.minuto === minuto).reduce((a, r) => a + (r.datos ?? 0), 0) }));
     llegaron = datos.reduce((a, d) => a + d.enElMinuto, 0);
@@ -81,7 +99,7 @@
     pintarHoja(); tejer(); programarLuces(); pintarHoja();
   }
   async function leerTomas() {
-    await Promise.all(datos.filter((d) => d.toma?.url).map(async (d) => { const j = await pedir(d.toma.url); if (j) d.registros = registrosDe(j); }));
+    await Promise.all(datos.filter((d) => /^https:/.test(d.toma?.url ?? '')).map(async (d) => { const reg = deToma(await pedirTexto(d.toma.url)); if (reg.length) d.registros = reg; }));
     tejer(); programarLuces(); pintarHoja();
   }
 
@@ -100,46 +118,58 @@
       const r = azar(`${id}/${d.dato}`), t = n === 1 ? 0.5 : i / (n - 1), y = n === 1 ? alto * 0.5 : arriba + banda / 2 + (abajo - arriba - banda) * t;
       const cuerpo = [ancho * (chico ? 0.5 : 0.47) - ancho * 0.045 * Math.abs(2 * t - 1) + (r() - 0.5) * 8, y];
       const raiz = [cuerpo[0] - ancho * (chico ? 0.1 : 0.1), y + (r() - 0.5) * banda * 0.08], punta = [ancho * 0.03 + r() * ancho * 0.02, y + (r() - 0.5) * banda * 0.22];
-      // Qué puntos lleva: los registros de su toma o, si son muy pocos, las observaciones de su última hora.
-      const conToma = d.registros.length >= 12;
-      const total = conToma ? d.registros.length : d.enLaHora, porPunto = Math.max(1, Math.ceil(total / TOPE_DE_PUNTOS)), cuantos = Math.ceil(total / porPunto);
+      // Qué puntos lleva. Con toma: los registros que publica ahora. Sin toma (o con muy pocos registros): las
+      // observaciones que el pulso le contó, una rama por minuto de los últimos que trae la serie; y si en esos minutos
+      // no hubo ninguna, las de su última hora, sin poder decir de qué minuto es cada una.
+      const conToma = d.registros.length >= 12, grupos = conToma ? [] : d.minutos, porMinuto = grupos.length > 0;
+      const total = conToma ? d.registros.length : porMinuto ? grupos.reduce((a, g) => a + g.datos, 0) : d.enLaHora, porPunto = Math.max(1, Math.ceil(total / TOPE_DE_PUNTOS));
+      const cupos = porMinuto ? grupos.map((g) => Math.ceil(g.datos / porPunto)) : null, cuantos = cupos ? cupos.reduce((a, c) => a + c, 0) : Math.ceil(total / porPunto);
       const tronco = quebrada(raiz, punta, r, 11, banda * 0.07), acum = largoDe(tronco), L = acum.at(-1);
       // El árbol: del tronco salen ramas en abanico, arriba y abajo; de cada rama, ramitas. Los puntos van en las ramas
       // y ramitas, parejos y a los dos lados, con el tallo más largo entre más vale el registro.
-      const ramitas = [], K1 = cuantos === 0 ? (chico ? 3 : 5) : Math.max(4, Math.min(chico ? 7 : 13, Math.round(Math.sqrt(cuantos) / 2.3))), K2 = cuantos === 0 ? 0 : Math.max(1, Math.min(5, Math.round(cuantos / (K1 * 46))));
-      const alcance = banda * 0.47;
+      const masLleno = cupos ? Math.max(...cupos) : 0;
+      const K1 = porMinuto ? grupos.length : cuantos === 0 ? (chico ? 3 : 5) : Math.max(4, Math.min(chico ? 7 : 13, Math.round(Math.sqrt(cuantos) / 2.3)));
+      const K2 = cuantos === 0 ? 0 : porMinuto ? Math.max(0, Math.min(5, Math.round(masLleno / 34) - 1)) : Math.max(1, Math.min(5, Math.round(cuantos / (K1 * 46))));
+      const ramitas = [], alcance = banda * 0.47;
       for (let k = 0; k < K1; k++) {
-        const s1 = L * (0.06 + 0.9 * (k + 0.5 + (r() - 0.5) * 0.5) / K1), base = enCamino(tronco, acum, s1), lado = k % 2 ? 1 : -1;
-        const ang = (0.62 + r() * 0.62) * lado, l1 = alcance * (0.62 + r() * 0.38) / Math.max(0.55, Math.abs(Math.sin(ang)));
-        const fin1 = [base[0] - Math.cos(ang) * Math.min(l1, alcance * 1.5), base[1] + Math.sin(ang) * Math.min(l1, alcance * 1.5) * Math.abs(Math.sin(ang)) / Math.abs(Math.sin(ang))];
-        fin1[1] = Math.max(y - alcance, Math.min(y + alcance, fin1[1])); fin1[0] = Math.max(16, fin1[0]);
+        // Por minuto las ramas van parejas (la más cercana al cuerpo es el minuto más reciente); si no, con algo de azar.
+        const s1 = L * (0.06 + 0.9 * (k + 0.5 + (porMinuto ? 0 : (r() - 0.5) * 0.5)) / K1), base = enCamino(tronco, acum, s1), lado = k % 2 ? 1 : -1;
+        const ang = (0.62 + r() * 0.62) * lado, l1 = Math.min(alcance * (0.62 + r() * 0.38) / Math.max(0.55, Math.abs(Math.sin(ang))), alcance * 1.5);
+        const fin1 = [Math.max(16, base[0] - Math.cos(ang) * l1), Math.max(y - alcance, Math.min(y + alcance, base[1] + Math.sin(ang) * l1))];
         const haciaRaiz1 = tronco.filter((_, i) => acum[i] <= s1).reverse();
-        const primaria = { pts: quebrada(base, fin1, r, 5, alcance * 0.07), haciaRaiz: haciaRaiz1, desde: 0.3 };
+        const primaria = { pts: quebrada(base, fin1, r, 5, alcance * 0.07), haciaRaiz: haciaRaiz1, desde: 0.3, grupo: k, primaria: true };
         ramitas.push(primaria);
         const a1 = largoDe(primaria.pts), L1 = a1.at(-1);
         for (let j = 0; j < K2; j++) {
           const u = L1 * (0.3 + 0.62 * (j + 0.5) / K2), b2 = enCamino(primaria.pts, a1, u), giro = ang + (j % 2 ? 1 : -1) * (0.55 + r() * 0.5), l2 = L1 * (0.34 + r() * 0.3);
           const fin2 = [Math.max(14, b2[0] - Math.cos(giro) * l2), Math.max(y - alcance * 1.04, Math.min(y + alcance * 1.04, b2[1] + Math.sin(giro) * l2))];
-          ramitas.push({ pts: quebrada(b2, fin2, r, 3, l2 * 0.08), haciaRaiz: [...primaria.pts.filter((_, i) => a1[i] <= u).reverse(), ...haciaRaiz1], desde: 0.08 });
+          ramitas.push({ pts: quebrada(b2, fin2, r, 3, l2 * 0.08), haciaRaiz: [...primaria.pts.filter((_, i) => a1[i] <= u).reverse(), ...haciaRaiz1], desde: 0.08, grupo: k });
         }
       }
-      const util = ramitas.map((rm) => { const a = largoDe(rm.pts); return { a, largo: a.at(-1) * (1 - rm.desde) }; }), totalUtil = util.reduce((x, u) => x + u.largo, 0) || 1;
+      const util = ramitas.map((rm) => { const a = largoDe(rm.pts); return { a, largo: a.at(-1) * (1 - rm.desde) }; });
       const maximo = conToma ? Math.max(1e-9, ...d.registros.map((x) => Math.abs(x.valor))) : 1, puntos = [];
-      // A cada rama le tocan puntos según su largo; dentro de ella, parejos y alternando de lado.
-      let j = 0;
-      ramitas.forEach((rm, q) => {
-        const cupo = q === ramitas.length - 1 ? cuantos - j : Math.round((cuantos * util[q].largo) / totalUtil), a = util[q].a, Lr = a.at(-1);
-        for (let m = 0; m < cupo && j < cuantos; m++, j++) {
-          const sr = Lr * (rm.desde + (1 - rm.desde) * (m + 0.5) / cupo), pos = enCamino(rm.pts, a, sr), ant = enCamino(rm.pts, a, Math.max(0, sr - 2));
-          const reg = conToma ? d.registros[j * porPunto] : null, peso = reg ? Math.sqrt(Math.abs(reg.valor) / maximo) : 0.4 + 0.25 * r();
-          const dx = pos[0] - ant[0], dy = pos[1] - ant[1], l = Math.hypot(dx, dy) || 1, fuera = (m % 2 ? 1 : -1) * (3 + peso * 8);
-          puntos.push({ x: Math.max(5, pos[0] + (-dy / l) * fuera), y: pos[1] + (dx / l) * fuera, bx: pos[0], by: pos[1], rama: q, sr, peso, reg });
-        }
-      });
+      // A cada rama le tocan puntos según su largo; dentro de ella, parejos y alternando de lado. Por minuto, cada rama
+      // (con sus ramitas) lleva solo los puntos de su minuto.
+      const repartir = (cuales, cuantosVan, primero) => {
+        const largoTotal = cuales.reduce((x, q) => x + util[q].largo, 0) || 1; let j = 0;
+        cuales.forEach((q, n) => {
+          const rm = ramitas[q], cupo = n === cuales.length - 1 ? cuantosVan - j : Math.round((cuantosVan * util[q].largo) / largoTotal), a = util[q].a, Lr = a.at(-1);
+          for (let m = 0; m < cupo && j < cuantosVan; m++, j++) {
+            const sr = Lr * (rm.desde + (1 - rm.desde) * (m + 0.5) / cupo), pos = enCamino(rm.pts, a, sr), ant = enCamino(rm.pts, a, Math.max(0, sr - 2));
+            const reg = conToma ? d.registros[(primero + j) * porPunto] : null, peso = reg ? Math.sqrt(Math.abs(reg.valor) / maximo) : 0.4 + 0.25 * r();
+            const dx = pos[0] - ant[0], dy = pos[1] - ant[1], l = Math.hypot(dx, dy) || 1, fuera = (m % 2 ? 1 : -1) * (3 + peso * 8);
+            puntos.push({ x: Math.max(5, pos[0] + (-dy / l) * fuera), y: pos[1] + (dx / l) * fuera, bx: pos[0], by: pos[1], rama: q, sr, peso, reg, grupo: porMinuto ? rm.grupo : null });
+          }
+        });
+      };
+      if (porMinuto) grupos.forEach((g, k) => repartir(ramitas.map((rm, q) => (rm.grupo === k ? q : -1)).filter((q) => q >= 0), cupos[k], 0));
+      else repartir(ramitas.map((_, q) => q), cuantos, 0);
+      // Dónde va el rótulo de cada minuto: en la punta de su rama.
+      const rotulos = porMinuto ? grupos.map((g, k) => { const rm = ramitas.find((x) => x.primaria && x.grupo === k); return { minuto: g.minuto, datos: g.datos, xy: rm.pts.at(-1), abajo: rm.pts.at(-1)[1] > y }; }) : [];
       // El axón, del árbol al cuerpo, con sus tres relojes; y del cuerpo al sistema.
       const axon = quebrada(raiz, cuerpo, r, 5, banda * 0.05), alSistema = quebrada(cuerpo, S, r, 7, Math.min(18, banda * 0.12));
       const ac = largoDe(axon), nodos = [0.2, 0.5, 0.8].map((f) => enCamino(axon, ac, ac.at(-1) * f));
-      Object.assign(d, { cuerpo, raiz, tronco, acum, ramitas, puntos, axon, alSistema, nodos, alcance, y0: y, porPunto, conToma, total, z: (i % 2 ? 1 : -1) * (0.35 + 0.65 * r()), banda });
+      Object.assign(d, { cuerpo, raiz, tronco, acum, ramitas, puntos, axon, alSistema, nodos, alcance, y0: y, porPunto, conToma, porMinuto, rotulos, total, z: (i % 2 ? 1 : -1) * (0.35 + 0.65 * r()), banda });
     });
     const alPulso = quebrada(S, P, azar(`${id}/pulso`), 6, 10);
     tejer.alPulso = alPulso;
@@ -156,8 +186,11 @@
       const porLuz = Math.max(1, Math.ceil(d.enElMinuto / TOPE_DE_LUCES)), n = Math.ceil(d.enElMinuto / porLuz), r = azar(`${d.dato}/${minuto}`);
       const a = d.primero ? Math.max(0, Date.parse(d.primero) - m0) : 0, z = d.ultimo ? Math.min(60_000, Date.parse(d.ultimo) - m0) : 60_000;
       d.porLuz = porLuz;
+      // De dónde sale cada luz: de un punto de su propio minuto, si el árbol va por minutos; si no, de cualquiera de sus observaciones.
+      const g = d.porMinuto ? d.rotulos.findIndex((x) => x.minuto === minuto) : -1, delMinuto = g >= 0 ? d.puntos.filter((x) => x.grupo === g) : [];
+      const suyos = d.conToma ? [] : delMinuto.length ? delMinuto : d.puntos;
       for (let j = 0; j < n; j++) {
-        const p = d.puntos.length && !d.conToma ? d.puntos[Math.floor(r() * d.puntos.length)] : null, rama = p ? d.ramitas[p.rama] : null;
+        const p = suyos.length ? suyos[Math.floor(r() * suyos.length)] : null, rama = p ? d.ramitas[p.rama] : null;
         // El camino entero: punto → ramita → tronco → axón → cuerpo → sistema → pulso.
         const camino = [];
         if (p && rama) { camino.push([p.x, p.y], [p.bx, p.by]); const ar = largoDe(rama.pts); for (let k = rama.pts.length - 1; k >= 0; k--) if (ar[k] <= p.sr) camino.push(rama.pts[k]); camino.push(...rama.haciaRaiz); }
@@ -230,7 +263,11 @@
           c.fillText(dice, x + 5 * e, y);
         }
       }
-      if (cerca && d.puntos.length && !chico) { letra(500, 9.5, MONO); c.fillStyle = alfa(NEGRO, 0.55 * a); c.textAlign = 'left'; c.textBaseline = 'alphabetic'; const t = d.tronco.at(-1); c.fillText((d.conToma ? `CADA PUNTO: ${d.porPunto === 1 ? 'UN REGISTRO' : `${d.porPunto} REGISTROS`} DE SU TOMA` : `CADA PUNTO: ${d.porPunto === 1 ? 'UNA OBSERVACIÓN' : `${d.porPunto} OBSERVACIONES`} DE SU ÚLTIMA HORA`), Math.max(vista.x0 + 8 * e, t[0] + dx), t[1] + dy - d.alcance - 6 * e); }
+      if (cerca && d.puntos.length && !chico) { letra(500, 9.5, MONO); c.fillStyle = alfa(NEGRO, 0.55 * a); c.textAlign = 'left'; c.textBaseline = 'alphabetic'; const t = d.tronco.at(-1); c.fillText((d.conToma ? `CADA PUNTO: ${d.porPunto === 1 ? 'UN REGISTRO' : `${d.porPunto} REGISTROS`} DE SU TOMA` : `CADA PUNTO: ${d.porPunto === 1 ? 'UNA OBSERVACIÓN' : `${d.porPunto} OBSERVACIONES`}${d.porMinuto ? ' · UNA RAMA POR MINUTO' : ' DE SU ÚLTIMA HORA'}`), Math.max(vista.x0 + 8 * e, t[0] + dx), t[1] + dy - d.alcance - 6 * e); }
+      if (cerca && d.porMinuto) { // de cerca, cada rama dice de qué minuto es y cuántas observaciones le contó el pulso
+        letra(500, 9, MONO); c.fillStyle = alfa(NEGRO, 0.62 * a); c.textAlign = 'center';
+        for (const g of d.rotulos) { c.textBaseline = g.abajo ? 'top' : 'bottom'; c.fillText(`${hora(g.minuto)} · ${miles(g.datos)}`, g.xy[0] + dx, g.xy[1] + dy + (g.abajo ? 7 : -7) * e); }
+      }
       if (d.banda >= 96 && !chico && !vivo && !cerca) { letra(500, 9.5, MONO); c.fillStyle = alfa(NEGRO, 0.5 * a); c.textAlign = 'center'; c.textBaseline = 'alphabetic'; c.fillText(`${String(d.fuente_tipo ?? '—')} · ${String(d.via ?? '—')}`.toUpperCase(), d.nodos[1][0] + dx, d.nodos[1][1] + dy - 12 * e); }
       // los tres relojes en el axón
       const dicen = ['fuente', 'peor espera', 'cara pública'], txt = d.relojes_txt ?? ['', '', ''];
@@ -292,7 +329,7 @@
     const puntos = datos.reduce((a, d) => a + (d.puntos?.length ?? 0), 0);
     document.getElementById('cifra').textContent = minuto ? miles(llegaron) : '—';
     document.getElementById('cifra-que').textContent = minuto ? `${llegaron === 1 ? 'dato llegó' : 'datos llegaron'} al pulso en el minuto de las ${hora(minuto)}` : 'el pulso todavía no cuenta un minuto de este sistema';
-    document.getElementById('leyenda-puntos').textContent = `${miles(puntos)} puntos: lo que publica ahora, o lo contado en su última hora`;
+    document.getElementById('leyenda-puntos').textContent = `${miles(puntos)} puntos: lo que publica ahora, o lo contado minuto a minuto`;
     document.getElementById('datos').innerHTML = datos.map((d) => `<tr><td><b>${limpio(d.dato)}</b><span>${limpio(d.nombre)}</span><em>fuente: ${limpio(d.fuente_tipo ?? '—')} · vía: ${limpio(d.via ?? '—')}</em></td><td class="k">${limpio(CLASE[d.clase] ?? d.clase)}${sostenida(d) ? `<small>sostenida desde ${cuando(d.ventana.hasta)}</small>` : ''}</td><td class="k">${d.relojes_txt[0]}</td><td class="k">${d.relojes_txt[1]}</td><td class="k">${d.enLaHora ? miles(d.enLaHora) : '—'}</td><td>${d.toma?.url ? `<a href="${limpio(d.toma.url)}" target="_blank" rel="noopener">toma ↗</a>` : '<i>sin toma</i>'}</td></tr>`).join('');
     document.getElementById('rutas').innerHTML = [`${PULSO}/sistemas/${id}`, `${PULSO}/serie`, `${PULSO}/tomas`].map((u) => `<a href="${u}" target="_blank" rel="noopener">${u.replace('https://', '')}</a>`).join('');
     document.getElementById('otros').innerHTML = otros.map((o) => `<a href="${enlaceA(o.sistema)}" style="--c:${TINTA[o.sistema] || '#78716c'}"><i></i>${limpio(o.nombre)}</a>`).join('');
@@ -334,8 +371,8 @@
     if (!h) { ficha.hidden = true; return; }
     const d = h.d;
     ficha.innerHTML = h.p
-      ? `<small>${limpio(d.dato)}</small><b>${h.p.reg ? limpio(h.p.reg.nombre || 'un registro') : `${miles(d.porPunto)} ${d.porPunto === 1 ? 'observación' : 'observaciones'}`}</b><p>${h.p.reg ? (h.p.reg.que ? `${limpio(h.p.reg.que)}: ${miles(h.p.reg.valor)}` : 'registro que la toma publica ahora') : 'de las que el pulso le contó en la última hora'}</p>`
-      : `<small>${limpio(CLASE[d.clase] ?? d.clase)}</small><b>${limpio(d.nombre)}</b><p>${limpio(d.fuente)}</p><dl><dt>Reloj de la fuente</dt><dd>${d.relojes_txt[0]}</dd><dt>Peor espera en la hora medida</dt><dd>${d.relojes_txt[1]}</dd><dt>Su cara pública</dt><dd>${limpio(d.relojes_txt[2])}</dd><dt>Hora medida</dt><dd>${sostenida(d) ? `hasta ${cuando(d.ventana.hasta)}; después nadie lo recibió` : d.ventana ? 'la última' : 'ninguna'}</dd><dt>En la última hora</dt><dd>${d.enLaHora ? `${miles(d.enLaHora)} datos` : 'sin datos'}</dd><dt>Sus puntos</dt><dd>${!d.puntos?.length ? 'ninguno' : d.conToma ? (d.porPunto === 1 ? 'un registro de su toma' : `${d.porPunto} registros de su toma`) : (d.porPunto === 1 ? 'una observación de la hora' : `${d.porPunto} observaciones de la hora`)}</dd><dt>En el último minuto contado</dt><dd>${miles(d.enElMinuto)}${d.porLuz > 1 ? ` (una luz por cada ${d.porLuz})` : ''}</dd></dl>`;
+      ? `<small>${limpio(d.dato)}</small><b>${h.p.reg ? limpio(h.p.reg.nombre || 'un registro') : `${miles(d.porPunto)} ${d.porPunto === 1 ? 'observación' : 'observaciones'}`}</b><p>${h.p.reg ? (h.p.reg.que ? `${limpio(h.p.reg.que)}: ${miles(h.p.reg.valor)}` : 'registro que la toma publica ahora') : h.p.grupo !== null && d.rotulos[h.p.grupo] ? `del minuto de las ${hora(d.rotulos[h.p.grupo].minuto)}: el pulso le contó ${miles(d.rotulos[h.p.grupo].datos)} en ese minuto` : 'de las que el pulso le contó en la última hora'}</p>`
+      : `<small>${limpio(CLASE[d.clase] ?? d.clase)}</small><b>${limpio(d.nombre)}</b><p>${limpio(d.fuente)}</p><dl><dt>Reloj de la fuente</dt><dd>${d.relojes_txt[0]}</dd><dt>Peor espera en la hora medida</dt><dd>${d.relojes_txt[1]}</dd><dt>Su cara pública</dt><dd>${limpio(d.relojes_txt[2])}</dd><dt>Hora medida</dt><dd>${sostenida(d) ? `hasta ${cuando(d.ventana.hasta)}; después nadie lo recibió` : d.ventana ? 'la última' : 'ninguna'}</dd><dt>En la última hora</dt><dd>${d.enLaHora ? `${miles(d.enLaHora)} datos` : 'sin datos'}</dd><dt>Sus puntos</dt><dd>${!d.puntos?.length ? 'ninguno' : d.conToma ? (d.porPunto === 1 ? 'un registro de su toma' : `${d.porPunto} registros de su toma`) : d.porMinuto ? `${d.porPunto === 1 ? 'una observación' : `${d.porPunto} observaciones`}, por minuto` : (d.porPunto === 1 ? 'una observación de la hora' : `${d.porPunto} observaciones de la hora`)}</dd><dt>En el último minuto contado</dt><dd>${miles(d.enElMinuto)}${d.porLuz > 1 ? ` (una luz por cada ${d.porLuz})` : ''}</dd></dl>`;
     ficha.hidden = false;
     const fw = ficha.offsetWidth, fh = ficha.offsetHeight;
     ficha.style.left = `${Math.max(10, Math.min(r.width - fw - 10, x + 18))}px`; ficha.style.top = `${Math.max(10, Math.min(r.height - fh - 10, y + 18))}px`;
