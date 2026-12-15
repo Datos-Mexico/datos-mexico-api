@@ -1,4 +1,4 @@
-// Las personas distintas que, en un día, recibieron del observatorio un dato en clase (Protocolo DPM, §7).
+// Las personas distintas que el observatorio atendió en un día (Protocolo DPM, §7).
 //
 // El protocolo pide un número por día y prohíbe identificar a nadie. Para saber que dos pedidos son de la misma persona sin
 // saber quién es, de cada pedido se guarda solo una huella que sirve ese día:
@@ -10,17 +10,16 @@
 // Con la sal borrada, una huella no se puede rehacer; mientras el día está abierto, sirve solo para no contar dos veces.
 // En el navegador no se guarda nada: ni galletas ni identificadores.
 //
-// A quién se cuenta:
-//   - A quien recibió un dato que puede estar en clase: ECOBICI (respuesta correcta) o una entrega en vivo (el clima, el
-//     tablero de vuelos, las aeronaves), que al aceptar la conexión manda lo último que tiene,
-//   - desde una página del observatorio abierta en un navegador,
-//   - y que no es un robot verificado.
+// A quién se cuenta (protocolo 0.12.0: todo lo que pasa se cuenta):
+//   - A quien abrió una página del observatorio en un navegador. Esa marca la pone el sitio (`datos-mexico-site`,
+//     `lib/uso/personas.ts`), con esta misma huella y en esta misma tabla.
+//   - A quien recibió un dato en vivo desde una de esas páginas: ECOBICI (respuesta correcta) o una entrega en vivo (el
+//     clima, el tablero de vuelos, las aeronaves), que al aceptar la conexión manda lo último que tiene.
+//   - Nunca a un robot verificado.
 // Queda fuera quien consulta la API con un programa propio: es un conteo corto, no largo.
 //
-// Qué número se le dice al pulso: el protocolo cuenta a quien recibió «al menos un dato en clase». De cada huella se anota
-// qué datos recibió (una marca por dato), y al cerrar el día queda cuántas personas hubo con cada combinación de datos. Con
-// eso y con lo que el pulso publica de la clase de cada dato ese día, se reporta a quien recibió alguno que sí tuvo clase.
-// Si ninguno la tuvo, se reportan todos los que recibieron algo y el pulso, con su regla, no los suma.
+// Qué número se le dice al pulso: todas las personas del día, una vez cada una, y qué datos en vivo recibieron. Hasta la
+// 0.11.0 solo se decía a quien recibió un dato que tuvo clase ese día.
 import type { Env } from "../index";
 import { fila, filas } from "../lib/db";
 import { fechaMx, rangoUtcDeFechaMx, sumarDias, sha256hex } from "../dpm/comun";
@@ -38,12 +37,12 @@ export const DATOS_CONTADOS = [
   { prefijo: "/api/v1/aeronaves/en-vivo", dato: "aeronaves-entrega", enVivo: true },
 ] as const;
 export type Contado = { dato: string; enVivo: boolean; marca: number };
+/** La marca de quien abrió una página del observatorio. La pone el sitio; va lejos de las marcas de los datos para que la lista
+ *  de arriba pueda crecer sin tocarla. */
+export const MARCA_PAGINA = 1 << 20;
 
 /** El método, como se le declara al pulso con cada conteo (200 caracteres como mucho). */
-export const METODO = "Navegadores distintos que recibieron el dato en páginas del observatorio. Huella SHA-256 de dirección y navegador con sal del día; huellas y sal se borran al cerrar. Sin robots verificados.";
-
-const CLASES_QUE_CUENTAN = new Set(["DPM", "DPS", "DPMS"]);
-const ESPERA_DE_CLASE_MS = 6 * 60_000;   // el pulso evalúa con cinco minutos de gracia: la clase del final del día tarda eso en quedar escrita
+export const METODO = "Navegadores distintos que abrieron una página del observatorio o recibieron un dato en vivo. Huella SHA-256 de dirección y navegador con sal del día; se borra al cerrar. Sin robots verificados.";
 
 const SITIOS_PROPIOS = new Set(["datosmexico.org", "www.datosmexico.org"]);
 const MAX_ATRASO_DIAS = 7;       // el pulso no acepta un día de más de siete días atrás
@@ -57,17 +56,6 @@ export const datoDe = (ruta: string): string | null => contadoDe(ruta)?.dato ?? 
 
 /** Los datos que dice una suma de marcas. */
 export const datosDe = (marcas: number): string[] => DATOS_CONTADOS.filter((_, i) => (marcas & (1 << i)) !== 0).map((d) => d.dato);
-
-/** ¿Tuvo el dato alguna clase en algún instante de [inicio, fin)? Se lee del historial que el pulso publica: cada renglón vale
- *  desde su instante hasta el del siguiente. Es la misma cuenta con la que el pulso decide si un día suma. */
-export function tuvoClase(historial: { desde: string; clase: string }[], inicio: Date, fin: Date): boolean {
-  const h = [...historial].sort((a, b) => a.desde.localeCompare(b.desde));
-  return h.some((k, i) => CLASES_QUE_CUENTAN.has(k.clase) && Date.parse(k.desde) < fin.getTime() && (i + 1 < h.length ? Date.parse(h[i + 1].desde) : Infinity) > inicio.getTime());
-}
-
-/** De las combinaciones de un día (suma de marcas → personas), cuántas personas recibieron alguno de los datos de `marcas`. */
-export const personasCon = (combinaciones: Record<string, number>, marcas: number): number =>
-  Object.entries(combinaciones).reduce((n, [k, v]) => ((Number(k) & marcas) !== 0 ? n + v : n), 0);
 
 /** Si el pedido lo hizo una página del observatorio: el navegador lo dice en `Origin` (o, si falta, en `Referer`). */
 export function vieneDelObservatorio(origen: string | null | undefined, referente: string | null | undefined): boolean {
@@ -110,25 +98,11 @@ export function olvidarMemoria(): void { diaEnMemoria = ""; salEnMemoria = ""; y
 
 export type Cierre = { fecha: string; personas: number; completo: boolean; pulso: string; reportadas: number | null; datos: string[] };
 
-/** Qué se le dice al pulso de un día ya cerrado: a quién contar y por cuáles datos. Le pide al pulso el historial de clase de
- *  cada dato que alguien recibió. Si alguno tuvo clase ese día, se cuenta a quienes lo recibieron; si ninguno, a todos los que
- *  recibieron algo (el pulso, con su regla, no los suma). Un día sin nadie es cero, por los datos que el pulso conoce.
- *  Si el pulso no contesta, falla, y el día se queda por reportar. */
-async function loQueSeReporta(pulso: string, fecha: string, personas: number, combinaciones: Record<string, number>, fetchImpl: typeof fetch): Promise<{ reportadas: number; datos: string[] }> {
-  const todas = (1 << DATOS_CONTADOS.length) - 1;
-  const recibidas = Object.keys(combinaciones).reduce((m, k) => m | Number(k), 0) & todas;
-  const { inicio, fin } = rangoUtcDeFechaMx(fecha);
-  let conocidas = 0, enClase = 0;
-  for (let i = 0; i < DATOS_CONTADOS.length; i++) {
-    if (recibidas && (recibidas & (1 << i)) === 0) continue;
-    const r = await fetchImpl(`${pulso}/datos/${SISTEMA}/${DATOS_CONTADOS[i].dato}/historial`);
-    if (r.status === 404) continue;                                                       // el pulso no conoce ese dato: no tiene clase
-    if (!r.ok) throw new Error(`el pulso no dio el historial de ${DATOS_CONTADOS[i].dato}: ${r.status}`);
-    conocidas |= 1 << i;
-    if (tuvoClase(((await r.json()) as { clases: { desde: string; clase: string }[] }).clases, inicio, fin)) enClase |= 1 << i;
-  }
-  if (!recibidas) return { reportadas: 0, datos: datosDe(conocidas || todas) };
-  return enClase ? { reportadas: personasCon(combinaciones, enClase), datos: datosDe(enClase) } : { reportadas: personas, datos: datosDe(recibidas) };
+/** Qué se le dice al pulso de un día ya cerrado (0.12.0): todas las personas del día y los datos en vivo que recibieron.
+ *  Quien solo abrió una página cuenta como persona y no agrega ningún dato a la lista. */
+function loQueSeReporta(personas: number, combinaciones: Record<string, number>): { reportadas: number; datos: string[] } {
+  const recibidas = Object.keys(combinaciones).reduce((m, k) => m | Number(k), 0) & ((1 << DATOS_CONTADOS.length) - 1);
+  return { reportadas: personas, datos: datosDe(recibidas) };
 }
 
 /** Cierra los días que ya terminaron: cuenta sus huellas, las borra con su sal y reporta el número al pulso.
@@ -168,8 +142,6 @@ export async function cerrarDias(env: Env, ahora: Date, fetchImpl: typeof fetch 
   const hechos: Cierre[] = [];
   const pendientes = await filas<{ fecha: string; personas: number; combinaciones: string | null }>(db, "SELECT fecha, personas, combinaciones FROM uso_dias WHERE completo = 1 AND reportado_en IS NULL AND fecha >= ? AND fecha < ? ORDER BY fecha", [limite, hoy]);
   for (const d of pendientes) {
-    // La clase de los últimos minutos del día tarda en quedar escrita en el pulso: antes de eso no se pregunta.
-    if (ahora.getTime() < rangoUtcDeFechaMx(d.fecha).fin.getTime() + ESPERA_DE_CLASE_MS) continue;
     // Un día que cerró la versión anterior no trae combinaciones: entonces solo se contaba ECOBICI, el primero de la lista.
     const combinaciones: Record<string, number> = d.combinaciones ? JSON.parse(d.combinaciones) : d.personas ? { "1": d.personas } : {};
     let pulso: string, reportadas: number | null = null, datos: string[] = [];
@@ -177,7 +149,7 @@ export async function cerrarDias(env: Env, ahora: Date, fetchImpl: typeof fetch 
     else {
       try {
         const url = env.DPM_PULSO_URL ?? PULSO;
-        ({ reportadas, datos } = await loQueSeReporta(url, d.fecha, d.personas, combinaciones, fetchImpl));
+        ({ reportadas, datos } = loQueSeReporta(d.personas, combinaciones));
         const r = await fetchImpl(`${url}/usuarios`, {
           method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${env.DPM_LLAVE_DATOS_MEXICO}` },
           body: JSON.stringify({ sistema: SISTEMA, fecha: d.fecha, usuarios_distintos: reportadas, metodo: METODO, datos }),

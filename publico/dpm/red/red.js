@@ -20,7 +20,11 @@
   const TINTA = { 'datos-mexico': '#1aa454', 'bpm-stream': '#cb271e', networkalert: '#6a55e0', indepar: '#b0703f', reparacdmx: '#1677d2', 'flujo-actuarial': '#c0267a' };
   const NEGRO = '#0A0A0A', VERDE = '#0a5c30', TAU = Math.PI * 2;
   const MONO = '"JetBrains Mono", ui-monospace, monospace', SANS = 'Inter, system-ui, sans-serif';
-  const CLASE = { DPMS: 'por milisegundo', DPS: 'por segundo', DPM: 'por minuto', 'fuera-de-clase': 'fuera de clase', 'sin-ventana': 'sin datos en la última hora' };
+  const CLASE = { DPMS: 'por milisegundo', DPS: 'por segundo', DPM: 'por minuto', 'fuera-de-clase': 'sin sigla', 'sin-ventana': 'sin datos en la última hora' };
+  // Protocolo 0.12.0: un dato más lento que un minuto no es una falla; se dice con su cadencia, y si está al día con su fuente.
+  // Solo se nombra aparte lo que sí le falta: el reloj de su fuente, su comprobación, o que la comprobación no coincida.
+  const LE_FALTA = { 'sin-cota': 'falta el reloj de su fuente', 'sin-comprobacion': 'falta su comprobación', comprobacion: 'su comprobación no coincide' };
+  const claseDe = (d) => d.clase !== 'fuera-de-clase' ? (CLASE[d.clase] ?? d.clase ?? '') : LE_FALTA[d.motivo] ?? (d.cadencia ? d.cadencia.texto + (d.al_dia ? ' · al día' : '') : CLASE[d.clase]);
   const TOPE_DE_PUNTOS = 3000, TOPE_DE_LUCES = 520, VIAJE = 3400;
 
   // ——— lo que una toma publica ahora: el arreglo de registros más largo que traiga
@@ -110,7 +114,8 @@
   const dura = (ms) => { if (ms == null) return 'sin medir'; if (ms < 1000) return `${Math.round(ms)} ms`; const s = ms / 1000; if (s < 90) return `${s < 10 ? s.toFixed(1) : Math.round(s)} s`; const m = s / 60; if (m < 90) return `${Math.round(m)} min`; const h = m / 60; if (h < 36) return `${h < 10 ? h.toFixed(1) : Math.round(h)} h`; return `${Math.round(h / 24)} días`; };
   const hora = (iso) => new Date(iso).toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit', hour12: false });
   const cuando = (iso) => { const t = new Date(iso); return t.toDateString() === new Date().toDateString() ? `las ${hora(iso)}` : `el ${t.toLocaleDateString('es-MX', { day: 'numeric', month: 'short' }).replace('.', '')}`; };
-  // La clase de un dato que se entrega a personas se sostiene, cuando nadie lo recibe, con su última hora con entregas (protocolo 0.6.0).
+  // La clase de un dato que se entrega a personas se sostiene, cuando nadie lo recibe, con su última hora con entregas (protocolo 0.6.0);
+  // la de uno que se consulta a demanda, con su última hora con consultas (0.12.0).
   const enClaseDe = (d) => d.clase === 'DPS' || d.clase === 'DPM' || d.clase === 'DPMS', sostenida = (d) => enClaseDe(d) && d.ventana && d.ventana.vigente === false;
   const limpio = (s) => String(s ?? '').replace(/[&<>"]/g, (x) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[x]));
   const pedir = async (url, ms = 9000) => { const corta = new AbortController(), t = setTimeout(() => corta.abort(), ms); try { const r = await fetch(url, { cache: 'no-store', signal: corta.signal }); return r.ok ? await r.json() : null; } catch { return null; } finally { clearTimeout(t); } };
@@ -326,7 +331,7 @@
       c.fillStyle = alfa(tinta, (apagado ? 0.35 : 0.95) * a); c.beginPath(); arco(x, y, R); c.fill();
       // su nombre y su clase
       c.textAlign = 'left'; c.textBaseline = 'alphabetic';
-      const apretado = d.banda < 96, nombre = d.dato.toUpperCase(), clase = `${CLASE[d.clase] ?? d.clase ?? ''}${sost ? ` · sostenida desde ${cuando(d.ventana.hasta)}` : ''}`.toUpperCase(), r = R / k;
+      const apretado = d.banda < 96, nombre = d.dato.toUpperCase(), clase = `${claseDe(d)}${sost ? ` · sostenida desde ${cuando(d.ventana.hasta)}` : ''}`.toUpperCase(), r = R / k;
       letra(600, chico ? 10 : 11.5, MONO); c.fillStyle = alfa(NEGRO, 0.9 * a); c.fillText(nombre, apretado ? x + r + 12 * e : x - r, apretado ? y - 2 * e : y - r - 13 * e);
       letra(500, chico ? 9 : 10, MONO); c.fillStyle = alfa(enClase ? tinta : NEGRO, (enClase ? 1 : 0.5) * a); c.fillText(clase, apretado ? x + r + 12 * e : x - r, apretado ? y + 11 * e : y + r + 22 * e);
     }
@@ -406,7 +411,7 @@
     // Cada dato, una ficha: su nombre, su clase con el mismo anillo del dibujo, sus tres relojes y lo que el pulso le contó.
     document.getElementById('datos').innerHTML = datos.map((d) => {
       const enClase = ['DPM', 'DPS', 'DPMS'].includes(d.clase), anillo = sostenida(d) ? DIBUJO.partido : d.clase === 'DPS' || d.clase === 'DPMS' ? DIBUJO.doble : enClase ? DIBUJO.firme : DIBUJO.fuera;
-      return `<article class="dato"><header><b>${limpio(d.nombre)}</b><span class="clase${enClase ? '' : ' no'}">${anillo}${limpio(CLASE[d.clase] ?? d.clase)}${sostenida(d) ? ` <small>· desde ${cuando(d.ventana.hasta)}</small>` : ''}</span></header>`
+      return `<article class="dato"><header><b>${limpio(d.nombre)}</b><span class="clase${enClase ? '' : ' no'}">${anillo}${limpio(claseDe(d))}${sostenida(d) ? ` <small>· desde ${cuando(d.ventana.hasta)}</small>` : ''}</span></header>`
         + `<dl><div><dt>Fuente</dt><dd>${d.relojes_txt[0]}</dd></div><div><dt>Peor espera</dt><dd>${d.relojes_txt[1]}</dd></div><div><dt>Comprobación</dt><dd>${limpio(d.relojes_txt[2])}</dd></div><div><dt>Última hora</dt><dd>${d.enLaHora ? miles(d.enLaHora) : '—'}</dd></div></dl>`
         + `<footer><code>${limpio(d.dato)}</code><span>fuente por ${limpio(d.fuente_tipo ?? '—')} · por ${limpio(d.via ?? '—')}</span>${d.toma?.url ? `<a href="${limpio(d.toma.url)}" target="_blank" rel="noopener">ver el dato ↗</a>` : ''}</footer></article>`;
     }).join('');
@@ -452,7 +457,7 @@
     const d = h.d;
     ficha.innerHTML = h.p
       ? `<small>${limpio(d.dato)}</small><b>${h.p.reg ? limpio(h.p.reg.nombre || 'un registro') : `${miles(d.porPunto)} ${d.porPunto === 1 ? 'observación' : 'observaciones'}`}</b><p>${h.p.reg ? (h.p.reg.campos?.length ? 'registro que su toma publica ahora' : h.p.reg.que ? `${limpio(h.p.reg.que)}: ${miles(h.p.reg.valor)}` : 'registro que la toma publica ahora') : h.p.grupo !== null && d.rotulos[h.p.grupo] ? `del minuto de las ${hora(d.rotulos[h.p.grupo].minuto)}: el pulso le contó ${miles(d.rotulos[h.p.grupo].datos)} en ese minuto` : 'de las que el pulso le contó en la última hora'}</p>${h.p.reg?.campos?.length ? `<dl>${h.p.reg.campos.map(([k, v]) => `<dt>${limpio(k.replace(/_/g, ' '))}</dt><dd>${typeof v === 'number' ? (Number.isInteger(v) ? miles(v) : v.toLocaleString('es-MX', { maximumFractionDigits: 2 })) : limpio(v)}</dd>`).join('')}</dl>` : ''}`
-      : `<small>${limpio(CLASE[d.clase] ?? d.clase)}</small><b>${limpio(d.nombre)}</b><p>${limpio(d.fuente)}</p><dl><dt>Reloj de la fuente</dt><dd>${d.relojes_txt[0]}</dd><dt>Peor espera en la hora medida</dt><dd>${d.relojes_txt[1]}</dd><dt>Su cara pública</dt><dd>${limpio(d.relojes_txt[2])}</dd><dt>Hora medida</dt><dd>${sostenida(d) ? `hasta ${cuando(d.ventana.hasta)}; después nadie lo recibió` : d.ventana ? 'la última' : 'ninguna'}</dd><dt>En la última hora</dt><dd>${d.enLaHora ? `${miles(d.enLaHora)} datos` : 'sin datos'}</dd><dt>Sus puntos</dt><dd>${!d.puntos?.length ? 'ninguno' : d.conToma ? (d.porPunto === 1 ? 'un registro de su toma' : `${d.porPunto} registros de su toma`) : d.porMinuto ? `${d.porPunto === 1 ? 'una observación' : `${d.porPunto} observaciones`}, por minuto` : (d.porPunto === 1 ? 'una observación de la hora' : `${d.porPunto} observaciones de la hora`)}</dd><dt>En el último minuto contado</dt><dd>${miles(d.enElMinuto)}${d.porLuz > 1 ? ` (una luz por cada ${d.porLuz})` : ''}</dd></dl>`;
+      : `<small>${limpio(claseDe(d))}</small><b>${limpio(d.nombre)}</b><p>${limpio(d.fuente)}</p><dl><dt>Reloj de la fuente</dt><dd>${d.relojes_txt[0]}</dd><dt>Peor espera en la hora medida</dt><dd>${d.relojes_txt[1]}</dd><dt>Su cara pública</dt><dd>${limpio(d.relojes_txt[2])}</dd><dt>Hora medida</dt><dd>${sostenida(d) ? `hasta ${cuando(d.ventana.hasta)}; después nadie lo recibió` : d.ventana ? 'la última' : 'ninguna'}</dd><dt>En la última hora</dt><dd>${d.enLaHora ? `${miles(d.enLaHora)} datos` : 'sin datos'}</dd><dt>Sus puntos</dt><dd>${!d.puntos?.length ? 'ninguno' : d.conToma ? (d.porPunto === 1 ? 'un registro de su toma' : `${d.porPunto} registros de su toma`) : d.porMinuto ? `${d.porPunto === 1 ? 'una observación' : `${d.porPunto} observaciones`}, por minuto` : (d.porPunto === 1 ? 'una observación de la hora' : `${d.porPunto} observaciones de la hora`)}</dd><dt>En el último minuto contado</dt><dd>${miles(d.enElMinuto)}${d.porLuz > 1 ? ` (una luz por cada ${d.porLuz})` : ''}</dd></dl>`;
     ficha.hidden = false;
     const fw = ficha.offsetWidth, fh = ficha.offsetHeight;
     ficha.style.left = `${Math.max(10, Math.min(r.width - fw - 10, x + 18))}px`; ficha.style.top = `${Math.max(10, Math.min(r.height - fh - 10, y + 18))}px`;

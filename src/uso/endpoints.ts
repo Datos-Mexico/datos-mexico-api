@@ -69,15 +69,15 @@ export class UsoAsistentesSerie extends OpenAPIRoute {
 export class UsoPersonas extends OpenAPIRoute {
   schema = {
     tags: TAG, operationId: "uso_personas",
-    summary: "Personas distintas que recibieron un dato en clase, día por día",
-    description: "El conteo diario que el observatorio le reporta al pulso del Protocolo DPM (§7): personas distintas que, en un día, recibieron desde una página del observatorio un dato que puede estar en clase: ECOBICI o una entrega en vivo (el clima, el tablero de vuelos, las aeronaves). Al pulso se le reporta a quienes recibieron alguno que sí tuvo clase ese día (`reportadas`, con sus `datos`); `personas` es el total del día. De cada pedido se guarda solo una huella que sirve ese día (SHA-256 de la dirección y el navegador con una sal al azar); al cerrar el día se cuenta, y las huellas y la sal se borran. Nunca se guarda una dirección y en el navegador no se guarda nada. La cifra pública la enuncia el pulso, en `/dpm/v1/estado`.",
+    summary: "Personas distintas que el observatorio atendió, día por día",
+    description: "El conteo diario que el observatorio le reporta al pulso del Protocolo DPM (§7): personas distintas que, en un día, abrieron una página del observatorio en un navegador o recibieron desde ella un dato en vivo (ECOBICI, el clima, el tablero de vuelos, las aeronaves). Desde el protocolo 0.12.0 al pulso se le reporta a todas (`reportadas` es igual a `personas`), con los datos en vivo que recibieron; antes solo a quien recibió un dato que tuvo clase ese día. De cada pedido se guarda solo una huella que sirve ese día (SHA-256 de la dirección y el navegador con una sal al azar); al cerrar el día se cuenta, y las huellas y la sal se borran. Nunca se guarda una dirección y en el navegador no se guarda nada. La cifra pública la enuncia el pulso, en `/dpm/v1/estado`.",
     responses: {
       "200": { description: "Los días contados.", ...contentJson(z.object({
-        metodo: z.string(), datos: z.array(z.string()).describe("Los datos cuya entrega se cuenta. Que un día cuente depende de que alguno haya estado en clase ese día: lo decide el pulso."),
+        metodo: z.string(), datos: z.array(z.string()).describe("Los datos en vivo cuya entrega se anota por separado. Quien solo abre una página cuenta como persona y no agrega ningún dato."),
         que_no: z.string(),
         contando_desde: z.string().nullable().describe("Desde cuándo cuenta el observatorio. El día en que empezó quedó a medias y no se reporta."),
         pulso: z.string(),
-        dias: z.array(z.object({ fecha: z.string().describe("Día civil de America/Mexico_City."), personas: z.number().int().describe("Personas distintas que recibieron alguno de los datos que se cuentan."), completo: z.boolean(), reportado_en: z.string().nullable().describe("Cuándo aceptó el pulso el conteo; `null` si aún no o si el día quedó a medias."), reportadas: z.number().int().nullable().describe("El número que se le dijo al pulso: quienes recibieron algún dato que tuvo clase ese día. Si ninguno la tuvo, es igual a `personas` y el pulso no lo suma. `null` si aún no se reporta."), datos: z.array(z.string()).nullable().describe("Los datos por los que se reportó ese número.") })),
+        dias: z.array(z.object({ fecha: z.string().describe("Día civil de America/Mexico_City."), personas: z.number().int().describe("Personas distintas del día."), completo: z.boolean(), reportado_en: z.string().nullable().describe("Cuándo aceptó el pulso el conteo; `null` si aún no o si el día quedó a medias."), reportadas: z.number().int().nullable().describe("El número que se le dijo al pulso. Desde el protocolo 0.12.0 es igual a `personas`; en los días anteriores, quienes recibieron algún dato que tuvo clase ese día. `null` si aún no se reporta."), datos: z.array(z.string()).nullable().describe("Los datos en vivo que esas personas recibieron.") })),
       })) },
       ...RESP_429,
     },

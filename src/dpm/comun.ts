@@ -5,7 +5,9 @@ import { fila } from "../lib/db";
 import { ErrorHttp } from "../lib/errores";
 import type { Detalle } from "../lib/validacion";
 
-export const PROTOCOLO_VERSION = "0.10.0";
+export const PROTOCOLO_VERSION = "0.12.0";
+export const PROTOCOLO_NOMBRE = "Protocolo DPM · Datos Por México";
+export const PROTOCOLO_LEMA = "El pulso de México, en vivo y comprobable.";
 export const COMPROBACION_CADA_MIN = 10;
 export const COMPROBACION_PLAZO_MS = 10_000;
 export const COMPROBACION_TOLERANCIA_MS = 300_000;
@@ -15,6 +17,11 @@ export const PROTOCOLO_URL = "https://github.com/Datos-Mexico/datos-mexico-dpm";
 export const CLASES = ["DPMS", "DPS", "DPM", "fuera-de-clase", "sin-ventana"] as const;
 export type Clase = (typeof CLASES)[number];
 export const EN_CLASE: readonly Clase[] = ["DPMS", "DPS", "DPM"];
+/** 0.12.0: por qué un dato no está en clase. `refresco`: su propio reloj pasa de un minuto (no es una falla, es su cadencia);
+ *  `fuente`: su fuente publica o entrega más lento que un minuto; `sin-cota`: no declaró el reloj de su fuente;
+ *  `sin-comprobacion`: no declaró su dirección de comprobación; `comprobacion`: tres comprobaciones seguidas sin coincidir. */
+export const MOTIVOS = ["refresco", "fuente", "sin-cota", "sin-comprobacion", "comprobacion"] as const;
+export type Motivo = (typeof MOTIVOS)[number];
 export const MODOS = ["servido", "custodiado"] as const;
 export const FUENTE_TIPOS = ["calendario", "evento"] as const;
 export const VIAS = ["consulta", "entrega"] as const;
@@ -40,6 +47,27 @@ export function clasePorIntervalo(ms: number | null | undefined): Clase {
 const FINURA: Record<Clase, number> = { DPMS: 0, DPS: 1, DPM: 2, "fuera-de-clase": 3, "sin-ventana": 4 };
 /** §7.5: de dos clases, la menos fina. */
 export const menosFina = (a: Clase, b: Clase): Clase => (FINURA[a] >= FINURA[b] ? a : b);
+/** 0.12.0 (PROTOCOLO.md §1): una duración dicha en palabras, con la unidad que le queda. Se redondea para decirse, no para juzgar:
+ *  la clase sale siempre de los milisegundos. */
+export function duracionEnPalabras(ms: number): string {
+  const una = (n: number, uno: string, varios: string) => (n === 1 ? `1 ${uno}` : `${n} ${varios}`);
+  if (ms < 1000) return una(Math.max(1, Math.round(ms)), "milisegundo", "milisegundos");
+  const s = ms / 1000;
+  // Hasta dos minutos se dice en segundos: «cada 61 segundos» no debe sonar a «cada minuto», que es una clase.
+  if (s < 120) return una(s < 10 ? Math.round(s * 10) / 10 : Math.round(s), "segundo", "segundos");
+  const m = s / 60;
+  if (m < 59.5) return una(Math.round(m), "minuto", "minutos");
+  const h = m / 60;
+  if (h < 23.5) return una(Math.round(h), "hora", "horas");
+  return una(Math.round(h / 24), "día", "días");
+}
+/** 0.12.0: la cadencia de un dato, como se dice: «cada 5 minutos», «llega en 7 segundos», «cada 15 segundos, mientras alguien lo consulta». */
+export function cadenciaEnPalabras(ms: number, via: "consulta" | "entrega", aDemanda = false): string {
+  const d = duracionEnPalabras(ms);
+  if (via === "entrega") return `llega en ${d}`;
+  const cada = d.startsWith("1 ") ? `cada ${d.slice(2)}` : `cada ${d}`;
+  return aDemanda ? `${cada}, mientras alguien lo consulta` : cada;
+}
 /** La más fina de un conjunto (para la insignia). */
 export const masFina = (cs: Clase[]): Clase | null => cs.filter((c) => EN_CLASE.includes(c)).sort((x, y) => FINURA[x] - FINURA[y])[0] ?? null;
 

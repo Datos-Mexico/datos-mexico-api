@@ -5,14 +5,14 @@ const ANCHO_CARACTER = 6.4, RELLENO = 10, ALTO = 20;
 const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 
 export function textoInsignia(estado: "declarada" | "verificada", clase: Clase | null): string {
-  if (estado === "declarada") return "adhesión declarada";
-  return clase ?? "adhesión verificada";
+  // 0.12.0: la clase se muestra desde que el pulso la confirma, con adhesión declarada o verificada.
+  return clase ?? (estado === "declarada" ? "adhesión declarada" : "adhesión verificada");
 }
 export function svgInsignia(derecha: string, estado: "declarada" | "verificada", clase: Clase | null): string {
   const izquierda = "Protocolo DPM";
   const wi = Math.round(izquierda.length * ANCHO_CARACTER + RELLENO * 2);
   const wd = Math.round(derecha.length * ANCHO_CARACTER + RELLENO * 2);
-  const color = estado === "declarada" ? "#6b7280" : clase ? "#166534" : "#1d4ed8";
+  const color = clase ? "#166534" : estado === "declarada" ? "#6b7280" : "#1d4ed8";
   const titulo = `Sistema adherido al Protocolo DPM de Datos México: ${derecha}`;
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${wi + wd}" height="${ALTO}" role="img" aria-label="${esc(titulo)}">
 <title>${esc(titulo)}</title>
@@ -28,12 +28,12 @@ export function svgInsignia(derecha: string, estado: "declarada" | "verificada",
 
 /**
  * La versión mínima (estilo=minima): un punto y el nombre del protocolo, sin fondo, para pies de página sobrios. Dice lo
- * mismo que la completa y la sirve el mismo pulso: el punto es gris con adhesión declarada, azul con adhesión verificada y
- * verde con datos en clase, y solo entonces se agrega la clase al texto. Nunca dice «DPM» a secas: eso parecería una clase.
+ * mismo que la completa y la sirve el mismo pulso: el punto es verde con datos en clase, y solo entonces se agrega la clase
+ * al texto; sin datos en clase, gris con adhesión declarada y azul con adhesión verificada. Nunca dice «DPM» a secas: eso parecería una clase.
  */
 export function svgInsigniaMinima(estado: "declarada" | "verificada", clase: Clase | null, tono: "claro" | "oscuro" = "claro"): string {
-  const texto = estado === "verificada" && clase ? `Protocolo DPM · ${clase}` : "Protocolo DPM";
-  const punto = estado === "declarada" ? "#9ca3af" : clase ? "#16a34a" : "#3b82f6";
+  const texto = clase ? `Protocolo DPM · ${clase}` : "Protocolo DPM";
+  const punto = clase ? "#16a34a" : estado === "declarada" ? "#9ca3af" : "#3b82f6";
   const tinta = tono === "oscuro" ? "#c9cfd8" : "#6b7280";
   const ancho = Math.round(12 + texto.length * 6.1);
   const titulo = `Sistema adherido al Protocolo DPM de Datos México: ${textoInsignia(estado, clase)}`;
