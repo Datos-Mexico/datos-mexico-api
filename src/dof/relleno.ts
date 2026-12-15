@@ -61,7 +61,7 @@ export async function rellenarDof(env: Env, ahora: Date, o: { fetchImpl?: typeof
         catch (x) { if (control.signal.aborted) throw x; errores.push({ ed, msg: mensaje(x) }); }
       }
       ejemplares += capturados.length; bytes += capturados.reduce((s, c) => s + c.bytes, 0);
-      const resumen = `${fecha}: ${indice.notas.length} notas${capturados.length ? `; ${capturados.map((c) => `${c.edicion} ${(c.bytes / 1e6).toFixed(1)} MB${c.firma?.verificada ? ", firma verificada" : c.firma ? ", firma sin verificar" : ", sin firma"}`).join("; ")}` : ""}`;
+      const resumen = `${fecha}: ${indice.notas.length} notas${indice.otraFecha.length ? ` (${indice.otraFecha.length} con otra fecha en el SIDOF: ${indice.otraFecha.slice(0, 3).join(", ")})` : ""}${capturados.length ? `; ${capturados.map((c) => `${c.edicion} ${(c.bytes / 1e6).toFixed(1)} MB${c.firma?.verificada ? ", firma verificada" : c.firma ? ", firma sin verificar" : ", sin firma"}`).join("; ")}` : ""}`;
       if (errores.length) {
         fallas++; error = `${fecha}: ${errores.map((x) => x.msg).join("; ")}`.slice(0, 300);
         if (fallas < INTENTOS) { reanudar = pausa(Date.now(), fallas); hechos.push(`${resumen}; ${errores.length} ejemplares fallaron, se reintenta`); break; }
