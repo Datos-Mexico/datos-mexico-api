@@ -3797,5 +3797,5 @@ Publicado: `src/rmf/schema.sql`, `#94` (`84f8516`, versión `9abdaa40`) y el sit
 quedó con 1,219 reglas en producción; el custodio sigue con las demás publicaciones, una por minuto.
 
 Sexto punto: las sentencias de la Corte publicadas en el DOF. Detalle en `docs/FUENTES-EN-VIVO.md`, «Las sentencias de la
-Suprema Corte publicadas en el DOF». El Semanario Judicial no se puede leer (protección contra robots). Pruebas: 429 de 429.
+Suprema Corte publicadas en el DOF». El Semanario Judicial no se puede leer (protección contra robots). Pruebas: 445 de 445.
 
