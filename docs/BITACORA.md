@@ -3569,3 +3569,17 @@ responden 200.
 **Ese mismo día, fuera de este repositorio.** BPM Stream empezó a reportar usuarios (`bpm-stream#51`): el mayor número
 de reproductores que recibieron la emisión en un mismo minuto del día, un mínimo comprobable; su primer reporte será el
 del 15-dic. El pulso lo sumará al total público cuando BPM Stream quede verificada.
+
+## 2026-12-14 — ReparaCDMX declara su Base de Reparaciones; cada punto de la red dice su registro
+
+Con el visto bueno de David («dale», a registrar la base abierta de reparaciones como el octavo dato de ReparaCDMX).
+
+**Qué se hizo.** El sitio de ReparaCDMX declaró en el pulso el dato `reparacdmx/base-reparaciones` (02:11 UTC del 15),
+con su toma: `https://reparacdmx.com/api/datos/reparaciones` (154 reparaciones, CC BY 4.0). Lo declara el sitio que la
+publica (`reparacdmx-landing`, `scripts/dpm-declarar.mjs`), con la llave de reporte del sistema; el sistema que atiende a
+los clientes no se tocó. No reporta refrescos: el dato queda sin clase. `#71` (versión `7d9fb37f`, la anterior
+`355a813d`): en la red, al tocar un punto que es un registro, la ficha enseña sus campos tal como se publican.
+
+**Revisado en producción.** `/dpm/v1/sistemas/reparacdmx` lista ocho datos; la red de ReparaCDMX pasó de 35 puntos a
+más de 150 y, de cerca, cada reparación dice aparato, marca, falla, causa, resultado y precio. Ficha y registro del
+protocolo al día (`datos-mexico-dpm#43`).
