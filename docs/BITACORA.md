@@ -3554,7 +3554,7 @@ línea y se lee bien); añadirlo en el siguiente cambio del worker. Sin probar: 
 
 ## 2026-12-14 — La red lee tomas en CSV y arma por minuto lo que no tiene registros
 
-Con el visto bueno de David («publica los tres»). `#69`, desplegado a las 02:02 UTC del 15, versión `355a813d` (la
+Con el visto bueno de David («publica los tres»). `#69`, desplegado a las 02:00 UTC del 15, versión `355a813d` (la
 anterior, `10cd9a67`). Solo cambian los archivos de la página (`publico/dpm/red/`).
 
 **Qué cambió.** Una toma puede ser una tabla en CSV: la red la lee y cada renglón es un punto, nombrado por lo que es y
