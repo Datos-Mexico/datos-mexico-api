@@ -3679,3 +3679,15 @@ Lectura de verdad en workerd: igual huella que la Cámara para la LFT.
 **Para publicar** (solo con el sí de David): las tablas de `src/leyes/schema.sql` en `datosmexico-api-plataforma`, fusionar y
 `npm run deploy`. La primera carga corre sola, a cuatro pedidos por minuto.
 
+**Publicado** (con el «dale» de David; 15 de diciembre, 05:0x UTC). Tablas de `src/leyes/schema.sql` creadas antes en
+`datosmexico-api-plataforma`; `#81` fusionado (`54085f6`) y desplegado (versión `eaba23bd`). El pulso declaró el dato a las
+05:19:15 UTC.
+
+**Las dos primeras lecturas fallaron.** A las 05:10 y a las 05:15 UTC la red de Cloudflare no logró conectarse con el sitio de
+la Cámara («respondió 522»), aunque desde fuera abría. Una sonda temporal en la red de Cloudflare (Dallas, en modo de
+vista previa, sin desplegar nada) sí llegó a las 05:20. Quedaron como fallas en el registro, sin reportarse como refrescos.
+La lectura de las 05:20:16 UTC entró: 321 leyes, todas nuevas, y el custodio empezó a bajar a cuatro por minuto (12 textos en
+los primeros tres minutos, sin reintentos). El texto de la Ley de Uniones de Crédito que sirve la API tiene la misma huella
+SHA-256 que el PDF de la Cámara (`3db723c0…`). Si el 522 se repite, se verá aquí: `/api/v1/leyes/cobertura` y el registro
+de lecturas.
+
