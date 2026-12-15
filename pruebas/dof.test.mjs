@@ -202,6 +202,19 @@ describe("la fuente completa: índice, ejemplares, latencia, pulso y rutas", () 
     assert.equal(conEvento[0].estado, 200, "el pulso aceptó el reporte con el evento");
   });
 
+  test("lo que baja el relleno del histórico no cuenta como observación de la lectura del día", async () => {
+    mundo = await montar(INICIO); const s = dof(mundo);
+    s.indices.set("14-12-2026", respuesta({ MAT: MAT_14 }));
+    s.indices.set("10-12-2026", respuesta({ MAT: [nota(5805001, "Acuerdo del 10.", { fecha: "10-12-2026" })], imagenes: ["MAT"] })); s.pdfs.set("10122026-MAT.pdf", await ejemplar());
+    await mundo.env.DB_PLATAFORMA.prepare("INSERT INTO dof_relleno (id, siguiente, hasta, activo, cada_min) VALUES (1, '2026-12-10', '2026-12-10', 1, 1)").run();
+    await correr(1);
+    mundo.avanzar(10_000); await rellenarDof(mundo.env, new Date(mundo.ahora()), { fetchImpl: mundo.interno });
+    assert.equal((await filasDe("SELECT COUNT(*) AS n FROM dof_ejemplares WHERE fecha = '2026-12-10'"))[0].n, 1);
+    await correr(5);
+    const l = await leidas();
+    assert.deepEqual([l[1].nuevos, /entró/.test(l[1].detalle)], [0, false]);
+  });
+
   test("en la primera hora del día también se mira el día anterior", async () => {
     mundo = await montar("2026-12-15T06:00:00.000Z"); const s = dof(mundo);
     await correr(1);

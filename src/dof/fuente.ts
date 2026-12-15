@@ -214,8 +214,9 @@ export async function leerDof(env: Env, instante: Date, ctx: Contexto): Promise<
     const r = await db.prepare("INSERT OR IGNORE INTO dof_pendientes (fecha, edicion, anunciado_en, mirando) VALUES (?, ?, ?, ?)").bind(i.fecha, ed, visto, mirando ? 1 : 0).run();
     if (r.meta?.changes) anunciados.push(`${i.fecha} ${ed}`);
   }
-  // Lo que el custodio guardó desde la lectura anterior: los eventos de esta lectura.
-  const entraron = ultima ? await db.prepare("SELECT fecha, edicion, bytes, firmado_en, firma_verificada, latencia_s FROM dof_ejemplares WHERE capturado_en > ? AND capturado_en <= ? ORDER BY capturado_en").bind(ultima, visto).all<{ fecha: string; edicion: string; bytes: number; firmado_en: string | null; firma_verificada: number | null; latencia_s: number | null }>() : { results: [] };
+  // Lo que el custodio guardó desde la lectura anterior: los eventos de esta lectura. Solo de ayer y de hoy, los días que lee
+  // la lectura: lo que baja el relleno del histórico es historia y no cuenta como observación de este dato.
+  const entraron = ultima ? await db.prepare("SELECT fecha, edicion, bytes, firmado_en, firma_verificada, latencia_s FROM dof_ejemplares WHERE capturado_en > ? AND capturado_en <= ? AND fecha >= ? ORDER BY capturado_en").bind(ultima, visto, fechaMx(ahora - 86_400_000)).all<{ fecha: string; edicion: string; bytes: number; firmado_en: string | null; firma_verificada: number | null; latencia_s: number | null }>() : { results: [] };
   const medidos = entraron.results.filter((e) => e.latencia_s !== null);
   const peor = medidos.length ? Math.max(...medidos.map((e) => e.latencia_s!)) : null;
   const detalle = [
