@@ -460,6 +460,39 @@ huella SHA-256 que el PDF bajado directo del DOF (`3d0a9db0…a3db478`) y su fir
 (0.4 s). Esa lectura encontró dos cosas que las pruebas no veían: los encabezados sin título del índice y que workerd avisa
 cuando una cabecera lleva acentos.
 
+## La duodécima fuente: las leyes federales
+
+`src/leyes/`. Segunda fuente de la biblioteca de documentos oficiales: las leyes federales vigentes, tal como las compila la
+Cámara de Diputados en Leyes Federales de México (`diputados.gob.mx/LeyesBiblio`). Guarda tres cosas, las tres de la Cámara:
+la lista de leyes, el texto vigente de cada una y su historia.
+
+| | |
+|---|---|
+| Escalón | 2, con la advertencia de la propia Cámara: su compilación «es sólo de carácter informativo», y el órgano de publicación con carácter oficial es el Diario Oficial de la Federación (pie de cada página de reformas, leído el 15 de diciembre de 2026). La Cámara es una de las dos cámaras que expiden las leyes y nadie más publica el texto vigente compilado. Por eso cada entrada de la historia se liga al DOF que el observatorio guarda con su firma. |
+| Condiciones | Textos oficiales: Ley Federal del Derecho de Autor, art. 14, fr. VIII, como en el DOF. El sitio de la Cámara no publica condiciones de uso y no tiene `robots.txt` (404 el 15 de diciembre de 2026). |
+| La lista | `LeyesBiblio/index.htm` (ISO-8859-1, 639 KB): 321 leyes el 15 de diciembre de 2026, cada una con su número, su nombre, la fecha de su publicación original en el DOF, la de su última reforma, lo que la Cámara anota junto al nombre («Antes "Ley Minera"», «Declaratoria de Invalidez…», «Abrogado en un plazo…», «Nueva reforma») y el PDF de su texto vigente. La llave de cada ley es el nombre de su página de reformas (`lft`, `cpeum`, `lif_2027`): el número cambia cuando entra o sale una ley. La fecha de publicación es la primera fuera de los paréntesis; «Sin reforma» o «Notificación… Sentencia SCJN» no son fechas y se guardan como texto. |
+| El texto vigente | El PDF de la Cámara (`LeyesBiblio/pdf/LFT.pdf`), sin cambios, con su huella SHA-256, en R2 (`leyes/diputados/pdf/<clave>/<instante>-<archivo>`, con el instante en que el servidor de la Cámara dice que cambió el archivo). Los 321 pesan 270 MB; el más grande, la LIGIE, 19 MB. Cada texto nuevo se guarda sin borrar el anterior: desde el primer día el observatorio arma la historia de los textos de cada ley. Si la Cámara vuelve a subir el mismo archivo, no suma versión. |
+| La historia | La página de reformas de cada ley (`LeyesBiblio/ref/<clave>.htm`; la Constitución en dos: `cpeum.htm` y `cpeum_crono.htm`, con los PDF en `dof/`). Cada entrada con su número, su tipo (original, reforma, fe de erratas, aclaración, cantidades, tarifa, acuerdo, aviso, sentencia, declaratoria, lista, abrogación), su título, la fecha del DOF y sus documentos, cada uno con su clase (publicación, fe de erratas, aclaración, notificación, engrose, voto, anexo) y si es una imagen escaneada. Leídas las 324 páginas el 15 de diciembre de 2026: 3,738 entradas y 4,782 documentos, todas con fecha, ningún enlace propio sin leer, y la última reforma de cada ley de la lista está en su historia. Cada documento se guarda tal cual (`leyes/diputados/ref/<ruta>`); los originales de algunas leyes viejas son un ZIP de imágenes (el CFF de 1981, 14.4 MB). Lo que deja de aparecer en una página no se borra. |
+| El DOF de cada entrada | Por su fecha, la ficha de cada ley liga cada entrada al índice oficial del DOF de ese día y, si el observatorio tiene ese día, a la nota del DOF con el mismo título (igual sin acentos ni signos, o igual en el 95 % del más corto; si no, ninguna) y al ejemplar firmado en la página donde empieza. Lo que tenga el relleno del DOF (de 2026 hacia 2003) va quedando ligado solo. |
+| Reloj de la fuente | Por evento: el evento es la publicación de un texto nuevo por la Cámara, el instante que su servidor da como `Last-Modified` del PDF. Se declaran 15 minutos entre ese instante y la custodia mientras no haya medición. Lo que tarda la Cámara entre el DOF y su texto (días, a veces) no es del observatorio y se puede ver en cada texto: `ultima_reforma` contra `modificado_en`. |
+| Reloj del refresco | 5 minutos, solo si cambió: la lista se pide con el ETag de la vez anterior y la Cámara responde 304 sin cuerpo cuando es la misma. En cada lectura, además, se pregunta (HEAD) por dos textos y dos páginas de reformas, los que llevan más tiempo sin revisar: una vuelta a las 321 leyes cada unas 13 horas encuentra lo que la Cámara cambie sin tocar su lista. Nada se baja en la lectura: se anota en `leyes_pendientes`. |
+| El custodio | `src/leyes/custodio.ts`, cada minuto, a lo más cuatro cosas por turno y ninguna nueva pasados 40 segundos: primero textos, luego páginas de reformas, luego documentos. La primera carga (321 textos, 324 páginas, unos 4,800 documentos) toma un día o dos. Baja por partes, como el DOF. Si algo falla reintenta con pausa (2, 4, 8… hasta 60 minutos); tras seis intentos queda en `leyes_faltantes`, y vuelve a intentarse si la lista anuncia un texto nuevo de esa ley. |
+| La latencia | Entre el `Last-Modified` del texto nuevo y la custodia, solo si el observatorio estaba mirando (una lectura correcta en los diez minutos anteriores). La primera carga entra sin latencia. La lectura siguiente reporta como evento cada texto con latencia. |
+| Clase | Fuera de clase: un texto nuevo puede tardar hasta 5 minutos en verse. |
+| Custodia | Nada se borra. D1: unas 9,000 filas la primera vez y pocas después. R2: 270 MB de textos y unos GB de documentos (las imágenes escaneadas pesan hasta 15 MB). |
+
+Rutas: `/api/v1/leyes` (la toma: la lista, con búsqueda sin acentos), `/api/v1/leyes/{clave}` (la ficha: textos, historia y su
+DOF), `/api/v1/leyes/{clave}/texto` (el PDF tal cual, `?version=` para uno anterior, huella en `x-sha256`),
+`/api/v1/leyes/{clave}/documentos/{archivo}`, `/api/v1/leyes/reformas` (lo más reciente de todas las leyes, filtrable por
+fecha y tipo) y `/api/v1/leyes/cobertura`.
+
+Lectura de verdad dentro de workerd, el 15 de diciembre de 2026 (arnés aislado con solo esta fuente, D1 y R2 locales, sin
+reportar al pulso): la lista completa en 2.4 s (321 leyes, todas nuevas). Cuatro turnos del custodio: los textos de la LIGIE
+(19.2 MB, 894 páginas), la LFT (4.2 MB, 457) y la Constitución (3.1 MB, 416); las historias de la LIGIE (22 entradas), la LFT
+(55), la Constitución (287), el CFPC (16) y el CFF (94); y ocho documentos, entre ellos la imagen de la publicación original
+de la LFT (14.9 MB, 101 páginas), la de la Constitución de 1917 (5.3 MB) y el ZIP del CFF de 1981 (14.4 MB). Turnos de 9 a
+31 s. La copia de la LFT tiene la misma huella SHA-256 que el PDF bajado directo de la Cámara (`12f09393…a9acbf7`).
+
 ## Producción
 
 Desplegado el 6 de diciembre de 2026 con autorización del CEO: las tablas de `src/fuentes/schema.sql`,

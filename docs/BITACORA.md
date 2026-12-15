@@ -3656,3 +3656,26 @@ vara que con ECOBICI, donde cuenta el pedido respondido. La clase de una entrega
 
 El 14 de diciembre queda con las entregas en vivo contadas solo desde las 21:52: ese día puede contar de menos, nunca de
 más. El primer día completo con ellas es el 15, que se cierra y se reporta el 16 a las 00:07.
+
+
+## 2026-12-15 — Las leyes federales, segunda fuente de la biblioteca (construida, sin publicar)
+
+Pedido de David: «Continúa con lo que sigue. Las leyes federales, con su historial de reformas, una página en el sitio».
+
+**Qué es.** La fuente `leyes-federales` (`src/leyes/`): la lista de leyes vigentes de la Cámara de Diputados, el texto vigente
+de cada una (cada texto nuevo se suma sin borrar el anterior) y su historia completa de su página de reformas, con cada
+documento guardado tal cual. Cada entrada de la historia se liga al DOF de su fecha que el observatorio ya guarda: la nota
+con el mismo título y el ejemplar firmado en la página donde empieza. Detalle en `docs/FUENTES-EN-VIVO.md`, «La duodécima
+fuente».
+
+**Lo que se leyó para construirla (15 de diciembre de 2026).** La lista (321 leyes) y las 324 páginas de reformas, una por
+segundo, más una cabecera de cada uno de los 321 PDF: 270 MB en total, el más grande de 19 MB. El lector entiende las 324:
+3,738 entradas, 4,782 documentos, todas con fecha y sin un enlace propio sin leer. La Cámara responde 304 a un pedido con su
+ETag y no tiene `robots.txt`. Su compilación se declara «de carácter informativo»: se dice en la ficha.
+
+**Pruebas.** `pruebas/leyes.test.mjs`: 15, con una Cámara de mentira que copia la forma de la real. Juego completo: 383 de 383.
+Lectura de verdad en workerd: igual huella que la Cámara para la LFT.
+
+**Para publicar** (solo con el sí de David): las tablas de `src/leyes/schema.sql` en `datosmexico-api-plataforma`, fusionar y
+`npm run deploy`. La primera carga corre sola, a cuatro pedidos por minuto.
+
