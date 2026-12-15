@@ -17,7 +17,7 @@
  */
 (() => {
   const PULSO = 'https://api.datosmexico.org/dpm/v1';
-  const TINTA = { 'datos-mexico': '#1aa454', 'bpm-stream': '#cb271e', networkalert: '#6a55e0', indepar: '#b0703f', reparacdmx: '#1677d2' };
+  const TINTA = { 'datos-mexico': '#1aa454', 'bpm-stream': '#cb271e', networkalert: '#6a55e0', indepar: '#b0703f', reparacdmx: '#1677d2', 'flujo-actuarial': '#c0267a' };
   const NEGRO = '#0A0A0A', VERDE = '#0a5c30', TAU = Math.PI * 2;
   const MONO = '"JetBrains Mono", ui-monospace, monospace', SANS = 'Inter, system-ui, sans-serif';
   const CLASE = { DPMS: 'por milisegundo', DPS: 'por segundo', DPM: 'por minuto', 'fuera-de-clase': 'fuera de clase', 'sin-ventana': 'sin datos en la última hora' };
@@ -61,7 +61,9 @@
   const q = new URLSearchParams(location.search), enRuta = location.pathname.match(/\/dpm\/red\/([a-z0-9-]+)\/?$/)?.[1] ?? null;
   const id = q.get('sistema') || enRuta || 'bpm-stream', tinta = TINTA[id] || '#0f766e';
   const enlaceA = (s) => (enRuta ? `/dpm/red/${encodeURIComponent(s)}` : `?sistema=${encodeURIComponent(s)}`);
-  const MODELO = 'https://dpm-en-vivo.davidfernando.workers.dev/', LAMINA = { 'bpm-stream': 2, 'datos-mexico': 3, networkalert: 4, indepar: 5, reparacdmx: 6 };
+  const MODELO = 'https://dpm-en-vivo.davidfernando.workers.dev/', LAMINA = { 'bpm-stream': 2, 'datos-mexico': 3, networkalert: 4, indepar: 5, reparacdmx: 6, 'flujo-actuarial': 7 };
+  // La lámina publicada en el propio sitio del sistema, cuando la tiene: manda sobre la vista previa.
+  const PROPIA = { 'flujo-actuarial': 'https://flujo.valuacionactuarial.mx/' };
   const lienzo = document.getElementById('lienzo'), c = lienzo.getContext('2d'), panel = lienzo.parentElement, ficha = document.getElementById('ficha');
   let W = 0, H = 0, dpr = 1, sistema = null, datos = [], otros = [], minuto = null, luces = [], destellos = [], pasos = [], raton = { x: 0.5, y: 0.5, dentro: false }, sobre = null, leidoEn = 0, tomasEn = 0, llegaron = 0, Z = 1, OX = 0, OY = 0;
 
@@ -339,7 +341,7 @@
     const sitio = /^https:\/\//.test(sistema.url ?? '') ? sistema.url : null;
     document.getElementById('camino').innerHTML = [
       sitio ? [sitio, `El sitio de ${limpio(sistema.nombre)}`, 'donde viven estos datos'] : null,
-      LAMINA[id] ? [`${MODELO}?lamina=${LAMINA[id]}`, 'Qué dicen sus datos', 'su lámina, en la vista previa del proyecto'] : null,
+      PROPIA[id] ? [PROPIA[id], 'Qué dicen sus datos', 'su lámina, en su propio sitio'] : LAMINA[id] ? [`${MODELO}?lamina=${LAMINA[id]}`, 'Qué dicen sus datos', 'su lámina, en la vista previa del proyecto'] : null,
       [MODELO, 'Todos los sistemas juntos', 'el modelo completo, en la vista previa'],
       ['https://datosmexico.org/dpm', 'El protocolo', 'qué mide, sus clases y cómo adherirse'],
     ].filter(Boolean).map(([u, t, d]) => `<a href="${limpio(u)}"><b>${t}</b><span>${d}</span></a>`).join('');
