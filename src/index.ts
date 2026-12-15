@@ -68,7 +68,9 @@ import { AeronavesEnVivo, conectarAeronaves } from "./aeronaves/envivo";
 import { AeronavesComprobacionEntrega, AeronavesEntrega, AeronavesEntregaMinutos } from "./aeronaves/vivo-endpoints";
 import { reportarAeronavesEntrega } from "./aeronaves/pulso";
 import { FocosAhora, FocosSerie } from "./focos/endpoints";
-import { DofDia, DofEjemplar, DofHoy, DofNotas, DofSerie } from "./dof/endpoints";
+import { DofCobertura, DofDia, DofEjemplar, DofHoy, DofNotas, DofSerie } from "./dof/endpoints";
+import { rellenarDof } from "./dof/relleno";
+import { custodiarPendientes } from "./dof/custodio";
 import { EcobiciAhora, EcobiciEstacion, EcobiciSerie } from "./ecobici/endpoints";
 import { BarcosVeracruzAhora, BarcosVeracruzEscalas, BarcosVeracruzMuelles, BarcosVeracruzProgramados, BarcosVeracruzResumen } from "./barcos/endpoints";
 import { BarcosRadarImagen, BarcosRadarPasada, BarcosRadarPasadas } from "./barcos/radar-endpoints";
@@ -486,6 +488,7 @@ openapi.get("/api/v1/dof/dia/:fecha", DofDia);
 openapi.get("/api/v1/dof/ejemplar/:fecha/:edicion", DofEjemplar);
 openapi.get("/api/v1/dof/notas", DofNotas);
 openapi.get("/api/v1/dof/serie", DofSerie);
+openapi.get("/api/v1/dof/cobertura", DofCobertura);
 openapi.get("/api/v1/focos/ahora", FocosAhora);
 openapi.get("/api/v1/focos/serie", FocosSerie);
 openapi.get("/api/v1/ecobici/ahora", EcobiciAhora);
@@ -641,6 +644,11 @@ export default {
     // Fuentes en vivo del molde: cada una en su propio hilo, porque una cadencia de menos de un minuto espera dentro del
     // disparo y no debe atrasar la evaluación del pulso. El ciclo nunca lanza.
     for (const f of FUENTES) ctx.waitUntil(cicloDelMinuto(env, f, ahora).then((r) => { if (r.intentos || r.pulso.startsWith("declarado")) console.log("fuente", JSON.stringify(r)); }).catch((e) => console.error("fuente", f.ficha.dato, e)));
+    // El relleno del histórico del DOF: un turno por minuto mientras haya días pendientes (src/dof/relleno.ts). Va aparte: un
+    // ejemplar grande tarda decenas de segundos en bajar y no debe atrasar nada más.
+    ctx.waitUntil(rellenarDof(env, ahora).then((r) => { if (r !== "nada") console.log("dof relleno", r); }).catch((e) => console.error("dof relleno", e)));
+    // Los ejemplares del día que la lectura del DOF anunció: se bajan aquí, fuera del minuto de la lectura (src/dof/custodio.ts).
+    ctx.waitUntil(custodiarPendientes(env, ahora).then((r) => { if (r !== "nada") console.log("dof custodio", r); }).catch((e) => console.error("dof custodio", e)));
     // Avisos de vuelos: los minutos con entregas que su objeto durable ya cerró. Sin nadie mirando no hay nada que reportar.
     ctx.waitUntil(reportarVuelosEntrega(env, ahora).then((p) => { if (p !== "nada que reportar") console.log("vuelos en vivo pulso", p); }).catch((e) => console.error("vuelos en vivo pulso", e)));
     // Aeronaves en vivo: los minutos con entregas que su objeto durable ya cerró. Sin nadie mirando no hay nada que reportar.

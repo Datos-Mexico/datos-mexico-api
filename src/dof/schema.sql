@@ -49,3 +49,47 @@ CREATE TABLE IF NOT EXISTS dof_dias (
   ultima_lectura TEXT NOT NULL,
   notas INTEGER NOT NULL
 );
+
+-- El relleno del histórico (src/dof/relleno.ts): una sola fila con dónde va, hasta dónde llega y si está corriendo. Se arranca
+-- insertándola, por ejemplo con siguiente = ayer y hasta = '2016-01-01', y se detiene con activo = 0.
+CREATE TABLE IF NOT EXISTS dof_relleno (
+  id INTEGER PRIMARY KEY CHECK (id = 1),
+  siguiente TEXT NOT NULL,             -- el próximo día por rellenar (AAAA-MM-DD); se avanza hacia atrás
+  hasta TEXT NOT NULL,                 -- el día más antiguo que se quiere
+  activo INTEGER NOT NULL DEFAULT 1,   -- 0 lo detiene
+  cada_min INTEGER NOT NULL DEFAULT 1, -- un turno cada tantos minutos
+  dias INTEGER NOT NULL DEFAULT 0,     -- días recorridos
+  ejemplares INTEGER NOT NULL DEFAULT 0,
+  bytes INTEGER NOT NULL DEFAULT 0,
+  fallas_seguidas INTEGER NOT NULL DEFAULT 0,
+  ultimo_error TEXT,
+  reanudar_en TEXT,                    -- tras una falla, no antes de este instante (UTC)
+  ocupado_hasta TEXT,                  -- un turno en curso aparta la fila hasta este instante
+  iniciado_en TEXT,
+  actualizado_en TEXT,
+  terminado_en TEXT
+);
+
+-- Los ejemplares que el DOF anuncia y no se pudieron bajar en tres turnos del relleno.
+CREATE TABLE IF NOT EXISTS dof_faltantes (
+  fecha TEXT NOT NULL,
+  edicion TEXT NOT NULL,
+  intentos INTEGER NOT NULL,
+  ultimo_error TEXT,
+  actualizado_en TEXT NOT NULL,
+  PRIMARY KEY (fecha, edicion)
+);
+
+-- Los ejemplares que el índice anuncia y todavía no están en custodia. La lectura los anota y el custodio (src/dof/custodio.ts)
+-- los baja aparte: el DOF entrega a unos 0.5 MB/s y un ejemplar grande no cabe en el minuto de una lectura.
+CREATE TABLE IF NOT EXISTS dof_pendientes (
+  fecha TEXT NOT NULL,
+  edicion TEXT NOT NULL,
+  anunciado_en TEXT NOT NULL,        -- la lectura que lo vio anunciado
+  mirando INTEGER NOT NULL,          -- 1 si esa lectura venía de otra reciente: el ejemplar se vio llegar y su latencia vale
+  intentos INTEGER NOT NULL DEFAULT 0,
+  ultimo_error TEXT,
+  reintentar_en TEXT,
+  ocupado_hasta TEXT,                -- un custodio en curso lo aparta hasta este instante
+  PRIMARY KEY (fecha, edicion)
+);

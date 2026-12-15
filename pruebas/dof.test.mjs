@@ -5,7 +5,10 @@
 import assert from "node:assert/strict";
 import { afterEach, describe, test } from "node:test";
 import { montar, API } from "./pulso.mjs";
-import { DOF_BASE, DOF_DIARIO, SIDOF_BASE, archivoEjemplar, contarPaginas, fechaMx, interpretarIndice, leerFirma, urlEjemplar, urlNota } from "../src/dof/fuente.ts";
+import { DOF_BASE, DOF_DIARIO, SIDOF_BASE, archivoEjemplar, fechaMx, interpretarIndice, urlEjemplar, urlNota } from "../src/dof/fuente.ts";
+import { analizarPdf } from "../src/dof/pdf.ts";
+import { rellenarDof } from "../src/dof/relleno.ts";
+import { custodiarPendientes } from "../src/dof/custodio.ts";
 import { FUENTES } from "../src/fuentes/catalogo.ts";
 import { cabeEnElCupo } from "../src/fuentes/molde.ts";
 
@@ -41,6 +44,7 @@ async function ejemplar({ paginas = 3, firmado = "20261214000228-06'00'", rellen
   const hex = [...pkcs7(spki, firma)].map((x) => x.toString(16).padStart(2, "0")).join("").padEnd(HUECO, "0");
   return latin1(`${cab}<${hex}>${cola}`);
 }
+const leerFirma = async (b, parte) => (await analizarPdf(b, parte)).firma;
 const sha256 = async (b) => [...new Uint8Array(await crypto.subtle.digest("SHA-256", b))].map((x) => x.toString(16).padStart(2, "0")).join("");
 
 // --- El índice del SIDOF -------------------------------------------------------------------------------------------------------
@@ -88,8 +92,18 @@ describe("lo que se entiende del índice del SIDOF", () => {
 describe("la firma del ejemplar", () => {
   test("se leen el instante, el lugar y el motivo, y la firma se verifica con el certificado que trae", async () => {
     const pdf = await ejemplar();
-    assert.deepEqual(await leerFirma(pdf), { firmado_en: "2026-12-14T06:02:28.000Z", lugar: "DGADOF/SEGOB", motivo: "Edición con carácter oficial. Verificar en: www.dof.gob.mx", cubre_todo: true, algoritmo: "RSA con SHA-1", verificada: true });
-    assert.equal(contarPaginas(pdf), 3);
+    const a = await analizarPdf(pdf);
+    assert.deepEqual(a.firma, { firmado_en: "2026-12-14T06:02:28.000Z", lugar: "DGADOF/SEGOB", motivo: "Edición con carácter oficial. Verificar en: www.dof.gob.mx", cubre_todo: true, algoritmo: "RSA con SHA-1", verificada: true });
+    assert.deepEqual([a.paginas, a.bytes, a.sha256], [3, pdf.length, await sha256(pdf)]);
+  });
+  test("por partes da lo mismo que entero, también con un archivo de más de 2 MB en trozos chicos y disparejos", async () => {
+    const pdf = await ejemplar({ paginas: 512, relleno: "x".repeat(3_500_000) });
+    const entero = await analizarPdf(pdf, pdf.length);
+    for (const parte of [1, 4_093, 65_536]) assert.deepEqual(await analizarPdf(pdf, parte === 1 ? 777_777 : parte), entero);
+    assert.deepEqual([entero.paginas, entero.firma.verificada, entero.sha256], [512, true, await sha256(pdf)]);
+  });
+  test("lo que no empieza como PDF se rechaza en la primera parte", async () => {
+    await assert.rejects(analizarPdf(latin1(`<script> self.location=('x'); </script>${" ".repeat(2_000)}`)), /no es un PDF/);
   });
   test("un solo byte cambiado en lo firmado, o una firma hecha con otra llave, no se verifica", async () => {
     const pdf = await ejemplar(); pdf[100] ^= 1;
@@ -99,27 +113,46 @@ describe("la firma del ejemplar", () => {
   test("un PDF sin firma no tiene firma que leer", async () => assert.equal(await leerFirma(latin1(`%PDF-1.4\n${"x".repeat(2_000)}\n%%EOF\n`)), null));
 });
 
+/** El DOF de mentira: índices por día (DD-MM-AAAA) y ejemplares por nombre de archivo. */
+function dof(m) {
+  const s = { indices: new Map(), pdfs: new Map(), noPdf: new Set(), corto: new Set(), pedidosIndice: [], pedidosPdf: [], pedidosDireccion: [], repos: [], sidofFalla: false };
+  m.externo(SIDOF_BASE, async (url) => {
+    const dia = url.slice(SIDOF_BASE.length); s.pedidosIndice.push(dia);
+    if (s.sidofFalla) return new Response("error", { status: 500 });
+    return Response.json(s.indices.get(dia) ?? respuesta());
+  });
+  m.externo(DOF_BASE, async (url) => {
+    const u = new URL(url);
+    // nota_to_pdf.php da la dirección del ejemplar, como el botón del índice; los de años pasados están en repositorio/.
+    if (u.pathname === "/nota_to_pdf.php") {
+      const [d, me, a] = u.searchParams.get("fecha").split("/"), archivo = `${d}${me}${a}-${u.searchParams.get("edicion")}.pdf`; s.pedidosDireccion.push(archivo);
+      const html = s.pdfs.has(archivo) || s.noPdf.has(archivo) ? `<script> self.location=('abrirPDF.php?archivo=${archivo}&anio=${a}&repo=${a < "2026" ? "repositorio/" : ""}'); </script><html></html>` : "<html><body></body></html>";
+      return new Response(html, { headers: { "content-type": "text/html" } });
+    }
+    const archivo = u.searchParams.get("archivo"); s.pedidosPdf.push(archivo); s.repos.push(u.searchParams.get("repo"));
+    if (s.noPdf.has(archivo)) { const html = latin1(`<html>${" ".repeat(2_000)}</html>`); return new Response(html, { headers: { "content-type": "text/html", "content-length": String(html.length) } }); }
+    const pdf = s.pdfs.get(archivo);
+    if (!pdf) return new Response("no", { status: 404 });
+    // Por partes, como llega por la red, y con su longitud declarada; `corto` entrega menos de lo que declara.
+    const entrega = s.corto.has(archivo) ? pdf.subarray(0, pdf.length - 100) : pdf;
+    let i = 0;
+    const cuerpo = new ReadableStream({ pull(c) { if (i >= entrega.length) return c.close(); c.enqueue(entrega.slice(i, i + 65_536)); i += 65_536; } });
+    return new Response(cuerpo, { headers: { "content-type": "application/pdf", "content-length": String(pdf.length) } });
+  });
+  return s;
+}
+
 describe("la fuente completa: índice, ejemplares, latencia, pulso y rutas", () => {
   let mundo;
   afterEach(() => mundo?.desmontar());
   const INICIO = "2026-12-14T15:00:00.000Z"; // 09:00 en la Ciudad de México
-  /** El DOF de mentira: índices por día (DD-MM-AAAA) y ejemplares por nombre de archivo. */
-  function dof(m) {
-    const s = { indices: new Map(), pdfs: new Map(), pedidosIndice: [], pedidosPdf: [], sidofFalla: false };
-    m.externo(SIDOF_BASE, async (url) => {
-      const dia = url.slice(SIDOF_BASE.length); s.pedidosIndice.push(dia);
-      if (s.sidofFalla) return new Response("error", { status: 500 });
-      return Response.json(s.indices.get(dia) ?? respuesta());
-    });
-    m.externo(DOF_BASE, async (url) => {
-      const archivo = new URL(url).searchParams.get("archivo"); s.pedidosPdf.push(archivo);
-      const pdf = s.pdfs.get(archivo);
-      return pdf ? new Response(pdf, { headers: { "content-type": "application/pdf" } }) : new Response(`<script> self.location=('abrirPDF.php?archivo=${archivo}'); </script>`, { headers: { "content-type": "text/html" } });
-    });
-    return s;
-  }
   const filasDe = async (sql) => (await mundo.env.DB_PLATAFORMA.prepare(sql).all()).results;
   const leidas = async () => filasDe("SELECT leido_en, ok, items, nuevos, detalle FROM fuentes_lecturas WHERE dato = 'dof-diario' ORDER BY leido_en");
+  /** Como en producción: cada minuto el pulso, la lectura (cada 5) y luego el custodio, que baja lo anunciado. */
+  // El custodio corre después de la lectura, unos segundos más tarde: como en producción, donde va en su propio hilo.
+  const custodios = [];
+  afterEach(() => { custodios.length = 0; });
+  const correr = (n) => mundo.correr(n, [DOF_DIARIO], async (minuto) => { mundo.avanzar(5_000); custodios.push(await custodiarPendientes(mundo.env, minuto, { fetchImpl: mundo.interno })); });
 
   test("está en el catálogo: escalón 2, por evento, cada 5 minutos y con su toma", async () => {
     mundo = await montar(INICIO);
@@ -130,64 +163,80 @@ describe("la fuente completa: índice, ejemplares, latencia, pulso y rutas", () 
     assert.ok(JSON.stringify(catalogo).includes("dof-diario"));
   });
 
-  test("la primera lectura guarda las notas y el ejemplar tal cual, sin latencia; la segunda no vuelve a bajarlo", async () => {
+  test("la primera lectura guarda las notas y anuncia el ejemplar; el custodio lo guarda tal cual, sin latencia; luego no se vuelve a bajar", async () => {
     mundo = await montar(INICIO); const s = dof(mundo);
     const pdf = await ejemplar({ paginas: 156 });
     s.indices.set("14-12-2026", respuesta({ MAT: MAT_14, imagenes: ["MAT"] })); s.pdfs.set("14122026-MAT.pdf", pdf);
-    const [r] = await mundo.correr(1, [DOF_DIARIO]);
-    assert.deepEqual([r.refrescos, r.observaciones, r.fallas], [1, 4, []]);
+    const [r] = await correr(1);
+    assert.deepEqual([r.refrescos, r.observaciones, r.fallas], [1, 3, []]);
+    assert.match((await leidas())[0].detalle, /3 notas \(MAT\), 3 nuevas; ejemplares por bajar: 2026-12-14 MAT \(sin latencia: el observatorio no estaba mirando\)/);
+    assert.match(custodios[0], /^ejemplar 2026-12-14 MAT guardado \(.* MB, firmado 06:02:28 UTC, firma verificada\)$/);
     const [e] = await filasDe("SELECT fecha, edicion, archivo, bytes, sha256, paginas, firmado_en, firma_lugar, firma_cubre_todo, firma_algoritmo, firma_verificada, latencia_s FROM dof_ejemplares");
     assert.deepEqual({ ...e }, { fecha: "2026-12-14", edicion: "MAT", archivo: "14122026-MAT.pdf", bytes: pdf.length, sha256: await sha256(pdf), paginas: 156, firmado_en: "2026-12-14T06:02:28.000Z", firma_lugar: "DGADOF/SEGOB", firma_cubre_todo: 1, firma_algoritmo: "RSA con SHA-1", firma_verificada: 1, latencia_s: null });
     const guardado = await mundo.env.DATOS.get("dof/ejemplares/2026/12/14122026-MAT.pdf");
-    assert.deepEqual([Buffer.compare(Buffer.from(guardado.body), Buffer.from(pdf)), guardado.customMetadata.sha256], [0, await sha256(pdf)]);
-    assert.match((await leidas())[0].detalle, /3 notas \(MAT\), 3 nuevas; ejemplar 2026-12-14 MAT guardado .*firma verificada, sin latencia: el observatorio no estaba mirando/);
+    assert.deepEqual([Buffer.compare(Buffer.from(guardado.body), Buffer.from(pdf)), guardado.customMetadata.origen], [0, "https://dof.gob.mx/abrirPDF.php?archivo=14122026-MAT.pdf&anio=2026&repo="]);
+    assert.equal((await filasDe("SELECT COUNT(*) AS n FROM dof_pendientes"))[0].n, 0);
 
-    await mundo.correr(5, [DOF_DIARIO]);
+    await correr(5);
     assert.deepEqual([s.pedidosIndice.length, s.pedidosPdf.length], [2, 1]);
     const l = await leidas();
-    assert.deepEqual([l.length, l[1].nuevos, l[1].items], [2, 0, 3]);
+    assert.deepEqual([l.length, l[1].nuevos, l[1].items], [2, 1, 3], "la segunda lectura cuenta el ejemplar que entró desde la anterior");
+    assert.match(l[1].detalle, /entró 2026-12-14 MAT \(.* MB, firma verificada\)$/);
     assert.equal((await filasDe("SELECT COUNT(*) AS n FROM dof_notas"))[0].n, 3);
   });
 
   test("con el observatorio mirando, la vespertina entra con su latencia desde la firma y se reporta al pulso como evento", async () => {
     mundo = await montar("2026-12-14T23:40:00.000Z"); const s = dof(mundo); // 17:40 en la Ciudad de México
     s.indices.set("14-12-2026", respuesta({ MAT: MAT_14, imagenes: ["MAT"] })); s.pdfs.set("14122026-MAT.pdf", await ejemplar());
-    await mundo.correr(6, [DOF_DIARIO]); // lee a las 23:40 y a las 23:45: la matutina entra sin latencia
-    // El DOF firma la vespertina a las 17:48:17 y la publica; el observatorio la ve en su lectura de las 17:50.
+    await correr(6); // lee a las 23:40 y a las 23:45: la matutina entra sin latencia
+    // El DOF firma la vespertina a las 17:48:17 y la publica; la lectura de las 17:50 la anuncia y el custodio la baja ese minuto.
     s.indices.set("14-12-2026", respuesta({ MAT: MAT_14, VES: VES_14, imagenes: ["MAT", "VES"] })); s.pdfs.set("14122026-VES.pdf", await ejemplar({ firmado: "20261214174817-06'00'", paginas: 36 }));
-    await mundo.correr(5, [DOF_DIARIO]);
+    await correr(10);
     const [ves] = await filasDe("SELECT firmado_en, latencia_s, firma_verificada FROM dof_ejemplares WHERE edicion = 'VES'");
-    assert.deepEqual({ ...ves }, { firmado_en: "2026-12-14T23:48:17.000Z", latencia_s: 103, firma_verificada: 1 });
+    assert.deepEqual({ ...ves }, { firmado_en: "2026-12-14T23:48:17.000Z", latencia_s: 108, firma_verificada: 1 });
     const reportes = mundo.pedidos.filter((p) => p.metodo === "POST" && p.ruta === "/dpm/v1/resumenes" && p.cuerpo.resumenes[0].dato === "dof-diario");
     const conEvento = reportes.filter((p) => p.cuerpo.resumenes[0].eventos);
-    assert.equal(conEvento.length, 1);
-    assert.deepEqual([conEvento[0].cuerpo.resumenes[0].eventos, conEvento[0].cuerpo.resumenes[0].latencia_fuente_max_ms, conEvento[0].cuerpo.resumenes[0].minuto], [1, 103_000, "2026-12-14T23:50:00.000Z"]);
+    assert.equal(conEvento.length, 1, "la matutina entró sin latencia: no es evento; la vespertina, sí, una sola vez");
+    // Se reporta en la lectura siguiente a su custodia: la de las 23:55.
+    assert.deepEqual([conEvento[0].cuerpo.resumenes[0].eventos, conEvento[0].cuerpo.resumenes[0].latencia_fuente_max_ms, conEvento[0].cuerpo.resumenes[0].minuto], [1, 108_000, "2026-12-14T23:55:00.000Z"]);
     assert.equal(conEvento[0].estado, 200, "el pulso aceptó el reporte con el evento");
   });
 
   test("en la primera hora del día también se mira el día anterior", async () => {
     mundo = await montar("2026-12-15T06:00:00.000Z"); const s = dof(mundo);
-    await mundo.correr(1, [DOF_DIARIO]);
+    await correr(1);
     assert.deepEqual(s.pedidosIndice, ["14-12-2026", "15-12-2026"]);
     mundo.poner(Date.parse("2026-12-15T07:00:00.000Z")); s.pedidosIndice.length = 0;
-    await mundo.correr(1, [DOF_DIARIO]);
+    await correr(1);
     assert.deepEqual(s.pedidosIndice, ["15-12-2026"]);
   });
 
-  test("un ejemplar que el DOF no entrega como PDF no tumba la lectura: las notas se guardan y se reintenta", async () => {
+  test("un ejemplar que el DOF no da, o no entrega como PDF, o entrega incompleto, no tumba nada, no deja nada guardado y se reintenta con pausa", async () => {
     mundo = await montar(INICIO); const s = dof(mundo);
-    s.indices.set("14-12-2026", respuesta({ EXT: [nota(5807700, "Decreto extraordinario.", { pagina: 2 })], imagenes: ["EXT"] }));
-    const [r] = await mundo.correr(1, [DOF_DIARIO]);
+    s.indices.set("14-12-2026", respuesta({ MAT: MAT_14, EXT: [nota(5807700, "Decreto extraordinario.", { pagina: 2 })], imagenes: ["MAT", "EXT"] }));
+    s.noPdf.add("14122026-MAT.pdf");
+    const [r] = await correr(1);
     assert.deepEqual([r.refrescos, r.fallas], [1, []]);
-    assert.match((await leidas())[0].detalle, /falla: el DOF no entregó un PDF para 14122026-EXT\.pdf/);
+    assert.match(custodios[0], /2026-12-14 MAT: falla 1, se reintenta 15:02 UTC \(14122026-MAT\.pdf: no es un PDF/);
+    assert.match(custodios[0], /2026-12-14 EXT: falla 1, se reintenta 15:02 UTC \(el DOF no da dirección para el ejemplar 14122026-EXT\.pdf\)/);
     assert.equal((await filasDe("SELECT COUNT(*) AS n FROM dof_notas WHERE edicion = 'EXT'"))[0].n, 1);
-    await mundo.correr(5, [DOF_DIARIO]);
-    assert.deepEqual(s.pedidosPdf, ["14122026-EXT.pdf", "14122026-EXT.pdf"]);
+    assert.deepEqual([s.pedidosPdf, (await filasDe("SELECT COUNT(*) AS n FROM dof_ejemplares"))[0].n, mundo.env.DATOS.objetos.size], [["14122026-MAT.pdf"], 0, 0]);
+    // Llega incompleto: tampoco queda nada.
+    s.noPdf.delete("14122026-MAT.pdf"); s.pdfs.set("14122026-MAT.pdf", await ejemplar()); s.corto.add("14122026-MAT.pdf");
+    await correr(2);
+    assert.match(custodios.join(" | "), /2026-12-14 MAT: falla 2, se reintenta 15:06 UTC \(14122026-MAT\.pdf: llegaron \d+ de \d+ bytes\)/);
+    assert.deepEqual([(await filasDe("SELECT COUNT(*) AS n FROM dof_ejemplares"))[0].n, mundo.env.DATOS.objetos.size], [0, 0]);
+    // Y cuando llega bien, entra; la extraordinaria sin dirección acaba como faltante tras ocho intentos.
+    s.corto.delete("14122026-MAT.pdf");
+    await correr(4 * 60);
+    assert.deepEqual([(await filasDe("SELECT edicion, firma_verificada FROM dof_ejemplares")).map((e) => [e.edicion, e.firma_verificada]), mundo.env.DATOS.objetos.size], [[["MAT", 1]], 1]);
+    assert.deepEqual((await filasDe("SELECT fecha, edicion, intentos FROM dof_faltantes")).map((f) => [f.fecha, f.edicion, f.intentos]), [["2026-12-14", "EXT", 8]]);
+    assert.equal((await filasDe("SELECT COUNT(*) AS n FROM dof_pendientes"))[0].n, 0);
   });
 
   test("si el SIDOF falla, la lectura falla y no se guarda nada", async () => {
     mundo = await montar(INICIO); const s = dof(mundo); s.sidofFalla = true;
-    const [r] = await mundo.correr(1, [DOF_DIARIO]);
+    const [r] = await correr(1);
     assert.deepEqual([r.refrescos, r.fallas.length], [0, 1]);
     assert.match(r.fallas[0], /SIDOF respondió 500/);
     assert.equal((await filasDe("SELECT COUNT(*) AS n FROM dof_notas"))[0].n, 0);
@@ -197,7 +246,7 @@ describe("la fuente completa: índice, ejemplares, latencia, pulso y rutas", () 
     mundo = await montar(INICIO); const s = dof(mundo);
     const pdf = await ejemplar({ paginas: 156 });
     s.indices.set("14-12-2026", respuesta({ MAT: MAT_14, VES: VES_14, imagenes: ["MAT"] })); s.pdfs.set("14122026-MAT.pdf", pdf);
-    await mundo.correr(1, [DOF_DIARIO]);
+    await correr(1);
 
     const hoy = await mundo.api("/api/v1/dof/hoy");
     assert.deepEqual([hoy.fecha, hoy.total, hoy.url_oficial, hoy.procedencia.escalon.numero], ["2026-12-14", 4, "https://dof.gob.mx/index.php?year=2026&month=12&day=14", 2]);
@@ -222,5 +271,96 @@ describe("la fuente completa: índice, ejemplares, latencia, pulso y rutas", () 
     assert.deepEqual([dia.total, dia.ediciones, dia.leido.primera_lectura], [0, [], null]);
     const serie = await mundo.api("/api/v1/dof/serie?dias=7");
     assert.deepEqual(serie.dias.map((d) => [d.fecha, d.notas, d.ejemplares.map((e) => [e.edicion, e.firma_verificada])]), [["2026-12-14", { MAT: 3, VES: 1 }, [["MAT", true]]]]);
+  });
+});
+
+describe("el relleno del histórico", () => {
+  let mundo;
+  afterEach(() => mundo?.desmontar());
+  const AHORA = "2026-12-15T12:00:00.000Z";
+  const filasDe = async (sql) => (await mundo.env.DB_PLATAFORMA.prepare(sql).all()).results;
+  const estado = async () => ({ ...(await filasDe("SELECT siguiente, activo, dias, ejemplares, fallas_seguidas, reanudar_en, ocupado_hasta, terminado_en FROM dof_relleno"))[0] });
+  const turno = () => rellenarDof(mundo.env, new Date(mundo.ahora()), { fetchImpl: mundo.interno });
+  const arrancar = (siguiente, hasta, cada = 1) => mundo.env.DB_PLATAFORMA.prepare("INSERT INTO dof_relleno (id, siguiente, hasta, activo, cada_min, iniciado_en) VALUES (1, ?, ?, 1, ?, ?)").bind(siguiente, hasta, cada, AHORA).run();
+  /** Una semana del DOF de mentira: el viernes 11 con matutina y vespertina, el jueves 10 y el miércoles 9 con matutina, el
+   *  fin de semana sin publicación. */
+  async function semana(s) {
+    const dia = (f, codigo, eds) => s.indices.set(f, respuesta({ MAT: [nota(codigo, `Acuerdo del ${f}.`, { fecha: f })], ...(eds.includes("VES") ? { VES: [nota(codigo + 1, `Decreto vespertino del ${f}.`, { fecha: f })] } : {}), imagenes: eds }));
+    dia("11-12-2026", 5806001, ["MAT", "VES"]); dia("10-12-2026", 5805001, ["MAT"]); dia("09-12-2026", 5804001, ["MAT"]);
+    for (const [f, ed, firmado] of [["11122026", "MAT", "20261211000210-06'00'"], ["11122026", "VES", "20261211174817-06'00'"], ["10122026", "MAT", "20261210000155-06'00'"], ["09122026", "MAT", "20261209000301-06'00'"]]) s.pdfs.set(`${f}-${ed}.pdf`, await ejemplar({ firmado }));
+  }
+
+  test("va hacia atrás: los días sin publicación pasan en el mismo turno, y baja a lo más un día con ejemplares por turno", async () => {
+    mundo = await montar(AHORA); const s = dof(mundo); await semana(s); await arrancar("2026-12-13", "2026-12-09");
+    assert.match(await turno(), /2026-12-13: 0 notas \| 2026-12-12: 0 notas \| 2026-12-11: 2 notas; MAT .* firma verificada; VES/);
+    assert.deepEqual(await estado(), { siguiente: "2026-12-10", activo: 1, dias: 3, ejemplares: 2, fallas_seguidas: 0, reanudar_en: null, ocupado_hasta: null, terminado_en: null });
+    mundo.avanzar(60_000); await turno();
+    mundo.avanzar(60_000); await turno();
+    assert.deepEqual((await estado()).siguiente, "2026-12-08");
+    mundo.avanzar(60_000); assert.match(await turno(), /^terminado: 5 días, 4 ejemplares$/);
+    assert.equal((await estado()).activo, 0);
+    mundo.avanzar(60_000); assert.equal(await turno(), "nada");
+    const ej = await filasDe("SELECT fecha, edicion, latencia_s, firma_verificada, origen FROM dof_ejemplares ORDER BY fecha, edicion");
+    assert.deepEqual(ej.map((e) => [e.fecha, e.edicion, e.latencia_s, e.firma_verificada]), [["2026-12-09", "MAT", null, 1], ["2026-12-10", "MAT", null, 1], ["2026-12-11", "MAT", null, 1], ["2026-12-11", "VES", null, 1]]);
+    assert.equal(ej[0].origen, "https://dof.gob.mx/abrirPDF.php?archivo=09122026-MAT.pdf&anio=2026&repo=");
+    assert.equal((await filasDe("SELECT COUNT(*) AS n FROM dof_notas"))[0].n, 4);
+    assert.equal(mundo.pedidos.filter((p) => p.ruta.startsWith("/dpm/")).length, 0, "lo rellenado no se reporta al pulso");
+  });
+
+  test("los ejemplares de años pasados se bajan de donde el DOF dice que están", async () => {
+    mundo = await montar(AHORA); const s = dof(mundo);
+    s.indices.set("28-12-2016", respuesta({ MAT: [nota(5467001, "Decreto de 2016.", { fecha: "28-12-2016" })], imagenes: ["MAT"] })); s.pdfs.set("28122016-MAT.pdf", await ejemplar({ firmado: "20161228000200-06'00'" }));
+    await arrancar("2016-12-28", "2016-12-28");
+    await turno();
+    assert.deepEqual([s.repos, (await filasDe("SELECT origen FROM dof_ejemplares"))[0].origen], [["repositorio/"], "https://dof.gob.mx/abrirPDF.php?archivo=28122016-MAT.pdf&anio=2016&repo=repositorio/"]);
+  });
+
+  test("con cada_min = 2 corre en los minutos pares, y otro turno en curso no se pisa", async () => {
+    mundo = await montar("2026-12-15T12:01:00.000Z"); const s = dof(mundo); await semana(s); await arrancar("2026-12-11", "2026-12-09", 2);
+    assert.equal(await turno(), "nada");
+    mundo.avanzar(60_000);
+    await mundo.env.DB_PLATAFORMA.prepare("UPDATE dof_relleno SET ocupado_hasta = ?").bind("2026-12-15T12:05:00.000Z").run();
+    assert.equal(await turno(), "otro turno sigue en curso");
+    mundo.poner(Date.parse("2026-12-15T12:06:00.000Z"));
+    assert.match(await turno(), /^2026-12-11: 2 notas/);
+  });
+
+  test("un ejemplar que no baja se reintenta con pausa y, al tercer turno, queda como faltante y se sigue", async () => {
+    mundo = await montar(AHORA); const s = dof(mundo); await semana(s); s.noPdf.add("10122026-MAT.pdf"); s.pdfs.delete("10122026-MAT.pdf");
+    await arrancar("2026-12-10", "2026-12-09");
+    assert.match(await turno(), /2026-12-10: 1 notas; 1 ejemplares fallaron, se reintenta/);
+    let e = await estado();
+    assert.deepEqual([e.siguiente, e.fallas_seguidas, e.reanudar_en], ["2026-12-10", 1, "2026-12-15T12:05:00.000Z"]);
+    mundo.avanzar(60_000); assert.equal(await turno(), "nada", "en pausa");
+    mundo.poner(Date.parse("2026-12-15T12:05:00.000Z")); await turno();
+    e = await estado(); assert.deepEqual([e.siguiente, e.fallas_seguidas, e.reanudar_en], ["2026-12-10", 2, "2026-12-15T12:15:00.000Z"]);
+    mundo.poner(Date.parse("2026-12-15T12:15:00.000Z"));
+    assert.match(await turno(), /1 ejemplares quedan como faltantes tras 3 intentos/);
+    e = await estado(); assert.deepEqual([e.siguiente, e.fallas_seguidas, e.reanudar_en], ["2026-12-09", 0, null]);
+    assert.deepEqual((await filasDe("SELECT fecha, edicion, intentos FROM dof_faltantes")).map((f) => [f.fecha, f.edicion, f.intentos]), [["2026-12-10", "MAT", 3]]);
+    const c = await mundo.api("/api/v1/dof/cobertura");
+    assert.deepEqual([c.faltantes.length, c.relleno.siguiente, c.relleno.activo], [1, "2026-12-09", true]);
+  });
+
+  test("si el índice no llega, el día no se salta: se espera y se vuelve a intentar", async () => {
+    mundo = await montar(AHORA); const s = dof(mundo); await semana(s); s.sidofFalla = true;
+    await arrancar("2026-12-11", "2026-12-09");
+    assert.match(await turno(), /2026-12-11: el índice no llegó, se espera/);
+    for (let k = 0; k < 4; k++) { mundo.poner(Date.parse((await estado()).reanudar_en)); await turno(); }
+    const e = await estado();
+    assert.deepEqual([e.siguiente, e.fallas_seguidas, e.reanudar_en], ["2026-12-11", 5, "2026-12-15T14:15:00.000Z"]);
+    s.sidofFalla = false; mundo.poner(Date.parse(e.reanudar_en));
+    assert.match(await turno(), /^2026-12-11: 2 notas/);
+    assert.equal((await estado()).fallas_seguidas, 0);
+  });
+
+  test("la cobertura dice desde y hasta qué día, cuánto pesa lo guardado y cuántas firmas se verificaron", async () => {
+    mundo = await montar(AHORA); const s = dof(mundo); await semana(s); await arrancar("2026-12-11", "2026-12-09");
+    for (let k = 0; k < 3; k++) { await turno(); mundo.avanzar(60_000); }
+    const c = await mundo.api("/api/v1/dof/cobertura");
+    const bytes = (await filasDe("SELECT SUM(bytes) AS b FROM dof_ejemplares"))[0].b;
+    assert.deepEqual([c.desde, c.hasta, c.dias_leidos, c.dias_con_notas, c.notas], ["2026-12-09", "2026-12-11", 3, 3, 4]);
+    assert.deepEqual(c.ejemplares, { total: 4, bytes, firma_verificada: 4, firma_no_corresponde: 0, sin_firma_verificable: 0 });
+    assert.deepEqual([c.relleno.siguiente, c.relleno.dias, c.relleno.ejemplares, c.relleno.bytes, c.faltantes], ["2026-12-08", 3, 4, bytes, []]);
   });
 });

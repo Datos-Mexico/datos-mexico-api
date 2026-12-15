@@ -6,7 +6,13 @@ export function r2() {
   return {
     objetos,
     async put(clave, valor, opciones = {}) {
-      const bytes = typeof valor === "string" ? new TextEncoder().encode(valor) : new Uint8Array(valor instanceof ArrayBuffer ? valor : valor.buffer ?? valor);
+      // Un flujo se lee entero, como lo hace R2; si se corta, el objeto no se crea.
+      if (valor && typeof valor.getReader === "function") {
+        const partes = [], lector = valor.getReader();
+        for (;;) { const { done, value } = await lector.read(); if (done) break; partes.push(value); }
+        valor = Buffer.concat(partes.map((p) => Buffer.from(p.buffer, p.byteOffset, p.byteLength)));
+      }
+      const bytes = typeof valor === "string" ? new TextEncoder().encode(valor) : new Uint8Array(valor instanceof ArrayBuffer ? valor : valor.buffer ? valor.buffer.slice(valor.byteOffset, valor.byteOffset + valor.byteLength) : valor);
       const o = { bytes: bytes.slice(), httpMetadata: opciones.httpMetadata ?? {}, customMetadata: opciones.customMetadata ?? {} };
       objetos.set(clave, o); return vista(clave, o);
     },

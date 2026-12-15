@@ -3583,3 +3583,20 @@ los clientes no se tocó. No reporta refrescos: el dato queda sin clase. `#71` (
 **Revisado en producción.** `/dpm/v1/sistemas/reparacdmx` lista ocho datos; la red de ReparaCDMX pasó de 35 puntos a
 más de 150 y, de cerca, cada reparación dice aparato, marca, falla, causa, resultado y precio. Ficha y registro del
 protocolo al día (`datos-mexico-dpm#43`).
+
+## 2026-12-15 — El Diario Oficial de la Federación, primera fuente de la biblioteca
+
+Con el visto bueno de David («OK, publica y después continúa bajando los días anteriores. Intenta obtener los últimos 10
+años»; y para lo anterior a 2025, «puedes tener menos frecuencia si ya es mucha data… tampoco escatimes»).
+
+**Publicado.** `#75` (`82c1f4f`, versión `450e121d`, 02:46 UTC del 15): la fuente `dof-diario`. Tablas `dof_notas`,
+`dof_ejemplares` y `dof_dias` creadas antes en `datosmexico-api-plataforma`. Primera lectura en producción a las 02:50 UTC:
+57 notas del 14 de diciembre (31 publicaciones y 26 avisos) y el ejemplar matutino (6.1 MB, 156 páginas, firma verificada).
+El PDF que sirve `/api/v1/dof/ejemplar/2026-12-14/MAT` tiene la misma huella SHA-256 que el que publica el DOF
+(`3d0a9db0…a3db478`). El pulso declaró el dato.
+
+**Lo que se aprendió en producción.** El DOF entrega a unos 0.5 MB/s (6.1 MB en 11 s desde la red de Cloudflare) y hay
+ejemplares de decenas de MB (el matutino del 28 de diciembre de 2016 pesa 86.7 MB): no caben en el minuto de una lectura ni,
+enteros, en la memoria de un Worker. Y el DOF mueve los ejemplares viejos a otra carpeta (`repo=repositorio/`). De ahí el
+cambio siguiente: la lectura solo anuncia; el custodio y el relleno bajan por partes y piden al DOF la dirección exacta.
+

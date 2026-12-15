@@ -7,7 +7,7 @@ import { fila, filas } from "../lib/db";
 import { RESP_429 } from "../lib/comun";
 import { ErrorHttp } from "../lib/errores";
 import { ESCALONES, PULSO, SISTEMA } from "../fuentes/molde";
-import { ATRIBUCION, AVISO, DOF_DIARIO, EDICIONES, esAviso, esEdicion, fechaMx, nombreEdicion, urlEjemplar, urlIndice, urlNota, type Edicion } from "./fuente";
+import { ATRIBUCION, AVISO, DOF_DIARIO, EDICIONES, esAviso, esEdicion, fechaMx, nombreEdicion, urlIndice, urlNota, type Edicion } from "./fuente";
 
 const TAG = ["dof"];
 const { ficha } = DOF_DIARIO;
@@ -30,7 +30,7 @@ const Nota = z.object({
   titulo: z.string(), tipo: z.string().nullable(), aviso: z.boolean().describe("`true` si es un aviso judicial o general (edictos, convocatorias, balances), que el DOF pone al final, aparte de las publicaciones."), pagina: z.number().int().nullable().describe("Página del ejemplar completo donde empieza."),
   url_oficial: z.string().describe("La nota en el sitio del DOF."), url_ejemplar: z.string().nullable().describe("La página del ejemplar completo en la copia del observatorio, si ya está en custodia."),
 });
-type FilaEjemplar = { fecha: string; edicion: Edicion; archivo: string; bytes: number; sha256: string; paginas: number | null; firmado_en: string | null; firma_lugar: string | null; firma_motivo: string | null; firma_cubre_todo: number | null; firma_algoritmo: string | null; firma_verificada: number | null; capturado_en: string; latencia_s: number | null };
+type FilaEjemplar = { fecha: string; edicion: Edicion; archivo: string; bytes: number; sha256: string; paginas: number | null; firmado_en: string | null; firma_lugar: string | null; firma_motivo: string | null; firma_cubre_todo: number | null; firma_algoritmo: string | null; firma_verificada: number | null; capturado_en: string; latencia_s: number | null; origen: string };
 type FilaNota = { codigo: number; fecha: string; edicion: Edicion; seccion: string | null; poder: string | null; organo: string | null; titulo: string; tipo: string | null; pagina: number | null };
 
 const bool = (v: number | null) => (v === null ? null : v === 1);
@@ -38,7 +38,7 @@ const rutaEjemplar = (base: string, fecha: string, ed: string) => `${base}/api/v
 const ejemplar = (base: string, e: FilaEjemplar) => ({
   edicion: e.edicion, nombre: nombreEdicion(e.edicion), archivo: e.archivo, bytes: e.bytes, sha256: e.sha256, paginas: e.paginas, firmado_en: e.firmado_en,
   firma: { lugar: e.firma_lugar, motivo: e.firma_motivo, cubre_todo: bool(e.firma_cubre_todo), algoritmo: e.firma_algoritmo, verificada: bool(e.firma_verificada) },
-  capturado_en: e.capturado_en, latencia_s: e.latencia_s, url: rutaEjemplar(base, e.fecha, e.edicion), url_oficial: urlEjemplar(e.fecha, e.edicion),
+  capturado_en: e.capturado_en, latencia_s: e.latencia_s, url: rutaEjemplar(base, e.fecha, e.edicion), url_oficial: e.origen,
 });
 const nota = (base: string, n: FilaNota, enCustodia: Set<string>) => ({
   codigo: n.codigo, fecha: n.fecha, edicion: n.edicion, seccion: n.seccion, poder: n.poder, organo: n.organo, titulo: n.titulo, tipo: n.tipo, aviso: esAviso(n), pagina: n.pagina,
@@ -57,7 +57,7 @@ async function dia(c: AppContext, fecha: string) {
   const db = c.env.DB_PLATAFORMA, base = new URL(c.req.url).origin;
   const [leido, ejemplares, notas] = await Promise.all([
     fila<{ primera_lectura: string; ultima_lectura: string }>(db, "SELECT primera_lectura, ultima_lectura FROM dof_dias WHERE fecha = ?", [fecha]),
-    filas<FilaEjemplar>(db, "SELECT fecha, edicion, archivo, bytes, sha256, paginas, firmado_en, firma_lugar, firma_motivo, firma_cubre_todo, firma_algoritmo, firma_verificada, capturado_en, latencia_s FROM dof_ejemplares WHERE fecha = ?", [fecha]),
+    filas<FilaEjemplar>(db, "SELECT fecha, edicion, archivo, bytes, sha256, paginas, firmado_en, firma_lugar, firma_motivo, firma_cubre_todo, firma_algoritmo, firma_verificada, capturado_en, latencia_s, origen FROM dof_ejemplares WHERE fecha = ?", [fecha]),
     filas<FilaNota>(db, `SELECT codigo, fecha, edicion, seccion, poder, organo, titulo, tipo, pagina FROM dof_notas WHERE fecha = ? ORDER BY ${ORDEN_EDICION}, orden, codigo`, [fecha]),
   ]);
   const enCustodia = new Set(ejemplares.map((e) => `${e.fecha}|${e.edicion}`));
@@ -163,6 +163,36 @@ export class DofSerie extends OpenAPIRoute {
         fecha, notas: Object.fromEntries(notas.filter((n) => n.fecha === fecha).map((n) => [n.edicion, n.n])),
         ejemplares: ejemplares.filter((e) => e.fecha === fecha).map((e) => ({ edicion: e.edicion, firmado_en: e.firmado_en, capturado_en: e.capturado_en, latencia_s: e.latencia_s, firma_verificada: bool(e.firma_verificada) })),
       })),
+    };
+  }
+}
+
+export class DofCobertura extends OpenAPIRoute {
+  schema = {
+    tags: TAG, operationId: "dof_cobertura", summary: "Qué tiene el observatorio del DOF: días, notas, ejemplares y el relleno del histórico",
+    description: "Lo que el observatorio tiene del Diario Oficial de la Federación: desde y hasta qué día, cuántos días leyó, cuántas notas y cuántos ejemplares completos guarda (con su peso y cuántos traen la firma verificada), y cómo va el relleno del histórico, que baja día por día, del más reciente al más antiguo, lo publicado antes de que el observatorio empezara a leer el DOF. `faltantes` son los ejemplares que el DOF anuncia y no se pudieron bajar tras varios intentos; `pendientes`, los del día que todavía se están bajando.",
+    responses: { "200": { description: "Cobertura.", ...contentJson(z.object({
+      procedencia: Procedencia, desde: z.string().nullable(), hasta: z.string().nullable(), dias_leidos: z.number().int(), dias_con_notas: z.number().int(), notas: z.number().int().describe("Suma de las notas de cada día según su última lectura."),
+      ejemplares: z.object({ total: z.number().int(), bytes: z.number().int(), firma_verificada: z.number().int(), firma_no_corresponde: z.number().int(), sin_firma_verificable: z.number().int() }),
+      relleno: z.object({ siguiente: z.string(), hasta: z.string(), activo: z.boolean(), dias: z.number().int(), ejemplares: z.number().int(), bytes: z.number().int(), fallas_seguidas: z.number().int(), ultimo_error: z.string().nullable(), reanudar_en: z.string().nullable(), actualizado_en: z.string().nullable(), terminado_en: z.string().nullable() }).nullable(),
+      faltantes: z.array(z.object({ fecha: z.string(), edicion: z.string(), intentos: z.number().int(), ultimo_error: z.string().nullable() })),
+      pendientes: z.array(z.object({ fecha: z.string(), edicion: z.string(), anunciado_en: z.string(), intentos: z.number().int(), ultimo_error: z.string().nullable(), reintentar_en: z.string().nullable() })).describe("Ejemplares del día que el índice ya anunció y todavía no están en custodia."),
+    })) }, ...RESP_429 },
+  };
+  async handle(c: AppContext) {
+    const db = c.env.DB_PLATAFORMA;
+    const [dias, ej, relleno, faltantes, pendientes] = await Promise.all([
+      fila<{ desde: string | null; hasta: string | null; leidos: number; con_notas: number | null; notas: number | null }>(db, "SELECT MIN(fecha) AS desde, MAX(fecha) AS hasta, COUNT(*) AS leidos, SUM(notas > 0) AS con_notas, SUM(notas) AS notas FROM dof_dias"),
+      fila<{ total: number; bytes: number | null; ok: number | null; mal: number | null }>(db, "SELECT COUNT(*) AS total, SUM(bytes) AS bytes, SUM(firma_verificada = 1) AS ok, SUM(firma_verificada = 0) AS mal FROM dof_ejemplares"),
+      fila<{ siguiente: string; hasta: string; activo: number; dias: number; ejemplares: number; bytes: number; fallas_seguidas: number; ultimo_error: string | null; reanudar_en: string | null; actualizado_en: string | null; terminado_en: string | null }>(db, "SELECT siguiente, hasta, activo, dias, ejemplares, bytes, fallas_seguidas, ultimo_error, reanudar_en, actualizado_en, terminado_en FROM dof_relleno WHERE id = 1").catch(() => null),
+      filas<{ fecha: string; edicion: string; intentos: number; ultimo_error: string | null }>(db, "SELECT fecha, edicion, intentos, ultimo_error FROM dof_faltantes ORDER BY fecha DESC, edicion").catch(() => []),
+      filas<{ fecha: string; edicion: string; anunciado_en: string; intentos: number; ultimo_error: string | null; reintentar_en: string | null }>(db, "SELECT fecha, edicion, anunciado_en, intentos, ultimo_error, reintentar_en FROM dof_pendientes ORDER BY fecha DESC, edicion").catch(() => []),
+    ]);
+    const total = ej?.total ?? 0, ok = ej?.ok ?? 0, mal = ej?.mal ?? 0;
+    return {
+      procedencia, desde: dias?.desde ?? null, hasta: dias?.hasta ?? null, dias_leidos: dias?.leidos ?? 0, dias_con_notas: dias?.con_notas ?? 0, notas: dias?.notas ?? 0,
+      ejemplares: { total, bytes: ej?.bytes ?? 0, firma_verificada: ok, firma_no_corresponde: mal, sin_firma_verificable: total - ok - mal },
+      relleno: relleno ? { ...relleno, activo: relleno.activo === 1 } : null, faltantes, pendientes,
     };
   }
 }
