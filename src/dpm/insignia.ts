@@ -25,3 +25,22 @@ export function svgInsignia(derecha: string, estado: "declarada" | "verificada",
 </svg>
 `;
 }
+
+/**
+ * La versión mínima (estilo=minima): un punto y el nombre del protocolo, sin fondo, para pies de página sobrios. Dice lo
+ * mismo que la completa y la sirve el mismo pulso: el punto es gris con adhesión declarada, azul con adhesión verificada y
+ * verde con datos en clase, y solo entonces se agrega la clase al texto. Nunca dice «DPM» a secas: eso parecería una clase.
+ */
+export function svgInsigniaMinima(estado: "declarada" | "verificada", clase: Clase | null, tono: "claro" | "oscuro" = "claro"): string {
+  const texto = estado === "verificada" && clase ? `Protocolo DPM · ${clase}` : "Protocolo DPM";
+  const punto = estado === "declarada" ? "#9ca3af" : clase ? "#16a34a" : "#3b82f6";
+  const tinta = tono === "oscuro" ? "#c9cfd8" : "#6b7280";
+  const ancho = Math.round(12 + texto.length * 6.1);
+  const titulo = `Sistema adherido al Protocolo DPM de Datos México: ${textoInsignia(estado, clase)}`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${ancho}" height="14" role="img" aria-label="${esc(titulo)}">
+<title>${esc(titulo)}</title>
+<circle cx="3.5" cy="7" r="3" fill="${punto}"/>
+<text x="11" y="10.5" fill="${tinta}" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="10" letter-spacing="0.3">${esc(texto)}</text>
+</svg>
+`;
+}
