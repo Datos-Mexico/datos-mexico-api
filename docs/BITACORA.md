@@ -3764,3 +3764,12 @@ y RSS por ley).
 **Cuarto punto, comparar versiones.** Detalle en `docs/FUENTES-EN-VIVO.md`, «Comparar versiones, artículo por artículo».
 Pruebas: 422 de 422. Para publicar: `src/leyes/schema_versiones.sql` en remoto antes del código.
 
+
+## 2026-12-15 — Comparar versiones publicado; la Resolución Miscelánea Fiscal (quinto punto)
+
+David pidió completar la biblioteca sin pedirle permiso en cada paso. Publicado: `schema_versiones.sql` en remoto, `#92`
+(`5ad6920`, versión `c2fb116c`) y el sitio `#229` (`21406a5`). Ninguna ley había cambiado desde el 15-dic.
+
+Quinto punto, la Miscelánea: detalle en `docs/FUENTES-EN-VIVO.md`, «La Resolución Miscelánea Fiscal». Dependencia nueva:
+`unpdf` 2.2.3 (pdf.js para servidores), fija; el Worker pasa de 2.0 a 2.6 MB comprimido. Pruebas: 426 de 426.
+
