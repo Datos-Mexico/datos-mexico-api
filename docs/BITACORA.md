@@ -3753,3 +3753,14 @@ historia, INPC de abril a noviembre de 2026, UMA 2026, recargos con mora 2.07 %.
 Para publicar: `src/avisos/schema.sql` en remoto antes del código. El correo (suscripción por ley) queda para después: guarda
 direcciones de personas y pide revisar el aviso de privacidad.
 
+
+## 2026-12-15 — Avisos publicados; comparar versiones por artículo (construido, sin publicar)
+
+**Publicado** con el «dale, publica los avisos» de David: `src/avisos/schema.sql` en remoto, `#91` (`8decc5f`, versión
+`516b0f14`); los avisos se llenaron solos con el índice guardado. Sitio `#228` (`bd46296`): al fusionar, la revisión automática
+del sitio aún no terminaba; la compilación de producción salió bien y se revisó en vivo (/leyes con «Avisos del Diario Oficial»
+y RSS por ley).
+
+**Cuarto punto, comparar versiones.** Detalle en `docs/FUENTES-EN-VIVO.md`, «Comparar versiones, artículo por artículo».
+Pruebas: 422 de 422. Para publicar: `src/leyes/schema_versiones.sql` en remoto antes del código.
+

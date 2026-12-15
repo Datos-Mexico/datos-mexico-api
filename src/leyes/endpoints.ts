@@ -347,6 +347,7 @@ export class LeyArticulo extends OpenAPIRoute {
       articulo: z.object({ articulo: z.string(), numero: z.string(), etiqueta: z.string(), ubicacion: z.array(z.string()), texto: z.string(), truncado: z.boolean().describe("El texto pasa de 800 mil caracteres (una tarifa) y aquí va cortado; el completo está en el texto dividido de la ley, en R2, y en su PDF."), notas: z.array(z.string()), eventos: z.array(Evento) }),
       reformas: z.array(z.object({ fecha: z.string(), que: z.array(z.string()), entrada: Entrada.nullable().describe("La entrada de la historia de la ley de esa fecha, con sus documentos y su DOF.") })).describe("Una por fecha del DOF, de la más reciente a la más antigua."),
       anterior: z.string().nullable(), siguiente: z.string().nullable(),
+      versiones: z.number().int().describe("Cuántas veces cambió su texto desde que el observatorio guarda la ley (15 de diciembre de 2026); cada versión, comparada palabra por palabra, en /api/v1/leyes/{clave}/articulos/{articulo}/versiones."),
     })) }, "404": { description: "No existe ese artículo." }, ...RESP_429 },
   };
   async handle(c: AppContext) {
@@ -359,9 +360,10 @@ export class LeyArticulo extends OpenAPIRoute {
     if (!l || !a) throw new ErrorHttp(404, `no existe el artículo ${articulo} de ${clave}; ver /api/v1/leyes/${clave}/articulos`);
     const eventos = JSON.parse(a.eventos ?? "[]") as { que: string; accion: string; fecha: string }[];
     const fechas = [...new Set(eventos.map((e) => e.fecha))].sort().reverse();
-    const [vecinos, entradas] = await Promise.all([
+    const [vecinos, entradas, versiones] = await Promise.all([
       filas<{ articulo: string; orden: number }>(db, "SELECT articulo, orden FROM leyes_articulos WHERE clave = ? AND orden IN (?, ?)", [clave, a.orden - 1, a.orden + 1]),
       fechas.length ? filas<FilaEntrada>(db, `SELECT clave, archivo, numero, tipo, titulo, fecha, documentos, proceso_legislativo FROM leyes_reformas WHERE clave = ? AND fecha IN (${fechas.map(() => "?").join(", ")}) ORDER BY fecha DESC, archivo DESC`, [clave, ...fechas]) : Promise.resolve([] as FilaEntrada[]),
+      fila<{ n: number }>(db, "SELECT COUNT(*) AS n FROM leyes_articulos_versiones WHERE clave = ? AND articulo = ?", [clave, articulo]).catch(() => null),
     ]);
     const conDof = await entradasConDof(c, entradas);
     // De varias entradas en una fecha (un decreto y su fe de erratas), primero la que no es original.
@@ -371,6 +373,7 @@ export class LeyArticulo extends OpenAPIRoute {
       articulo: { articulo: a.articulo, numero: a.numero, etiqueta: a.etiqueta, ubicacion: JSON.parse(a.ubicacion ?? "[]"), texto: a.texto, truncado: a.truncado === 1, notas: JSON.parse(a.notas ?? "[]"), eventos },
       reformas: fechas.map((f) => ({ fecha: f, que: [...new Set(eventos.filter((e) => e.fecha === f).map((e) => `${e.que} ${e.accion}`))], entrada: deFecha(f) })),
       anterior: vecinos.find((v) => v.orden === a.orden - 1)?.articulo ?? null, siguiente: vecinos.find((v) => v.orden === a.orden + 1)?.articulo ?? null,
+      versiones: versiones?.n ?? 0,
     };
   }
 }

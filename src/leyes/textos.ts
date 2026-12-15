@@ -45,7 +45,7 @@ export const ultimaReformaDelEncabezado = (encabezado: string) => {
 /** Baja el .doc de una ley, lo divide en artículos y los guarda. Si el .doc es el mismo que ya se dividió, no hace nada más. */
 export async function guardarArticulos(env: Env, ctx: Contexto, clave: string): Promise<string> {
   const db = env.DB_PLATAFORMA;
-  const ley = await fila<{ archivo: string; ultima_reforma: string | null; articulos_doc_sha: string | null }>(db, "SELECT archivo, ultima_reforma, articulos_doc_sha FROM leyes WHERE clave = ?", [clave]);
+  const ley = await fila<{ archivo: string; ultima_reforma: string | null; articulos_doc_sha: string | null; articulos_ultima_reforma: string | null }>(db, "SELECT archivo, ultima_reforma, articulos_doc_sha, articulos_ultima_reforma FROM leyes WHERE clave = ?", [clave]);
   if (!ley) return `${clave}: ya no está en la lista`;
   const url = urlDoc(ley.archivo);
   const r = await ctx.fetch(url, { signal: ctx.signal, headers: CABECERAS, cache: "no-store" });
@@ -67,21 +67,48 @@ export async function guardarArticulos(env: Env, ctx: Contexto, clave: string): 
   const ultima = ultimaReformaDelEncabezado(texto.encabezado);
   await env.DATOS.put(`leyes/diputados/doc/${clave}/${sello(Number.isFinite(lm) ? lm : ahora)}-${archivoDoc}`, bytes, { httpMetadata: { contentType: "application/msword" }, customMetadata: { origen: url, sha256: sha } });
   await env.DATOS.put(claveR2Articulos(clave, sha), JSON.stringify({ clave, doc_sha256: sha, origen: url, modificado_en: Number.isFinite(lm) ? new Date(lm).toISOString() : null, ultima_reforma: ultima, ...texto }), { httpMetadata: { contentType: "application/json" } });
-  await reemplazarArticulos(db, clave, sha, texto);
+  const cambio = await reemplazarArticulos(db, clave, sha, texto, { anterior: ley.articulos_ultima_reforma, nueva: ultima, ahora: ahoraT });
   await db.prepare("UPDATE leyes SET articulos_doc_sha = ?, articulos_en = ?, articulos_ultima_reforma = ?, articulos_n = ? WHERE clave = ?").bind(sha, ahoraT, ultima, texto.articulos.length, clave).run();
   const aviso = ultima && ley.ultima_reforma && ultima !== ley.ultima_reforma ? `; OJO: el .doc dice última reforma ${ultima} y la lista ${ley.ultima_reforma}` : "";
-  return `${clave}: ${texto.articulos.length} artículos, ${texto.transitorios.length} bloques de transitorios, ${texto.articulos.reduce((s, a) => s + a.eventos.length, 0)} notas de reforma leídas${aviso}`;
+  const cambios = cambio ? `; frente a la versión anterior: ${cambio.modificados} artículos modificados, ${cambio.nuevos} nuevos, ${cambio.eliminados} eliminados` : "";
+  return `${clave}: ${texto.articulos.length} artículos, ${texto.transitorios.length} bloques de transitorios, ${texto.articulos.reduce((s, a) => s + a.eventos.length, 0)} notas de reforma leídas${cambios}${aviso}`;
 }
 
 export const claveR2Articulos = (clave: string, sha: string) => `leyes/diputados/articulos/${clave}/${sha.slice(0, 16)}.json`;
 
+const MAXIMO_VERSION = 400_000;        // cada texto de una versión de artículo (van dos por fila)
+const igualQue = (a: string, b: string) => a.replace(/\s+/g, " ").trim() === b.replace(/\s+/g, " ").trim();
+
+export type Cambio = { modificados: number; nuevos: number; eliminados: number };
+
 /** Los artículos del texto vigente de una ley, en lugar de los que había: en la tabla y en el buscador. Un artículo más largo
- *  que lo que cabe en una fila (la Tarifa de la LIGIE) va cortado en la tabla y, en el buscador, completo en varios trozos. */
-export async function reemplazarArticulos(db: D1Database, clave: string, sha: string, texto: TextoLey): Promise<void> {
-  const s: D1PreparedStatement[] = [
-    db.prepare("DELETE FROM leyes_articulos WHERE clave = ?").bind(clave),
-    db.prepare("DELETE FROM leyes_articulos_fts WHERE clave = ?").bind(clave),
-  ];
+ *  que lo que cabe en una fila (la Tarifa de la LIGIE) va cortado en la tabla y, en el buscador, completo en varios trozos.
+ *  Si había una versión anterior, cada artículo que cambió queda con su texto de antes y el de después
+ *  (src/leyes/schema_versiones.sql); devuelve cuántos cambiaron. */
+export async function reemplazarArticulos(db: D1Database, clave: string, sha: string, texto: TextoLey, o?: { anterior: string | null; nueva: string | null; ahora: string }): Promise<Cambio | null> {
+  const s: D1PreparedStatement[] = [];
+  let cambio: Cambio | null = null;
+  if (o) {
+    const antes = (await db.prepare("SELECT articulo, etiqueta, texto, truncado, doc_sha FROM leyes_articulos WHERE clave = ?").bind(clave).all<{ articulo: string; etiqueta: string; texto: string; truncado: number; doc_sha: string }>()).results;
+    const docAnterior = antes[0]?.doc_sha;
+    if (docAnterior && docAnterior !== sha) {
+      const previo = new Map(antes.map((a) => [a.articulo, a]));
+      const nuevos = new Set(texto.articulos.map((a) => a.clave));
+      const filas: [string, string, string, string | null, string | null, number][] = [];
+      for (const a of texto.articulos) {
+        const p = previo.get(a.clave);
+        const nuevo = p?.truncado ? a.texto.slice(0, MAXIMO_TEXTO) : a.texto;
+        if (!p) filas.push([a.clave, a.etiqueta, "nuevo", null, a.texto.slice(0, MAXIMO_VERSION), a.texto.length > MAXIMO_VERSION ? 1 : 0]);
+        else if (!igualQue(p.texto, nuevo)) filas.push([a.clave, a.etiqueta, "modificado", p.texto.slice(0, MAXIMO_VERSION), a.texto.slice(0, MAXIMO_VERSION), p.truncado || p.texto.length > MAXIMO_VERSION || a.texto.length > MAXIMO_VERSION ? 1 : 0]);
+      }
+      for (const p of antes) if (!nuevos.has(p.articulo)) filas.push([p.articulo, p.etiqueta, "eliminado", p.texto.slice(0, MAXIMO_VERSION), null, p.truncado || p.texto.length > MAXIMO_VERSION ? 1 : 0]);
+      cambio = { modificados: filas.filter((f) => f[2] === "modificado").length, nuevos: filas.filter((f) => f[2] === "nuevo").length, eliminados: filas.filter((f) => f[2] === "eliminado").length };
+      s.push(db.prepare("INSERT OR IGNORE INTO leyes_cambios (clave, doc_nuevo, doc_anterior, ultima_reforma_anterior, ultima_reforma_nueva, detectado_en, modificados, nuevos, eliminados) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)")
+        .bind(clave, sha, docAnterior, o.anterior, o.nueva, o.ahora, cambio.modificados, cambio.nuevos, cambio.eliminados));
+      for (const f of filas) s.push(db.prepare("INSERT OR IGNORE INTO leyes_articulos_versiones (clave, doc_nuevo, articulo, etiqueta, cambio, texto_anterior, texto_nuevo, truncado, detectado_en) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)").bind(clave, sha, ...f, o.ahora));
+    }
+  }
+  s.push(db.prepare("DELETE FROM leyes_articulos WHERE clave = ?").bind(clave), db.prepare("DELETE FROM leyes_articulos_fts WHERE clave = ?").bind(clave));
   // Por lotes de JSON de menos de un millón de caracteres: un valor de D1 no pasa de 2 MB.
   const enLotesJson = <T,>(filas: T[], tamDe: (f: T) => number, sentencia: (json: string) => D1PreparedStatement) => {
     let lote: T[] = [], tam = 0;
@@ -93,6 +120,7 @@ export async function reemplazarArticulos(db: D1Database, clave: string, sha: st
   enLotesJson(filas, (f) => f[5].length + f[7].length, (json) => db.prepare("INSERT INTO leyes_articulos (clave, articulo, orden, numero, etiqueta, ubicacion, texto, truncado, notas, eventos, doc_sha) SELECT ?, json_extract(value, '$[0]'), json_extract(value, '$[1]'), json_extract(value, '$[2]'), json_extract(value, '$[3]'), json_extract(value, '$[4]'), json_extract(value, '$[5]'), json_extract(value, '$[6]'), json_extract(value, '$[7]'), json_extract(value, '$[8]'), ? FROM json_each(?)").bind(clave, sha, json));
   const trozos = texto.articulos.flatMap((a) => { const out: [string, string][] = []; for (let k = 0; k < Math.max(1, a.texto.length); k += MAXIMO_TEXTO) out.push([a.clave, a.texto.slice(k, k + MAXIMO_TEXTO)]); return out; });
   enLotesJson(trozos, (t) => t[1].length, (json) => db.prepare("INSERT INTO leyes_articulos_fts (texto, clave, articulo) SELECT json_extract(value, '$[1]'), ?, json_extract(value, '$[0]') FROM json_each(?)").bind(clave, json));
-  // Todo en una sola transacción: si algo falla, la ley se queda con los artículos que tenía.
+  // Todo en una sola transacción: si algo falla, la ley se queda con los artículos que tenía (y sin registrar el cambio).
   await db.batch(s);
+  return cambio;
 }
