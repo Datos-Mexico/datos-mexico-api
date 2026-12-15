@@ -11,6 +11,7 @@ import { custodiarLeyes } from "../src/leyes/custodio.ts";
 import { notaQueCorresponde } from "../src/leyes/endpoints.ts";
 import { FUENTES } from "../src/fuentes/catalogo.ts";
 import { cabeEnElCupo } from "../src/fuentes/molde.ts";
+import { wordDeMentira } from "./word.mjs";
 
 const latin1 = (x) => Uint8Array.from(x, (ch) => ch.charCodeAt(0));
 const deLatin1 = (b) => String.fromCharCode(...b);
@@ -101,12 +102,27 @@ function camara(m) {
   });
   return s;
 }
+// El .doc de cada ley, con la forma de los reales: encabezado, títulos, artículos y las notas de reforma de la Cámara.
+const docLft = (conReforma55 = false) => [
+  "LEY FEDERAL DEL TRABAJO", "TEXTO VIGENTE", `Última reforma publicada DOF ${conReforma55 ? "15-12-2026" : "14-05-2026"}`,
+  "TITULO PRIMERO", "Principios Generales",
+  "Artículo 1o.- La presente Ley es de observancia general en toda la República y rige las relaciones de trabajo.",
+  "Artículo 132.- Son obligaciones de los patrones:", "I. Cumplir las disposiciones de las normas de trabajo;",
+  "Fracción reformada DOF 14-05-2026",
+  ...(conReforma55 ? ["XXXIV. Otorgar licencias de cuidados a las personas trabajadoras;", "Fracción adicionada DOF 15-12-2026"] : []),
+  "Artículo reformado DOF 09-01-1974",
+  "Artículo 133.- Queda prohibido a los patrones negarse a aceptar trabajadores por razón de origen étnico.",
+  "TRANSITORIOS", "Artículo 1º.- Esta Ley entrará en vigor el día 1o. de mayo de 1970.",
+];
+const DOC_CPEUM = ["CONSTITUCIÓN POLÍTICA DE LOS ESTADOS UNIDOS MEXICANOS", "Última reforma publicada DOF 07-10-2026", "TÍTULO PRIMERO", "Capítulo I", "De los Derechos Humanos y sus Garantías", "Artículo 1o. En los Estados Unidos Mexicanos todas las personas gozarán de los derechos humanos.", "Párrafo reformado DOF 10-06-2011", "Artículo 82. Para ser Presidente se requiere ser ciudadano mexicano por nacimiento.", "Artículo reformado DOF 07-10-2026"];
+
 /** La Cámara con la Constitución y la Ley Federal del Trabajo, como estaban el 15 de diciembre de 2026. */
 function camaraCompleta(m) {
   const s = camara(m), antes = Date.parse("2026-10-09T01:47:49Z");
   s.poner("index.htm", lista(CPEUM, LFT), antes);
   s.poner("pdf/CPEUM.pdf", pdf(408, "cpeum"), antes); s.poner("pdf/LFT.pdf", pdf(370, "lft"), Date.parse("2026-05-18T23:36:36Z"));
   s.poner("ref/lft.htm", paginaLft(), antes); s.poner("ref/cpeum.htm", PAGINA_CPEUM, antes); s.poner("ref/cpeum_crono.htm", PAGINA_CRONO, antes);
+  s.poner("doc/LFT.doc", wordDeMentira(docLft()), Date.parse("2026-05-18T23:33:00Z")); s.poner("doc/CPEUM.doc", wordDeMentira(DOC_CPEUM), antes);
   for (const r of ["lft/LFT_orig_01abr70_ima.pdf", "lft/LFT_orig_fe_30abr70_ima.pdf", "lft/LFT_ref54_14may26.pdf", "lft/LFT_ref02_09ene74_ima.pdf", "lft/LFT_ref02_fe_10ene74_ima.pdf", "cpeum/Proy_CPEUM_expmot_01dic1916.pdf", "cpeum/CPEUM_orig_05feb1917.pdf", "cpeum/CPEUM_orig_05feb1917_ima.pdf", "cpeum/CPEUM_fe_orig_06feb17.pdf", "dof/CPEUM_ref_285_07oct26.pdf", "dof/CPEUM_ref_284_02jun26.pdf"]) s.poner(`ref/${r}`, pdf(4, r), antes);
   return s;
 }
@@ -238,7 +254,7 @@ describe("la fuente completa: lista, textos, historia, latencia, pulso y rutas",
     await correr(2); // la lectura de las 15:05: la lista no cambió; cuenta los dos textos que entraron, sin latencia
     const l = await leidas();
     assert.deepEqual([l.length, l[1].items, l[1].nuevos], [2, 2, 2]);
-    assert.match(l[1].detalle, /^la lista no cambió \(2 leyes\); entraron 2 textos \(lft .*; cpeum .*\)$/);
+    assert.match(l[1].detalle, /^la lista no cambió \(2 leyes\); 2 leyes por dividir en artículos; entraron 2 textos \(lft .*; cpeum .*\)$/);
     assert.ok(s.pedidos.includes("GET index.htm (si cambió)"), "la segunda vez pregunta si cambió");
     assert.deepEqual(s.pedidos.filter((p) => p.startsWith("HEAD")).sort(), ["HEAD pdf/CPEUM.pdf", "HEAD pdf/LFT.pdf", "HEAD ref/cpeum.htm", "HEAD ref/cpeum_crono.htm", "HEAD ref/lft.htm"], "la revisión por turno: solo cabeceras");
   });
@@ -294,6 +310,55 @@ describe("la fuente completa: lista, textos, historia, latencia, pulso y rutas",
     assert.deepEqual([cob.lista.leyes, cob.textos.leyes, cob.textos.versiones, cob.textos.con_latencia, cob.historia.entradas, cob.historia.en_custodia, cob.pendientes, cob.faltantes], [2, 2, 3, 1, 7, 12, {}, []]);
     const busca = await mundo.api("/api/v1/leyes?q=constitucion");
     assert.deepEqual(busca.leyes.map((x) => x.clave), ["cpeum"], "sin distinguir acentos ni mayúsculas");
+  });
+
+  test("cada ley, artículo por artículo: del .doc de la Cámara, con sus notas de reforma ligadas a su historia y a su DOF, y el buscador", async () => {
+    mundo = await montar(INICIO); const s = camaraCompleta(mundo);
+    await correr(8); // lee a las 15:00 y a las 15:05: textos e historias; la de las 15:05 anota las dos leyes por dividir
+    assert.match(custodios.join(" | "), /lft: 3 artículos, 1 bloques de transitorios, 2 notas de reforma leídas/);
+    assert.match(custodios.join(" | "), /cpeum: 2 artículos, 0 bloques de transitorios, 2 notas de reforma leídas/);
+    const [l] = await filasDe("SELECT articulos_n, articulos_ultima_reforma, articulos_doc_sha FROM leyes WHERE clave = 'lft'");
+    assert.deepEqual([l.articulos_n, l.articulos_ultima_reforma, l.articulos_doc_sha], [3, "2026-05-14", await sha256(s.archivos.get("doc/LFT.doc").bytes)]);
+    // El .doc tal cual y el texto dividido completo, en R2.
+    const claves = [...mundo.env.DATOS.objetos.keys()];
+    assert.ok(claves.includes("leyes/diputados/doc/lft/20260518T233300Z-LFT.doc"));
+    const json = JSON.parse(new TextDecoder().decode((await mundo.env.DATOS.get(claves.find((k) => k.startsWith("leyes/diputados/articulos/lft/")))).body));
+    assert.deepEqual([json.articulos.length, json.transitorios[0].titulo, json.ultima_reforma], [3, "TRANSITORIOS", "2026-05-14"]);
+
+    // Las rutas: los artículos de la ley, uno con su historia y su DOF, y la ficha con lo que tocó cada reforma.
+    const arts = await mundo.api("/api/v1/leyes/lft/articulos");
+    assert.deepEqual(arts.articulos.map((a) => [a.articulo, a.etiqueta, a.reformas, a.ultima_vez]), [["1", "Artículo 1o.", 0, null], ["132", "Artículo 132", 2, "2026-05-14"], ["133", "Artículo 133", 0, null]]);
+    const a132 = await mundo.api("/api/v1/leyes/lft/articulos/132");
+    assert.equal(a132.articulo.texto, "Son obligaciones de los patrones:\nI. Cumplir las disposiciones de las normas de trabajo;");
+    assert.deepEqual(a132.articulo.notas, ["Fracción reformada DOF 14-05-2026", "Artículo reformado DOF 09-01-1974"]);
+    assert.deepEqual(a132.reformas.map((r) => [r.fecha, r.que, r.entrada?.numero ?? null]), [["2026-05-14", ["fraccion reformado"], "54"], ["1974-01-09", ["articulo reformado"], "02"]]);
+    assert.deepEqual([a132.anterior, a132.siguiente, a132.articulo.ubicacion], ["1", "133", ["TITULO PRIMERO Principios Generales"]]);
+    const ficha = await mundo.api("/api/v1/leyes/lft");
+    assert.deepEqual(ficha.articulos.n, 3);
+    assert.deepEqual(ficha.historia.find((e) => e.numero === "54").articulos_tocados, [{ articulo: "132", etiqueta: "Artículo 132", que: ["fraccion reformado"] }]);
+    assert.deepEqual(ficha.historia.find((e) => e.numero === "Orig").articulos_tocados, [], "la publicación original no «toca» artículos");
+    // El buscador: sin acentos ni mayúsculas, todas las palabras, en todas las leyes o en una.
+    const b = await mundo.api("/api/v1/leyes/buscar?q=ORIGEN%20etnico");
+    assert.deepEqual(b.resultados.map((r) => [r.ley, r.articulo]), [["lft", "133"]]);
+    assert.match(b.resultados[0].fragmento, /«origen» «étnico»/);
+    assert.deepEqual((await mundo.api("/api/v1/leyes/buscar?q=derechos%20humanos")).resultados.map((r) => [r.ley, r.articulo, r.nombre]), [["cpeum", "1", "CONSTITUCIÓN Política de los Estados Unidos Mexicanos"]]);
+    assert.equal((await mundo.api("/api/v1/leyes/buscar?q=derechos%20humanos&ley=lft")).resultados.length, 0);
+    assert.equal((await mundo.interno("https://api.prueba/api/v1/leyes/buscar?q=%C2%BF%3F")).status, 422);
+    assert.equal((await mundo.interno("https://api.prueba/api/v1/leyes/lft/articulos/999")).status, 404);
+
+    // La Cámara publica el texto con la reforma del 15 de diciembre: el PDF, la lista y el .doc. Los artículos se reemplazan.
+    mundo.poner(Date.parse("2026-12-15T15:12:00Z"));
+    s.poner("pdf/LFT.pdf", pdf(371, "lft-55")); s.poner("index.htm", lista(CPEUM, { ...LFT, ultima: "DOF 15/12/2026" })); s.poner("doc/LFT.doc", wordDeMentira(docLft(true)));
+    s.poner("ref/lft.htm", paginaLft(fila55)); s.poner("ref/lft/LFT_ref55_15dic26.pdf", pdf(3, "55"));
+    await correr(10);
+    const nuevo = await mundo.api("/api/v1/leyes/lft/articulos/132");
+    assert.match(nuevo.articulo.texto, /XXXIV\. Otorgar licencias de cuidados/);
+    assert.deepEqual(nuevo.reformas[0].fecha, "2026-12-15");
+    assert.equal(nuevo.reformas[0].entrada.numero, "55");
+    assert.deepEqual((await mundo.api("/api/v1/leyes/buscar?q=licencias%20cuidados")).resultados.map((r) => [r.ley, r.articulo]), [["lft", "132"]]);
+    assert.equal((await filasDe("SELECT COUNT(*) AS n FROM leyes_articulos WHERE clave = 'lft'"))[0].n, 3, "se reemplazan, no se suman");
+    assert.equal((await filasDe("SELECT COUNT(*) AS n FROM leyes_articulos_fts WHERE clave = 'lft'"))[0].n, 3);
+    assert.equal((await filasDe("SELECT articulos_ultima_reforma AS u FROM leyes WHERE clave = 'lft'"))[0].u, "2026-12-15");
   });
 
   test("un texto que la Cámara cambia sin tocar su lista se encuentra en la revisión por turno; si es el mismo archivo, no suma versión", async () => {

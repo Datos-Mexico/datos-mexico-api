@@ -2,6 +2,7 @@
 // Tres clases de pendientes, en este orden:
 //   0. texto: el PDF del texto vigente de una ley, que se guarda como una versión más si su huella es nueva;
 //   1. reformas: la página de reformas de una ley, que se lee y deja anotados los documentos que falten;
+//   1. articulos: el .doc del texto vigente, que se divide en artículos (src/leyes/textos.ts);
 //   2. documento: cada PDF de la historia (un decreto, una fe de erratas, una sentencia), que se guarda tal cual.
 //
 // El ritmo. Corre cada minuto desde el disparador y hace a lo más cuatro cosas por turno: el servidor de la Cámara recibe,
@@ -14,6 +15,7 @@ import { latin1 } from "../dof/pdf";
 import { interpretarReformas, paginasDeReformas } from "./diputados";
 import { CABECERAS, anunciar, claveR2Documento, claveR2Texto, enLotes, guardarArchivo, urlDocumento, urlReformas, urlTexto, enMinutos } from "./fuente";
 import type { Contexto } from "../fuentes/molde";
+import { guardarArticulos } from "./textos";
 
 const PLAZO_MS = 5 * 60_000;     // un pendiente tomado queda apartado este tiempo
 const TURNO_MS = 40_000;         // no se empieza otro pendiente pasado este tiempo del turno
@@ -21,7 +23,7 @@ const POR_TURNO = 4;
 const INTENTOS = 6;
 const mensaje = (x: unknown) => String(x instanceof Error ? x.message : x).slice(0, 200);
 
-type Pendiente = { tipo: "texto" | "reformas" | "documento"; ruta: string; clave: string; intentos: number; mirando: number };
+type Pendiente = { tipo: "texto" | "reformas" | "articulos" | "documento"; ruta: string; clave: string; intentos: number; mirando: number };
 
 /** Guarda el texto vigente de una ley. Si su huella ya estaba guardada, no suma versión: solo anota que se revisó. */
 export async function guardarTexto(env: Env, ctx: Contexto, clave: string, mirando: boolean): Promise<string> {
@@ -118,6 +120,7 @@ export async function custodiarLeyes(env: Env, ahora: Date, o: { fetchImpl?: typ
       try {
         const hecho = p.tipo === "texto" ? await guardarTexto(env, ctx, p.clave, p.mirando === 1)
           : p.tipo === "reformas" ? await leerReformas(env, ctx, p.clave)
+          : p.tipo === "articulos" ? await guardarArticulos(env, ctx, p.clave)
           : await guardarDocumento(env, ctx, p.clave, p.ruta);
         await db.prepare("DELETE FROM leyes_pendientes WHERE tipo = ? AND ruta = ?").bind(p.tipo, p.ruta).run();
         hechos.push(hecho);

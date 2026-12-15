@@ -117,6 +117,15 @@ function ley(b: string, l: FilaLey, t: FilaTexto | undefined, cuentas: { entrada
   };
 }
 
+const ResumenArticulos = z.object({ n: z.number().int(), ultima_reforma: z.string().nullable().describe("La última reforma que dice el propio .doc del que salieron."), divididos_en: z.string().nullable(), url: z.string() });
+async function resumenArticulos(c: AppContext, clave: string) {
+  const r = await fila<{ articulos_n: number | null; articulos_ultima_reforma: string | null; articulos_en: string | null }>(c.env.DB_PLATAFORMA, "SELECT articulos_n, articulos_ultima_reforma, articulos_en FROM leyes WHERE clave = ?", [clave]).catch(() => null);
+  return r?.articulos_n ? { n: r.articulos_n, ultima_reforma: r.articulos_ultima_reforma, divididos_en: r.articulos_en, url: `${base(c)}/api/v1/leyes/${clave}/articulos` } : null;
+}
+type FilaArticulo = { clave: string; articulo: string; orden: number; numero: string; etiqueta: string; ubicacion: string | null; texto: string; truncado: number; notas: string | null; eventos: string | null };
+const Evento = z.object({ que: z.string().describe("Qué parte: artículo, párrafo, fracción, inciso…"), accion: z.string().describe("reformado, adicionado, derogado, recorrido, original, fe de erratas…"), fecha: z.string().describe("Fecha del DOF.") });
+const ARTICULO_CLAVE = /^[a-z0-9ñ-]{1,40}$/;
+
 const ULTIMO_TEXTO = "SELECT t.clave, t.sha256, t.archivo, t.bytes, t.paginas, t.ultima_reforma, t.modificado_en, t.capturado_en, t.latencia_s, t.origen FROM leyes_textos t WHERE t.capturado_en = (SELECT MAX(capturado_en) FROM leyes_textos u WHERE u.clave = t.clave)";
 
 export class LeyesLista extends OpenAPIRoute {
@@ -146,7 +155,7 @@ export class LeyFicha extends OpenAPIRoute {
     tags: TAG, operationId: "leyes_ficha", summary: "Una ley: su texto vigente, sus versiones y toda su historia, ligada al DOF",
     description: "La ley `clave` (el nombre de su página de reformas en la Cámara: `lft` es la Ley Federal del Trabajo, `cpeum` la Constitución, `cff` el Código Fiscal de la Federación). Trae cada texto vigente que el observatorio guardó (el más reciente primero) y su historia completa, de la más reciente a la más antigua: la publicación original, cada decreto de reforma, cada fe de erratas, cada sentencia de la Suprema Corte y cada actualización de cantidades, con sus documentos. Cada entrada se liga al Diario Oficial de la Federación de su fecha: la nota del DOF con el mismo título y el ejemplar firmado en la página donde empieza, si el observatorio tiene ese día.",
     request: { params: z.object({ clave: z.string().regex(CLAVE) }) },
-    responses: { "200": { description: "La ley.", ...contentJson(z.object({ procedencia: Procedencia, ley: Ley, textos: z.array(Texto), historia: z.array(Entrada) })) }, "404": { description: "No existe esa ley." }, ...RESP_429 },
+    responses: { "200": { description: "La ley.", ...contentJson(z.object({ procedencia: Procedencia, ley: Ley, textos: z.array(Texto), articulos: ResumenArticulos.nullable(), historia: z.array(Entrada.extend({ articulos_tocados: z.array(z.object({ articulo: z.string(), etiqueta: z.string(), que: z.array(z.string()) })).describe("Los artículos del texto vigente que esta entrada reformó, adicionó o derogó, según las notas de la Cámara debajo de cada artículo.") })) })) }, "404": { description: "No existe esa ley." }, ...RESP_429 },
   };
   async handle(c: AppContext) {
     const db = c.env.DB_PLATAFORMA, b = base(c), clave = (c.req.param("clave") ?? "").toLowerCase();
@@ -157,8 +166,21 @@ export class LeyFicha extends OpenAPIRoute {
       filas<FilaTexto>(db, "SELECT clave, sha256, archivo, bytes, paginas, ultima_reforma, modificado_en, capturado_en, latencia_s, origen FROM leyes_textos WHERE clave = ? ORDER BY capturado_en DESC", [clave]),
       filas<FilaEntrada>(db, "SELECT clave, archivo, numero, tipo, titulo, fecha, documentos, proceso_legislativo FROM leyes_reformas WHERE clave = ? ORDER BY fecha DESC, archivo DESC", [clave]),
     ]);
-    const historia = await entradasConDof(c, entradas);
-    return { procedencia, ley: ley(b, l, textos[0], { entradas: entradas.length, reformas: entradas.filter((e) => e.tipo === "reforma").length }), textos: textos.map((t, i) => texto(b, t, i === 0)), historia };
+    const [historia, arts, resumen] = await Promise.all([
+      entradasConDof(c, entradas),
+      filas<{ articulo: string; etiqueta: string; eventos: string | null }>(db, "SELECT articulo, etiqueta, eventos FROM leyes_articulos WHERE clave = ? ORDER BY orden", [clave]).catch(() => []),
+      resumenArticulos(c, clave),
+    ]);
+    // Por fecha del DOF, qué artículos tocó: de las notas «Párrafo reformado DOF …» de cada artículo.
+    const porFecha = new Map<string, Map<string, { articulo: string; etiqueta: string; que: Set<string> }>>();
+    for (const a of arts) for (const ev of JSON.parse(a.eventos ?? "[]") as { que: string; accion: string; fecha: string }[]) {
+      if (!porFecha.has(ev.fecha)) porFecha.set(ev.fecha, new Map());
+      const m = porFecha.get(ev.fecha)!;
+      if (!m.has(a.articulo)) m.set(a.articulo, { articulo: a.articulo, etiqueta: a.etiqueta, que: new Set() });
+      m.get(a.articulo)!.que.add(`${ev.que} ${ev.accion}`);
+    }
+    const conTocados = historia.map((e) => ({ ...e, articulos_tocados: e.fecha && e.tipo !== "original" ? [...(porFecha.get(e.fecha)?.values() ?? [])].map((x) => ({ articulo: x.articulo, etiqueta: x.etiqueta, que: [...x.que] })) : [] }));
+    return { procedencia, ley: ley(b, l, textos[0], { entradas: entradas.length, reformas: entradas.filter((e) => e.tipo === "reforma").length }), textos: textos.map((t, i) => texto(b, t, i === 0)), articulos: resumen, historia: conTocados };
   }
 }
 
@@ -255,6 +277,110 @@ export class LeyesCobertura extends OpenAPIRoute {
       textos: { leyes: t?.leyes ?? 0, versiones: t?.versiones ?? 0, bytes: t?.bytes ?? 0, con_latencia: t?.con_latencia ?? 0 },
       historia: { leyes: h?.leyes ?? 0, entradas: h?.entradas ?? 0, reformas: h?.reformas ?? 0, documentos: h?.documentos ?? 0, en_custodia: d?.n ?? 0, bytes: d?.bytes ?? 0 },
       pendientes: Object.fromEntries(p.map((x) => [x.tipo, x.n])), faltantes: f,
+    };
+  }
+}
+
+export class LeyArticulos extends OpenAPIRoute {
+  schema = {
+    tags: TAG, operationId: "leyes_articulos", summary: "Los artículos del texto vigente de una ley",
+    description: "Los artículos del cuerpo del texto vigente de la ley `clave`, en su orden, como salen del .doc que la Cámara publica junto al PDF: su número tal como lo escribe la ley, dónde está (libro, título, capítulo, sección), sus primeras palabras y cuántas veces lo tocó una reforma según las notas de la Cámara. El texto completo de cada uno, en `/api/v1/leyes/{clave}/articulos/{articulo}`.",
+    request: { params: z.object({ clave: z.string().regex(CLAVE) }) },
+    responses: { "200": { description: "Los artículos.", ...contentJson(z.object({ procedencia: Procedencia, ley: z.object({ clave: z.string(), nombre: z.string() }), resumen: ResumenArticulos.nullable(), articulos: z.array(z.object({ articulo: z.string(), numero: z.string(), etiqueta: z.string(), ubicacion: z.array(z.string()), inicio: z.string(), reformas: z.number().int(), ultima_vez: z.string().nullable().describe("La fecha del DOF más reciente en sus notas."), url: z.string() })) })) }, "404": { description: "No existe esa ley." }, ...RESP_429 },
+  };
+  async handle(c: AppContext) {
+    const db = c.env.DB_PLATAFORMA, b = base(c), clave = (c.req.param("clave") ?? "").toLowerCase();
+    if (!CLAVE.test(clave)) throw new ErrorHttp(404, "no existe esa ley");
+    const l = await fila<{ nombre: string }>(db, "SELECT nombre FROM leyes WHERE clave = ?", [clave]);
+    if (!l) throw new ErrorHttp(404, `no existe la ley ${clave}; ver /api/v1/leyes`);
+    const arts = await filas<{ articulo: string; numero: string; etiqueta: string; ubicacion: string | null; inicio: string; eventos: string | null }>(db, "SELECT articulo, numero, etiqueta, ubicacion, substr(texto, 1, 240) AS inicio, eventos FROM leyes_articulos WHERE clave = ? ORDER BY orden", [clave]);
+    return {
+      procedencia, ley: { clave, nombre: l.nombre }, resumen: await resumenArticulos(c, clave),
+      articulos: arts.map((a) => {
+        const ev = JSON.parse(a.eventos ?? "[]") as { fecha: string }[];
+        return { articulo: a.articulo, numero: a.numero, etiqueta: a.etiqueta, ubicacion: JSON.parse(a.ubicacion ?? "[]"), inicio: a.inicio, reformas: new Set(ev.map((e) => e.fecha)).size, ultima_vez: ev.map((e) => e.fecha).sort().at(-1) ?? null, url: `${b}/api/v1/leyes/${clave}/articulos/${encodeURIComponent(a.articulo)}` };
+      }),
+    };
+  }
+}
+
+export class LeyArticulo extends OpenAPIRoute {
+  schema = {
+    tags: TAG, operationId: "leyes_articulo", summary: "Un artículo de una ley: su texto vigente y cada reforma que lo tocó, con su DOF",
+    description: "El artículo `articulo` (por ejemplo `123`, `3-bis`, `2-a`) del texto vigente de la ley `clave`: su texto, dónde está y las notas de reforma que la Cámara le pone debajo («Párrafo reformado DOF 15-01-2026»), ya leídas. Cada fecha se liga a la entrada de la historia de la ley de ese día y a su Diario Oficial (la nota y el ejemplar firmado en la página donde empieza, si el observatorio tiene ese día). Trae también el artículo anterior y el siguiente.",
+    request: { params: z.object({ clave: z.string().regex(CLAVE), articulo: z.string().regex(ARTICULO_CLAVE) }) },
+    responses: { "200": { description: "El artículo.", ...contentJson(z.object({
+      procedencia: Procedencia, ley: z.object({ clave: z.string(), nombre: z.string(), url: z.string() }),
+      articulo: z.object({ articulo: z.string(), numero: z.string(), etiqueta: z.string(), ubicacion: z.array(z.string()), texto: z.string(), truncado: z.boolean().describe("El texto pasa de 800 mil caracteres (una tarifa) y aquí va cortado; el completo está en el texto dividido de la ley, en R2, y en su PDF."), notas: z.array(z.string()), eventos: z.array(Evento) }),
+      reformas: z.array(z.object({ fecha: z.string(), que: z.array(z.string()), entrada: Entrada.nullable().describe("La entrada de la historia de la ley de esa fecha, con sus documentos y su DOF.") })).describe("Una por fecha del DOF, de la más reciente a la más antigua."),
+      anterior: z.string().nullable(), siguiente: z.string().nullable(),
+    })) }, "404": { description: "No existe ese artículo." }, ...RESP_429 },
+  };
+  async handle(c: AppContext) {
+    const db = c.env.DB_PLATAFORMA, b = base(c), clave = (c.req.param("clave") ?? "").toLowerCase(), articulo = decodeURIComponent(c.req.param("articulo") ?? "").toLowerCase();
+    if (!CLAVE.test(clave) || !ARTICULO_CLAVE.test(articulo)) throw new ErrorHttp(404, "no existe ese artículo");
+    const [l, a] = await Promise.all([
+      fila<{ nombre: string }>(db, "SELECT nombre FROM leyes WHERE clave = ?", [clave]),
+      fila<FilaArticulo>(db, "SELECT clave, articulo, orden, numero, etiqueta, ubicacion, texto, truncado, notas, eventos FROM leyes_articulos WHERE clave = ? AND articulo = ?", [clave, articulo]),
+    ]);
+    if (!l || !a) throw new ErrorHttp(404, `no existe el artículo ${articulo} de ${clave}; ver /api/v1/leyes/${clave}/articulos`);
+    const eventos = JSON.parse(a.eventos ?? "[]") as { que: string; accion: string; fecha: string }[];
+    const fechas = [...new Set(eventos.map((e) => e.fecha))].sort().reverse();
+    const [vecinos, entradas] = await Promise.all([
+      filas<{ articulo: string; orden: number }>(db, "SELECT articulo, orden FROM leyes_articulos WHERE clave = ? AND orden IN (?, ?)", [clave, a.orden - 1, a.orden + 1]),
+      fechas.length ? filas<FilaEntrada>(db, `SELECT clave, archivo, numero, tipo, titulo, fecha, documentos, proceso_legislativo FROM leyes_reformas WHERE clave = ? AND fecha IN (${fechas.map(() => "?").join(", ")}) ORDER BY fecha DESC, archivo DESC`, [clave, ...fechas]) : Promise.resolve([] as FilaEntrada[]),
+    ]);
+    const conDof = await entradasConDof(c, entradas);
+    // De varias entradas en una fecha (un decreto y su fe de erratas), primero la que no es original.
+    const deFecha = (f: string) => conDof.filter((e) => e.fecha === f).sort((x, y) => (x.tipo === "reforma" ? -1 : 0) - (y.tipo === "reforma" ? -1 : 0))[0] ?? null;
+    return {
+      procedencia, ley: { clave, nombre: l.nombre, url: `${b}/api/v1/leyes/${clave}` },
+      articulo: { articulo: a.articulo, numero: a.numero, etiqueta: a.etiqueta, ubicacion: JSON.parse(a.ubicacion ?? "[]"), texto: a.texto, truncado: a.truncado === 1, notas: JSON.parse(a.notas ?? "[]"), eventos },
+      reformas: fechas.map((f) => ({ fecha: f, que: [...new Set(eventos.filter((e) => e.fecha === f).map((e) => `${e.que} ${e.accion}`))], entrada: deFecha(f) })),
+      anterior: vecinos.find((v) => v.orden === a.orden - 1)?.articulo ?? null, siguiente: vecinos.find((v) => v.orden === a.orden + 1)?.articulo ?? null,
+    };
+  }
+}
+
+/** Las palabras de una búsqueda como consulta de FTS5: cada una entre comillas (así ningún signo es un operador), todas
+ *  obligatorias; una frase entre comillas se busca junta. */
+export function consultaFts(q: string): string | null {
+  const partes: string[] = [];
+  for (const m of q.matchAll(/"([^"]+)"|(\S+)/g)) {
+    const t = plano(m[1] ?? m[2]);
+    if (t) partes.push(`"${t}"`);
+  }
+  return partes.length ? partes.slice(0, 12).join(" ") : null;
+}
+
+export class LeyesBuscar extends OpenAPIRoute {
+  schema = {
+    tags: TAG, operationId: "leyes_buscar", summary: "Buscar en el texto de las leyes federales, artículo por artículo",
+    description: "Los artículos del texto vigente de las leyes federales que contienen todas las palabras de `q`, sin distinguir acentos ni mayúsculas; una frase entre comillas se busca junta («\"jornada de trabajo\"»). Con `ley`, solo en esa ley. Vienen de los más pertinentes a los menos (BM25), hasta `limite` (de 1 a 100; por omisión 20), cada uno con un fragmento donde aparecen las palabras.",
+    request: { query: z.object({ q: z.string().min(2).max(300), ley: z.string().regex(CLAVE).optional(), limite: z.number().int().min(1).max(100).default(20).optional() }) },
+    responses: { "200": { description: "Artículos.", ...contentJson(z.object({ procedencia: Procedencia, consulta: z.string(), resultados: z.array(z.object({ ley: z.string(), nombre: z.string(), articulo: z.string(), etiqueta: z.string(), ubicacion: z.array(z.string()), fragmento: z.string().describe("El texto alrededor de lo encontrado, con lo encontrado entre «»."), url: z.string() })) })) }, "422": { description: "Una búsqueda sin palabras." }, ...RESP_429 },
+  };
+  async handle(c: AppContext) {
+    const db = c.env.DB_PLATAFORMA, b = base(c);
+    const consulta = consultaFts((c.req.query("q") ?? "").slice(0, 300));
+    if (!consulta) throw new ErrorHttp(422, "la búsqueda no trae palabras");
+    const ley = (c.req.query("ley") ?? "").toLowerCase();
+    const limite = Math.min(100, Math.max(1, Math.trunc(Number(c.req.query("limite") ?? 20)) || 20));
+    const filtro = CLAVE.test(ley) ? "AND f.clave = ?" : "";
+    // Un artículo muy largo está en varios trozos del buscador: se queda el mejor trozo de cada artículo.
+    const crudos = await filas<{ clave: string; articulo: string; fragmento: string }>(db, `SELECT f.clave, f.articulo, snippet(leyes_articulos_fts, 0, '«', '»', '…', 28) AS fragmento FROM leyes_articulos_fts f WHERE leyes_articulos_fts MATCH ? ${filtro} ORDER BY bm25(leyes_articulos_fts) LIMIT ${limite * 2}`, filtro ? [consulta, ley] : [consulta]);
+    const vistos = new Set<string>();
+    const encontrados = crudos.filter((e) => { const k = `${e.clave}|${e.articulo}`; if (vistos.has(k)) return false; vistos.add(k); return true; }).slice(0, limite);
+    if (!encontrados.length) return { procedencia, consulta, resultados: [] };
+    const llaves = encontrados.map((e) => `${e.clave}|${e.articulo}`);
+    const datos = await filas<{ clave: string; articulo: string; etiqueta: string; ubicacion: string | null; nombre: string }>(db, `SELECT a.clave, a.articulo, a.etiqueta, a.ubicacion, l.nombre FROM leyes_articulos a JOIN leyes l ON l.clave = a.clave WHERE (a.clave || '|' || a.articulo) IN (${llaves.map(() => "?").join(", ")})`, llaves);
+    const porLlave = new Map(datos.map((d) => [`${d.clave}|${d.articulo}`, d]));
+    return {
+      procedencia, consulta,
+      resultados: encontrados.flatMap((e) => {
+        const d = porLlave.get(`${e.clave}|${e.articulo}`);
+        return d ? [{ ley: e.clave, nombre: d.nombre, articulo: e.articulo, etiqueta: d.etiqueta, ubicacion: JSON.parse(d.ubicacion ?? "[]"), fragmento: e.fragmento, url: `${b}/api/v1/leyes/${e.clave}/articulos/${encodeURIComponent(e.articulo)}` }] : [];
+      }),
     };
   }
 }

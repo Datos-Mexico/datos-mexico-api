@@ -1,0 +1,149 @@
+// El texto de una ley, artículo por artículo. Entra el texto en párrafos (src/leyes/word.ts) y sale:
+//   - el encabezado (el nombre de la ley, «TEXTO VIGENTE», la última reforma, el decreto de promulgación);
+//   - cada artículo del cuerpo, con su número tal como lo escribe la ley («Artículo 3o. Bis»), una clave para encontrarlo
+//     (`3-bis`), dónde está (libro, título, capítulo, sección), su texto y las notas de reforma que la Cámara le pone debajo
+//     («Párrafo reformado DOF 15-01-2026»), ya leídas: qué se reformó, adicionó o derogó y en qué fecha del DOF;
+//   - los transitorios: los de la publicación original y los de cada decreto de reforma, con su fecha.
+//
+// Las notas de reforma son de la Cámara y van aparte del texto del artículo: no son parte de la ley. Con ellas se sabe, de
+// cada reforma, qué artículos tocó, aunque el observatorio no haya visto el texto anterior.
+//
+// Lo que no se reconoce no se adivina: un párrafo que no es encabezado, ni artículo, ni nota, sigue al artículo en curso.
+
+import { FIN_DE_CELDA } from "./word";
+
+export type Evento = { que: string; accion: string; fecha: string };
+export type Articulo = { orden: number; clave: string; numero: string; etiqueta: string; ubicacion: string[]; texto: string; notas: string[]; eventos: Evento[] };
+export type Bloque = { tipo: "transitorios" | "transitorios_de_reforma"; titulo: string; fecha: string | null; texto: string };
+export type TextoLey = { encabezado: string; articulos: Articulo[]; transitorios: Bloque[] };
+
+const SUFIJO = "[Bb]is|BIS|[Tt]er|TER|[Qq]u[áa]ter|QU[ÁA]TER|[Qq]uintus|QUINTUS|[Qq]uinquies|QUINQUIES|[Ss]exies|SEXIES|[Ss]epties|SEPTIES|[Oo]cties|OCTIES|[Nn]onies|NONIES|[Dd]ecies|DECIES|[A-ZÑ]";
+/** «Artículo 3o. Bis.- Texto», «ARTICULO 2o.-A.- Texto», «Artículo 15 Bis 1.- Texto», «Artículo 1. Texto». */
+const ARTICULO = new RegExp(`^(?:Art[íi]culo|ART[ÍI]CULO|Art\\.)\\s+((?:\\d{1,3}(?:,\\d{3})+|\\d+)(?:\\s*[oºª°])?(?:\\s*[-–]\\s*\\d+(?=\\s*(?:\\.|[-–]|:|[Bb]is|BIS)))?(?:\\s*\\.)?(?:\\s*[-–]?\\s*(?:${SUFIJO})(?:\\s*[-–]?\\s*\\d+)?(?![a-záéíóúñ])\\.?)*)\\s*(?:\\.\\s*[-–]|[-–]|\\.|:)\\s*(.*)$`);
+/** Las notas de la Cámara: «Artículo reformado DOF …», «Párrafo adicionado DOF …», «Reforma DOF 31-12-1974: …». */
+/** Las leyes viejas que numeran con palabras: «ARTICULO NOVENO.- …». Solo si la ley no tiene ningún artículo con número. */
+const ORDINAL = /^(?:ART[ÍI]CULOS?|Art[íi]culos?)\s+((?:(?:D[ÉE]CIMO|VIG[ÉE]SIMO|TRIG[ÉE]SIMO|CUADRAG[ÉE]SIMO)\s*)?(?:PRIMERO|SEGUNDO|TERCERO|CUARTO|QUINTO|SEXTO|S[ÉE]PTIMO|OCTAVO|NOVENO|D[ÉE]CIMO|UND[ÉE]CIMO|DUOD[ÉE]CIMO|VIG[ÉE]SIMO|TRIG[ÉE]SIMO|[ÚU]NICO)(?:\s+(?:A|Y)\s+[A-ZÉÚ ]+?)?)\s*(?:\.\s*[-–]|[-–]|\.|:)\s*(.*)$/i;
+const NOTA = /^(?:Art[íi]culos?|P[áa]rrafos?|Fracci[óo]n(?:es)?|Incisos?|Sub-?incisos?|Apartados?|Numerales?|Cap[íi]tulos?|T[íi]tulos?|Secci[óo]n(?:es)?|Denominaci[óo]n|Libros?|Bases?|Rubros?|Tablas?|Anexos?|Puntos?|Literal(?:es)?|Reforma|Fe de erratas|Nota|Se recorre|Ep[íi]grafe|Encabezado|Definici[óo]n|Segmento|Oraci[óo]n|Texto|Tarifa|Cuota)\b[^\n]{0,300}?\bDOF\s+\d{2}-\d{2}-\d{4}/i;
+const ESTRUCTURA = /^(LIBRO|T[ÍI]TULO|CAP[ÍI]TULO|SECCI[ÓO]N|SUBCAP[ÍI]TULO|Libro|T[íi]tulo|Cap[íi]tulo|Secci[óo]n)\s+([IVXLCDM]+\b|[ÚU]NICO|[ÚU]nico|[A-ZÁÉÍÓÚ][A-Za-záéíóúñÁÉÍÓÚÑ]*|\d+)(?:\s+(?:Bis|BIS|Ter|TER))?\.?$/;
+const NIVEL: Record<string, number> = { libro: 0, titulo: 1, capitulo: 2, subcapitulo: 3, seccion: 3 };
+const TRANSITORIOS = /^(?:ART[ÍI]CULOS?\s+)?TRANSITORIOS?\.?$/i;
+const DE_REFORMA = /^ART[ÍI]CULOS?\s+TRANSITORIOS\s+DE\s+(?:LOS\s+)?DECRETOS?\s+DE\s+REFORMAS?/i;
+const INICIO_DECRETO = /^(?:DECRETO|Decreto|ACUERDO|FE DE ERRATAS|SENTENCIA|ACLARACI[ÓO]N|DECLARATORIA|RESOLUCI[ÓO]N|LEY)\b/;
+const MESES: Record<string, number> = { enero: 1, febrero: 2, marzo: 3, abril: 4, mayo: 5, junio: 6, julio: 7, agosto: 8, septiembre: 9, setiembre: 9, octubre: 10, noviembre: 11, diciembre: 12 };
+
+const sinAcentos = (s: string) => s.normalize("NFD").replace(/\p{M}/gu, "");
+/** «1o.» → `1`, «3o. Bis.» → `3-bis`, «2o.-A.» → `2-a`, «15 Bis 1.» → `15-bis-1`. */
+export const claveDeArticulo = (numero: string) => numero.replace(/(\d),(?=\d{3})/g, "$1").toLowerCase().replace(/[áéíóúü]/g, (v) => "aeiouu"["áéíóúü".indexOf(v)]).replace(/(\d)\s*[oºª°](?![a-zñ])/g, "$1").replace(/[^a-z0-9ñ]+/g, "-").replace(/^-+|-+$/g, "");
+const fechaIso = (d: string) => { const [dd, mm, aa] = d.split("-"); return `${aa}-${mm}-${dd}`; };
+
+/** Las fechas de una nota de reforma, con qué pasó: «Artículo adicionado DOF 04-01-1980. Reformado DOF 09-04-2012, 01-05-2019». */
+export function leerNota(nota: string): Evento[] {
+  const que = sinAcentos(nota.split(/\s+/)[0] ?? "").toLowerCase().replace(/s$/, "");
+  const out: Evento[] = [];
+  const re = /(reformad|adicionad|derogad|recorrid|abrogad|original|fe de erratas|aclarad|modificad|actualizad|invalidad)[oa]?s?\b[^.;:]*?\bDOF\s+((?:\d{2}-\d{2}-\d{4}(?:\s*(?:,|y)\s*)?)+)/gi;
+  for (const m of nota.matchAll(re)) {
+    const accion = sinAcentos(m[1]).toLowerCase().replace(/ad$/, "ado").replace(/^original$/, "original");
+    for (const d of m[2].match(/\d{2}-\d{2}-\d{4}/g) ?? []) out.push({ que, accion: accion === "fe de erratas" ? "fe de erratas" : accion, fecha: fechaIso(d) });
+  }
+  // «Reforma DOF 31-12-1974: Suprimió…» no trae verbo antes de la fecha.
+  if (!out.length) for (const d of nota.match(/\d{2}-\d{2}-\d{4}/g) ?? []) out.push({ que, accion: "nota", fecha: fechaIso(d) });
+  return out;
+}
+
+/** «Publicado en el Diario Oficial de la Federación el 14 de mayo de 2026» → 2026-05-14. */
+function fechaPublicado(p: string): string | null {
+  const m = /\b(\d{1,2})(?:o|º)?\s+de\s+([a-záéíóú]+)\s+(?:de|del)\s+(\d{4})/i.exec(p);
+  if (!m) return null;
+  const mes = MESES[sinAcentos(m[2]).toLowerCase()];
+  return mes ? `${m[3]}-${String(mes).padStart(2, "0")}-${m[1].padStart(2, "0")}` : null;
+}
+
+export function dividirEnArticulos(texto: string): TextoLey {
+  // Los renglones que terminan una celda de tabla vienen marcados (src/leyes/word.ts): nunca son encabezado de un artículo.
+  const crudos = texto.split("\n").map((p) => p.trim()).filter((p) => p && p !== FIN_DE_CELDA);
+  const celda = crudos.map((p) => p.endsWith(FIN_DE_CELDA));
+  const parrafos = crudos.map((p) => p.split(FIN_DE_CELDA).join("").trim());
+  // Con números («Artículo 1o.»), o con palabras si la ley no tiene ni uno con número.
+  const conNumero = parrafos.some((p, i) => !celda[i] && /^1(?!\d)/.test(ARTICULO.exec(p)?.[1] ?? ""));
+  const encabezadoDe = (p: string, i: number): RegExpExecArray | null => {
+    if (celda[i]) return null;
+    const m = conNumero ? ARTICULO.exec(p) : ORDINAL.exec(p);
+    // «Artículo 2o., fracción I» cita un artículo, no lo empieza.
+    return m && !/^[,;)]/.test(m[2]) ? m : null;
+  };
+  const encabezado: string[] = [], articulos: Articulo[] = [], transitorios: Bloque[] = [];
+  const ubicacion: string[] = [];
+  let actual: (Articulo & { partes: string[] }) | null = null;
+  let bloque: (Bloque & { partes: string[] }) | null = null;
+  let modo: "encabezado" | "cuerpo" | "transitorios" | "reformas" = "encabezado";
+  const claves = new Map<string, number>();
+
+  const cerrarArticulo = () => { if (actual) { const { partes, ...a } = actual; articulos.push({ ...a, texto: partes.join("\n") }); actual = null; } };
+  let ultimoFueNota = false;
+  // Los encabezados de estructura que aparecen después de un artículo: si sigue otro artículo, eran suyos; si sigue texto, son
+  // parte del artículo en curso (la Tarifa de la LIGIE, dentro de su artículo 1o., tiene sus propias secciones y capítulos).
+  let entre: string[] = [];
+  const base = (numero: string) => parseInt(numero.replace(/(\d),(?=\d{3})/g, "$1"), 10); // «1,000» es mil
+  const cerrarBloque = () => { if (bloque) { transitorios.push({ tipo: bloque.tipo, titulo: bloque.titulo, fecha: bloque.fecha, texto: bloque.partes.join("\n") }); bloque = null; } };
+
+  for (let i = 0; i < parrafos.length; i++) {
+    const p = parrafos[i];
+    if (modo === "encabezado" || modo === "cuerpo") {
+      const art = encabezadoDe(p, i);
+      if (modo === "encabezado" && !(art && (conNumero ? /^1(?!\d)/.test(art[1]) : true))) {
+        // Lo que va antes del artículo 1, salvo los encabezados de estructura que ya son del cuerpo.
+        const est = ESTRUCTURA.exec(p);
+        if (est) { ponerUbicacion(ubicacion, est[1], p, parrafos[i + 1]); if (esNombre(parrafos[i + 1])) i++; }
+        else encabezado.push(p);
+        continue;
+      }
+      if (modo === "cuerpo" && TRANSITORIOS.test(p)) { entre = []; cerrarArticulo(); modo = "transitorios"; bloque = { tipo: "transitorios", titulo: p, fecha: null, texto: "", partes: [] }; continue; }
+      // Un artículo que va hacia atrás (el 54 después del 1777) es una cita: la Cámara copia en sus notas el texto de otra ley.
+      // Sigue a la nota que lo cita, o al artículo en curso.
+      if (art && actual && conNumero && base(art[1]) < base(actual.numero) - 1) {
+        if (ultimoFueNota) actual.notas.push(p); else actual.partes.push(p);
+        continue;
+      }
+      if (art) {
+        cerrarArticulo(); modo = "cuerpo"; ultimoFueNota = false; entre = [];
+        const numero = art[1].replace(/[\s.\-–]+$/, "").replace(/(\d)o$/, "$1o.");
+        let clave = claveDeArticulo(numero);
+        const n = (claves.get(clave) ?? 0) + 1; claves.set(clave, n);
+        if (n > 1) clave = `${clave}-${n}`; // el mismo número otra vez (otro libro, otra parte): no se pisa
+        actual = { orden: articulos.length + 1, clave, numero, etiqueta: `${p.startsWith("ART") ? "Artículo" : p.slice(0, p.indexOf(" ")).replace(/^Art\.$/, "Artículo")} ${numero}`, ubicacion: ubicacion.filter(Boolean), texto: "", notas: [], eventos: [], partes: art[2] ? [art[2]] : [] };
+        continue;
+      }
+      if (NOTA.test(p) && p.length < 600) { if (actual) { actual.notas.push(p); actual.eventos.push(...leerNota(p)); ultimoFueNota = true; } continue; }
+      const est = ESTRUCTURA.exec(p);
+      if (est && p.length < 80) {
+        ponerUbicacion(ubicacion, est[1], p, parrafos[i + 1]);
+        if (actual) entre.push(p);
+        if (esNombre(parrafos[i + 1])) { if (actual) entre.push(parrafos[i + 1]); i++; }
+        continue;
+      }
+      if (actual && entre.length) { actual.partes.push(...entre); entre = []; ultimoFueNota = false; }
+      if (actual) { if (ultimoFueNota && /^(?:Nota|NOTA)\b/.test(actual.notas.at(-1) ?? "")) actual.notas.push(p); else { actual.partes.push(p); ultimoFueNota = false; } }
+      continue;
+    }
+    // Transitorios: los de la publicación original y, después, los de cada decreto de reforma.
+    if (DE_REFORMA.test(p)) { cerrarBloque(); modo = "reformas"; continue; }
+    if (modo === "reformas" && INICIO_DECRETO.test(p) && p.length < 2_000 && (!bloque || bloque.partes.length > 0 || bloque.fecha)) {
+      cerrarBloque();
+      bloque = { tipo: "transitorios_de_reforma", titulo: p, fecha: null, texto: "", partes: [] };
+      continue;
+    }
+    if (bloque && !bloque.fecha && /^Publicad[oa]s?\s+en\s+el\s+Diario\s+Oficial/i.test(p)) { bloque.fecha = fechaPublicado(p); continue; }
+    if (bloque) bloque.partes.push(p);
+  }
+  cerrarArticulo(); cerrarBloque();
+  return { encabezado: encabezado.join("\n"), articulos, transitorios };
+}
+
+/** Un encabezado de estructura («TÍTULO PRIMERO») y su nombre en el párrafo siguiente («Principios Generales»). */
+function ponerUbicacion(ubicacion: string[], tipo: string, p: string, siguiente: string | undefined) {
+  const nivel = NIVEL[sinAcentos(tipo).toLowerCase()] ?? 2;
+  ubicacion.length = Math.min(ubicacion.length, nivel);
+  while (ubicacion.length < nivel) ubicacion.push("");
+  ubicacion[nivel] = esNombre(siguiente) ? `${p} ${siguiente}` : p;
+}
+const esNombre = (p: string | undefined) => !!p && p.length < 200 && !ARTICULO.test(p) && !NOTA.test(p) && !ESTRUCTURA.test(p) && !TRANSITORIOS.test(p) && !/[.;:]$/.test(p);

@@ -482,10 +482,42 @@ la lista de leyes, el texto vigente de cada una y su historia.
 | Clase | Fuera de clase: un texto nuevo puede tardar hasta 5 minutos en verse. |
 | Custodia | Nada se borra. D1: unas 9,000 filas la primera vez y pocas después. R2: 270 MB de textos y unos GB de documentos (las imágenes escaneadas pesan hasta 15 MB). |
 
+**Artículo por artículo** (`src/leyes/word.ts`, `src/leyes/articulos.ts`, `src/leyes/textos.ts`). Junto al PDF, la Cámara
+publica cada ley en Word 97-2003 (`LeyesBiblio/doc/<archivo>.doc`, el mismo nombre que el PDF en las 321). De ese .doc se
+lee el texto principal sin pasar por el PDF: un .doc es un archivo compuesto ([MS-CFB]) con su flujo WordDocument, cuya FIB
+dice cuántos caracteres tiene el texto y dónde está la tabla de piezas ([MS-DOC]); el texto sale en párrafos, sin encabezados
+ni pies de página, sin el código de los campos (queda su resultado; un campo SYMBOL queda como su carácter: α, •) y con cada
+celda de tabla en su renglón, marcada. Dos trampas vistas en los archivos reales: traen documentos incrustados con flujos del
+mismo nombre (solo valen los que cuelgan de la raíz) y Node no decodifica Windows-1252 como el estándar (las comillas
+tipográficas se perdían): la tabla va escrita a mano. Luego se divide: el encabezado; cada artículo del cuerpo con su número
+como lo escribe la ley («Artículo 3o. Bis», «2o.-A», «19-1», «353-Ñ», «50 bis»; las leyes viejas que numeran con palabras,
+«ARTICULO NOVENO», también), una clave (`3-bis`) y dónde está (libro, título, capítulo, sección); y los transitorios, los de la
+publicación original y los de cada decreto de reforma con su fecha. Las notas de la Cámara debajo de cada artículo («Párrafo
+reformado DOF 15-01-2026», «Artículo adicionado DOF 04-01-1980. Reformado DOF 09-04-2012, 01-05-2019») van aparte del texto y
+se leen: con ellas se sabe, desde el primer día, qué artículos tocó cada reforma. Un artículo que va hacia atrás (el 54 después
+del 1777) es una cita de otra ley dentro de una nota, y una celda de tabla que dice «Artículo 2o.-A.» no empieza un artículo.
+
+Comprobado con los .doc de las 321 leyes, bajados uno por segundo el 15 de diciembre de 2026: ninguna falla de lectura,
+ninguna ley sin artículos, ningún número repetido; 42,935 artículos (37.2 millones de caracteres) y 49,553 notas de reforma
+leídas; un solo hueco en la numeración, que es de la ley (la LFDA no trae artículo 135); unos 5 ms por ley. La Ordenanza
+General de la Armada escribe «Artículo 1,000.-», con coma de miles. El texto coincide con el que saca `textutil` de macOS salvo en los códigos de campo y en cómo parte las tablas. El
+encabezado de cada .doc dice su última reforma y, debajo, lo que llegó después sin ser reforma («Fe de erratas DOF …»,
+«Cantidades actualizadas por Acuerdo DOF …», «Declaratoria… por Sentencia de la SCJN»): la fecha más reciente coincide con
+la última reforma de la lista en todas las leyes que la traen, salvo la Ley Federal de Cinematografía, abrogada el 22 de
+mayo de 2026, cuyo .doc no se actualizó.
+
+Lo guarda el custodio como un pendiente más (`articulos`): el .doc tal cual en R2 (`leyes/diputados/doc/<clave>/…`), el texto
+dividido completo en JSON (`leyes/diputados/articulos/<clave>/<huella>.json`) y, en D1, los artículos del texto vigente
+(`leyes_articulos`, reemplazados en una sola transacción cuando llega un texto nuevo) con su buscador FTS5 sin acentos
+(`leyes_articulos_fts`). Un artículo de más de 800 mil caracteres (la Tarifa de la LIGIE, 1.6 millones) va cortado en la tabla y completo en el JSON y en el buscador, en trozos. Los títulos y capítulos que aparecen dentro de un artículo (la Tarifa tiene los suyos) quedan en su texto. Cada lectura anota,
+de veinte en veinte, las leyes cuyo texto más reciente todavía no está dividido.
+
 Rutas: `/api/v1/leyes` (la toma: la lista, con búsqueda sin acentos), `/api/v1/leyes/{clave}` (la ficha: textos, historia y su
 DOF), `/api/v1/leyes/{clave}/texto` (el PDF tal cual, `?version=` para uno anterior, huella en `x-sha256`),
 `/api/v1/leyes/{clave}/documentos/{archivo}`, `/api/v1/leyes/reformas` (lo más reciente de todas las leyes, filtrable por
-fecha y tipo) y `/api/v1/leyes/cobertura`.
+fecha y tipo), `/api/v1/leyes/cobertura`, `/api/v1/leyes/{clave}/articulos`, `/api/v1/leyes/{clave}/articulos/{articulo}` (su
+texto y cada reforma que lo tocó, con su entrada de la historia y su DOF) y `/api/v1/leyes/buscar` (todas las palabras, sin
+acentos; una frase entre comillas, junta).
 
 Lectura de verdad dentro de workerd, el 15 de diciembre de 2026 (arnés aislado con solo esta fuente, D1 y R2 locales, sin
 reportar al pulso): la lista completa en 2.4 s (321 leyes, todas nuevas). Cuatro turnos del custodio: los textos de la LIGIE

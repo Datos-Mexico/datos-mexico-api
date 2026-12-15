@@ -96,8 +96,8 @@ export async function guardarArchivo(env: Env, ctx: Contexto, url: string, desti
 }
 
 /** Anota algo por bajar. Si ya estaba anotado se queda como estaba; si estaba entre los faltantes, se vuelve a intentar. */
-export function anunciar(db: D1Database, tipo: "texto" | "reformas" | "documento", ruta: string, clave: string, visto: string, mirando: boolean): D1PreparedStatement[] {
-  const prioridad = tipo === "texto" ? 0 : tipo === "reformas" ? 1 : 2;
+export function anunciar(db: D1Database, tipo: "texto" | "reformas" | "articulos" | "documento", ruta: string, clave: string, visto: string, mirando: boolean): D1PreparedStatement[] {
+  const prioridad = tipo === "texto" ? 0 : tipo === "documento" ? 2 : 1;
   return [
     db.prepare("DELETE FROM leyes_faltantes WHERE tipo = ? AND ruta = ?").bind(tipo, ruta),
     db.prepare("INSERT INTO leyes_pendientes (tipo, ruta, clave, prioridad, anunciado_en, mirando) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT (tipo, ruta) DO UPDATE SET mirando = MAX(mirando, excluded.mirando)").bind(tipo, ruta, clave, prioridad, visto, mirando ? 1 : 0),
@@ -161,6 +161,13 @@ async function revisar(env: Env, ctx: Contexto, visto: string, mirando: boolean)
     s.push(db.prepare("UPDATE leyes SET reformas_revisadas_en = ? WHERE clave = ?").bind(visto, p.clave));
     if (etags.join("|") !== p.reformas_etag) { s.push(...anunciar(db, "reformas", p.clave, p.clave, visto, false)); hechos.push(`${p.clave}: su página de reformas cambió`); }
   }
+  // Las leyes cuyo texto vigente más reciente todavía no está dividido en artículos (src/leyes/textos.ts): se anotan, de veinte
+  // en veinte. Así entran las que ya estaban en custodia y cada texto nuevo que llegue.
+  try {
+    const sinArticulos = await filas<{ clave: string }>(db, "SELECT clave FROM leyes l WHERE retirada_en IS NULL AND EXISTS (SELECT 1 FROM leyes_textos t WHERE t.clave = l.clave) AND (articulos_en IS NULL OR articulos_en < (SELECT MAX(capturado_en) FROM leyes_textos t WHERE t.clave = l.clave)) AND NOT EXISTS (SELECT 1 FROM leyes_pendientes p WHERE p.tipo = 'articulos' AND p.ruta = l.clave) AND NOT EXISTS (SELECT 1 FROM leyes_faltantes f WHERE f.tipo = 'articulos' AND f.ruta = l.clave) ORDER BY clave LIMIT 20");
+    for (const x of sinArticulos) s.push(...anunciar(db, "articulos", x.clave, x.clave, visto, false).slice(1));
+    if (sinArticulos.length) hechos.push(`${sinArticulos.length} leyes por dividir en artículos`);
+  } catch { /* sin las columnas de los artículos todavía */ }
   await enLotes(db, s);
   return hechos;
 }

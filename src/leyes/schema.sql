@@ -20,7 +20,11 @@ CREATE TABLE IF NOT EXISTS leyes (
   texto_revisado_en TEXT,              -- última vez que se comprobó que su PDF sigue siendo el guardado
   texto_etag TEXT,                     -- ETag del PDF la última vez que se comprobó
   reformas_revisadas_en TEXT,          -- última vez que se comprobó su página de reformas
-  reformas_etag TEXT                   -- ETag de su página de reformas la última vez que se leyó
+  reformas_etag TEXT,                  -- ETag de su página de reformas la última vez que se leyó
+  articulos_doc_sha TEXT,              -- huella del .doc del que salieron sus artículos (src/leyes/textos.ts)
+  articulos_en TEXT,                   -- cuándo se dividió en artículos por última vez
+  articulos_ultima_reforma TEXT,       -- la última reforma que dice el propio .doc («Última reforma publicada DOF …»)
+  articulos_n INTEGER                  -- cuántos artículos tiene su cuerpo
 );
 
 -- Cada texto vigente que el observatorio tiene en custodia. Una ley suma uno cada vez que la Cámara publica un texto nuevo.
@@ -75,7 +79,7 @@ CREATE INDEX IF NOT EXISTS leyes_documentos_clave ON leyes_documentos (clave);
 -- Lo que falta bajar. La lectura anota textos y páginas de reformas; la lectura de una página de reformas anota sus documentos.
 -- Los baja el custodio (src/leyes/custodio.ts), de uno en uno y a su ritmo.
 CREATE TABLE IF NOT EXISTS leyes_pendientes (
-  tipo TEXT NOT NULL,                  -- texto, reformas o documento
+  tipo TEXT NOT NULL,                  -- texto, reformas, articulos o documento
   ruta TEXT NOT NULL,                  -- texto: la clave; reformas: la clave; documento: la ruta dentro de ref/
   clave TEXT NOT NULL,
   prioridad INTEGER NOT NULL,          -- 0 primero
@@ -109,3 +113,23 @@ CREATE TABLE IF NOT EXISTS leyes_lista (
   comprobada_en TEXT NOT NULL,         -- última vez que se preguntó si cambió
   leyes INTEGER NOT NULL
 );
+
+-- Cada artículo del texto vigente de cada ley (src/leyes/articulos.ts), del .doc que la Cámara publica junto al PDF. Solo el
+-- texto vigente: al llegar uno nuevo, los artículos de la ley se reemplazan; el texto completo de cada versión queda en R2.
+CREATE TABLE IF NOT EXISTS leyes_articulos (
+  clave TEXT NOT NULL,                 -- la ley
+  articulo TEXT NOT NULL,              -- clave del artículo: 1, 3-bis, 2-a, 353-ñ
+  orden INTEGER NOT NULL,
+  numero TEXT NOT NULL,                -- como lo escribe la ley: «3o. Bis»
+  etiqueta TEXT NOT NULL,              -- «Artículo 3o. Bis»
+  ubicacion TEXT,                      -- JSON: libro, título, capítulo, sección
+  texto TEXT NOT NULL,                 -- su texto, sin las notas de reforma (hasta 800 mil caracteres; el completo, en R2)
+  truncado INTEGER NOT NULL DEFAULT 0,
+  notas TEXT,                          -- JSON: las notas de reforma de la Cámara, tal cual
+  eventos TEXT,                        -- JSON: [{que, accion, fecha}] leídos de las notas
+  doc_sha TEXT NOT NULL,
+  PRIMARY KEY (clave, articulo)
+);
+
+-- El buscador: el texto de cada artículo, sin acentos ni mayúsculas para comparar (FTS5 de SQLite).
+CREATE VIRTUAL TABLE IF NOT EXISTS leyes_articulos_fts USING fts5(texto, clave UNINDEXED, articulo UNINDEXED, tokenize = 'unicode61 remove_diacritics 2');
