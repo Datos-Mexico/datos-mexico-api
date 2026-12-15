@@ -61,12 +61,12 @@ export function duracionEnPalabras(ms: number): string {
   if (h < 23.5) return una(Math.round(h), "hora", "horas");
   return una(Math.round(h / 24), "día", "días");
 }
-/** 0.12.0: la cadencia de un dato, como se dice: «cada 5 minutos», «llega en 7 segundos», «cada 15 segundos, mientras alguien lo consulta». */
+/** 0.12.0: la cadencia de un dato, como se dice: «cada 5 minutos», «llega en 7 segundos», «cada 15 segundos, mientras está en uso». */
 export function cadenciaEnPalabras(ms: number, via: "consulta" | "entrega", aDemanda = false): string {
   const d = duracionEnPalabras(ms);
   if (via === "entrega") return `llega en ${d}`;
   const cada = d.startsWith("1 ") ? `cada ${d.slice(2)}` : `cada ${d}`;
-  return aDemanda ? `${cada}, mientras alguien lo consulta` : cada;
+  return aDemanda ? `${cada}, mientras está en uso` : cada;
 }
 /** La más fina de un conjunto (para la insignia). */
 export const masFina = (cs: Clase[]): Clase | null => cs.filter((c) => EN_CLASE.includes(c)).sort((x, y) => FINURA[x] - FINURA[y])[0] ?? null;
