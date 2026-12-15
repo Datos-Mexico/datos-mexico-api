@@ -12,7 +12,7 @@ import {
 } from "./comun";
 import { cicloPulso, comprobarCaraPublica, evaluarClases, evaluarEstados } from "./evaluacion";
 import { avisarFallas } from "./avisos";
-import { svgInsignia, textoInsignia } from "./insignia";
+import { svgInsignia, svgInsigniaMinima, textoInsignia } from "./insignia";
 
 const TAG = ["dpm"];
 const Detalle = z.object({ detail: z.string() });
@@ -263,13 +263,14 @@ export class DpmUsuariosLectura extends OpenAPIRoute {
   }
 }
 export class DpmInsignia extends OpenAPIRoute {
-  schema = { tags: TAG, operationId: "dpm_insignia", summary: "La insignia viva de un sistema (SVG)", description: "`/dpm/v1/insignia/{sistema}.svg`. Muestra el estado de adhesión y, si el sistema está verificado y tiene datos en clase, la clase más fina vigente. Cambia sola en el minuto siguiente a cada evaluación.", request: { params: z.object({ archivo: z.string().describe("<sistema>.svg") }) }, responses: { "200": { description: "SVG de la insignia.", content: { "image/svg+xml": { schema: z.string() } } }, ...RESP_404, ...RESP_422, ...RESP_429 } };
+  schema = { tags: TAG, operationId: "dpm_insignia", summary: "La insignia viva de un sistema (SVG)", description: "`/dpm/v1/insignia/{sistema}.svg`. Muestra el estado de adhesión y, si el sistema está verificado y tiene datos en clase, la clase más fina vigente. Cambia sola en el minuto siguiente a cada evaluación.", request: { params: z.object({ archivo: z.string().describe("<sistema>.svg") }), query: z.object({ estilo: z.enum(["completa", "minima"]).optional().describe("`minima`: un punto y «Protocolo DPM», sin fondo, para pies de página sobrios; dice lo mismo que la completa."), tono: z.enum(["claro", "oscuro"]).optional().describe("Solo con `estilo=minima`: `oscuro` para fondos oscuros.") }) }, responses: { "200": { description: "SVG de la insignia.", content: { "image/svg+xml": { schema: z.string() } } }, ...RESP_404, ...RESP_422, ...RESP_429 } };
   async handle(c: AppContext) {
     const archivo = c.req.param("archivo") ?? "";
     if (!archivo.endsWith(".svg")) throw new ErrorHttp(404, "la insignia se sirve como <sistema>.svg");
     const s = await sistemaPorId(c, slugRuta(archivo.slice(0, -4), "sistema"));
     const clase = s.estado === "verificada" ? masFina((await datosDe(c, s.sistema)).map((d) => d.clase)) : null;
-    return new Response(svgInsignia(textoInsignia(s.estado, clase), s.estado, clase), { headers: { "content-type": "image/svg+xml; charset=utf-8", "cache-control": "public, max-age=60" } });
+    const svg = c.req.query("estilo") === "minima" ? svgInsigniaMinima(s.estado, clase, c.req.query("tono") === "oscuro" ? "oscuro" : "claro") : svgInsignia(textoInsignia(s.estado, clase), s.estado, clase);
+    return new Response(svg, { headers: { "content-type": "image/svg+xml; charset=utf-8", "cache-control": "public, max-age=60" } });
   }
 }
 

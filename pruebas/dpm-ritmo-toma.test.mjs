@@ -145,7 +145,7 @@ describe("la lista de tomas y el estado", () => {
     await declarar("bicis", porCalendario({ toma_url: "https://api.prueba/api/v1/bicis/ahora" }));
     await correr(70, (m) => [minutoDe("bicis", m, { observaciones: 30 })]);
     const e = await mundo.leer("/estado");
-    assert.equal(e.protocolo.version, "0.8.0");
+    assert.equal(e.protocolo.version, "0.9.0");
     const d = e.sistemas.find((s) => s.sistema === SISTEMA).datos.find((x) => x.dato === "bicis");
     assert.deepEqual([d.clase, d.toma.url, d.ritmo.por_segundo], ["DPM", "https://api.prueba/api/v1/bicis/ahora", 0.5]);
   });
