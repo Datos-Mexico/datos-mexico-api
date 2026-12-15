@@ -512,6 +512,17 @@ dividido completo en JSON (`leyes/diputados/articulos/<clave>/<huella>.json`) y,
 (`leyes_articulos_fts`). Un artículo de más de 800 mil caracteres (la Tarifa de la LIGIE, 1.6 millones) va cortado en la tabla y completo en el JSON y en el buscador, en trozos. Los títulos y capítulos que aparecen dentro de un artículo (la Tarifa tiene los suyos) quedan en su texto. Cada lectura anota,
 de veinte en veinte, las leyes cuyo texto más reciente todavía no está dividido.
 
+**Los reglamentos** (desde el 15 de diciembre de 2026). La Cámara publica aparte los reglamentos de las leyes federales
+(`LeyesBiblio/regla.htm`, 151 ese día): una fila por reglamento con su texto vigente en `regley/` (PDF y Word) y su historia en
+la misma celda del nombre (original, reformas, cantidades, fe de erratas, cada una con su archivo; si el nombre del archivo
+no dice qué es, lo dice la etiqueta en cursivas de antes). No tienen página de reformas: la historia se guarda al leer la
+lista. Entran a las mismas tablas con `tipo = 'reglamento'` y su clave es el nombre de su PDF (`reg_ladua`); la lista de
+leyes ya no da por retirado lo que no es ley. Se leen en la misma lectura, solo si cambió (`leyes_otras_listas`), y una
+falla de esa lista no tumba la de leyes. Su texto, sus artículos y sus documentos los baja el mismo custodio. Cada reglamento
+se liga a la ley de nombre más largo contenido en el suyo, y su historia, que no trae títulos, al DOF por la nota de ese día
+que lo nombra. Lectura real en workerd (15-dic-2026): 151 reglamentos, 292 documentos de su historia; el de la Ley Aduanera,
+281 artículos; «comprobante fiscal digital» encuentra el artículo 37 del Reglamento del CFF y el 29 del CFF.
+
 Rutas: `/api/v1/leyes` (la toma: la lista, con búsqueda sin acentos), `/api/v1/leyes/{clave}` (la ficha: textos, historia y su
 DOF), `/api/v1/leyes/{clave}/texto` (el PDF tal cual, `?version=` para uno anterior, huella en `x-sha256`),
 `/api/v1/leyes/{clave}/documentos/{archivo}`, `/api/v1/leyes/reformas` (lo más reciente de todas las leyes, filtrable por

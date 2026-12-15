@@ -3720,3 +3720,12 @@ lectura del índice rechazaba cualquier nota con otra fecha, así que el día se
 relleno lo anota. Solo se rechaza el índice si la mayoría de sus notas son de otro día: eso sí sería un índice equivocado.
 Prueba nueva en `pruebas/dof.test.mjs`.
 
+
+## 2026-12-15 — Los reglamentos de las leyes federales (construido, sin publicar)
+
+Pedido de David: «acepto tus recomendaciones en ese orden… arranca con los siete puntos»; el primero, los reglamentos.
+Los 151 reglamentos de la Cámara (`regla.htm`) entran a la biblioteca como las leyes: texto vigente, historia, documentos,
+artículos y buscador, cada uno ligado a su ley y su historia al DOF por la nota que lo nombra. Detalle en
+`docs/FUENTES-EN-VIVO.md`, «Los reglamentos». Pruebas: 401 de 401. Para publicar: `src/leyes/schema_reglamentos.sql` antes del
+código.
+
