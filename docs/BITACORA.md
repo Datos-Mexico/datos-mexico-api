@@ -3551,3 +3551,21 @@ solicitud abierta (`INDEPAR#618`): ahí el merge es de David. Network Alert no m
 
 **Pendiente.** Los encabezados de la página y de su programa salen sin `charset` (la página lo declara en su primera
 línea y se lee bien); añadirlo en el siguiente cambio del worker. Sin probar: Safari y teléfono.
+
+## 2026-12-14 — La red lee tomas en CSV y arma por minuto lo que no tiene registros
+
+Con el visto bueno de David («publica los tres»). `#69`, desplegado a las 02:00 UTC del 15, versión `355a813d` (la
+anterior, `10cd9a67`). Solo cambian los archivos de la página (`publico/dpm/red/`).
+
+**Qué cambió.** Una toma puede ser una tabla en CSV: la red la lee y cada renglón es un punto, nombrado por lo que es y
+su mes. Donde el sistema no publica registros, cada rama del árbol es un minuto de los que trae `/dpm/v1/serie`, con su
+hora y cuántas observaciones le contó el pulso, y cada luz sale de un punto de su minuto. Hasta 3,000 puntos por dato.
+
+**Revisado en producción.** INDEPAR declaró ese mismo día su conjunto público como toma de `panorama-sar`
+(`INDEPAR#620`): su red pasó de vacía a 2,932 puntos y al acercarse cada uno dice su afore, su mes y su cifra. BPM Stream
+muestra sus ramas por minuto. Sin errores en consola; `/dpm/v1/estado`, `/health`, `/openapi.json` y la insignia
+responden 200.
+
+**Ese mismo día, fuera de este repositorio.** BPM Stream empezó a reportar usuarios (`bpm-stream#51`): el mayor número
+de reproductores que recibieron la emisión en un mismo minuto del día, un mínimo comprobable; su primer reporte será el
+del 15-dic. El pulso lo sumará al total público cuando BPM Stream quede verificada.
