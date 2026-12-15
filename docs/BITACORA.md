@@ -3642,3 +3642,17 @@ y los días que dejó la versión anterior. Juego completo: 367 de 367.
 
 **Límite que se dice.** Se cuenta la conexión aceptada, no que la persona haya tenido la pestaña a la vista: es la misma
 vara que con ECOBICI, donde cuenta el pedido respondido. La clase de una entrega sí sale solo de entregas a páginas visibles.
+
+**Publicado** (con el «publica» de David; 14 de diciembre, 21:52 del centro de México; 15 de diciembre, 03:52 UTC).
+
+| Hora (UTC) | Qué |
+|---|---|
+| 03:51 | Antes de tocar nada: `main` (`9491623`) era lo publicado (`874a8c98`), sin otra solicitud abierta y sin nadie conectado a las tres entregas. |
+| 03:51 | `src/uso/schema_2.sql` aplicado en `datosmexico-api-plataforma`: una columna en `uso_personas`, tres en `uso_dias`. La huella que ya había ese día quedó marcada como ECOBICI; los siete días cerrados, intactos. |
+| 03:52 | `#79` unido (`8b90889`, un solo commit sobre `9491623`) y desplegado: versión `d573b354`. |
+| 03:53 | Los seis sistemas siguieron reportando al pulso en el minuto siguiente (protocolo 0.10.0). |
+| 03:54 | Conexión de prueba contra producción, como la de una página del observatorio: al clima dejó un renglón con marca 2; al tablero de vuelos, el mismo renglón pasó a 6. Desde otro sitio, 403 y nada. Desde una vista previa (`*.workers.dev`) la conexión se acepta y no cuenta. La huella de la prueba se borró: quedó la única que había. |
+| 04:00 | Sitio `#218` en producción: `/uso` ya no dice que queda fuera quien solo recibe el clima en vivo. Ficha del sistema al día (`datos-mexico-dpm#47`). |
+
+El 14 de diciembre queda con las entregas en vivo contadas solo desde las 21:52: ese día puede contar de menos, nunca de
+más. El primer día completo con ellas es el 15, que se cierra y se reporta el 16 a las 00:07.
