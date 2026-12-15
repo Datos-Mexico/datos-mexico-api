@@ -73,13 +73,18 @@ describe("lo que se entiende del índice del SIDOF", () => {
     ]);
   });
   test("los encabezados de cada dependencia se cuentan y no son notas", () => assert.equal(interpretarIndice(respuesta({ MAT: MAT_14 }), "2026-12-14").encabezados, 1));
-  test("un día sin publicación es un índice vacío, no un error", () => assert.deepEqual(interpretarIndice(respuesta(), "2026-11-28"), { fecha: "2026-11-28", notas: [], ejemplares: [], encabezados: 0 }));
+  test("un día sin publicación es un índice vacío, no un error", () => assert.deepEqual(interpretarIndice(respuesta(), "2026-11-28"), { fecha: "2026-11-28", notas: [], ejemplares: [], encabezados: 0, otraFecha: [] }));
   test("una respuesta que no es la esperada no es una lectura", () => {
     assert.throws(() => interpretarIndice({ messageCode: 500 }, "2026-12-14"), /messageCode 200/);
     assert.throws(() => interpretarIndice({ ...respuesta(), NotasVespertinas: undefined }, "2026-12-14"), /NotasVespertinas/);
     assert.throws(() => interpretarIndice(respuesta({ MAT: [{ titulo: "Sin código" }] }), "2026-12-14"), /sin código/);
     assert.throws(() => interpretarIndice(respuesta({ MAT: [encabezado(1, "A", 1), encabezado(2, "B", 2)] }), "2026-12-14"), /ninguna de las 2 entradas/);
-    assert.throws(() => interpretarIndice(respuesta({ MAT: [nota(1, "Otra fecha", { fecha: "13-12-2026" })] }), "2026-12-14"), /dice ser del 13-12-2026/);
+    assert.throws(() => interpretarIndice(respuesta({ MAT: [nota(1, "Otra fecha", { fecha: "13-12-2026" }), nota(2, "Otra más", { fecha: "13-12-2026" }), nota(3, "Del día")] }), "2026-12-14"), /2 de las 3 notas del índice de 2026-12-14 dicen ser de otro día/);
+  });
+  test("una nota suelta que dice ser de otro día se guarda en el día y la edición donde la pone el índice", () => {
+    // Como la 5795472: en la página 246 del matutino del 4 de agosto de 2026, con fecha del 3.
+    const i = interpretarIndice(respuesta({ MAT: [nota(10, "Decreto del día."), nota(5795472, "COMISION NACIONAL BANCARIA Y DE VALORES - REF:579109", { fecha: "13-12-2026", pagina: 246 })] }), "2026-12-14");
+    assert.deepEqual([i.notas.map((x) => [x.codigo, x.fecha, x.edicion, x.pagina]), i.otraFecha], [[[10, "2026-12-14", "MAT", 6], [5795472, "2026-12-14", "MAT", 246]], [5795472]]);
   });
   test("las fechas son las de la Ciudad de México (UTC−6) y los nombres, los del DOF", () => {
     assert.deepEqual([fechaMx(Date.parse("2026-12-15T05:59:59Z")), fechaMx(Date.parse("2026-12-15T06:00:00Z"))], ["2026-12-14", "2026-12-15"]);

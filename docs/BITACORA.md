@@ -3709,3 +3709,14 @@ de punta a punta en `pruebas/leyes.test.mjs`. Juego completo: 395 de 395.
 **Para publicar** (solo con el sí de David): `src/leyes/schema_articulos.sql` en `datosmexico-api-plataforma`, fusionar y
 `npm run deploy`. Las leyes ya guardadas se dividen solas, veinte anotadas por lectura y a lo más cuatro cosas por minuto.
 
+
+## 2026-12-15 — El relleno del DOF se detuvo en el 4 de agosto de 2026: una nota con otra fecha
+
+Desde las 05:5x UTC el relleno del histórico no avanzó: el índice del SIDOF del 4 de agosto de 2026 trae 160 notas y una,
+la 5795472 (una convocatoria de la CNBV, página 246 del matutino), dice ser del 3 de agosto; en el índice del 3 no está. La
+lectura del índice rechazaba cualquier nota con otra fecha, así que el día se reintentaba cada hora sin pasar.
+
+**Qué cambia.** Una nota que dice otro día se guarda en el día y la edición donde la pone el índice (ahí está impresa), y el
+relleno lo anota. Solo se rechaza el índice si la mayoría de sus notas son de otro día: eso sí sería un índice equivocado.
+Prueba nueva en `pruebas/dof.test.mjs`.
+

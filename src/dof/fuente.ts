@@ -66,7 +66,8 @@ export const claveR2 = (fecha: string, ed: Edicion) => { const { a, m } = partes
 export const esAviso = (n: { poder: string | null; tipo: string | null }) => (n.poder ?? "").startsWith("AVISOS") || n.tipo === "AVISO";
 
 export type Nota = { codigo: number; fecha: string; edicion: Edicion; seccion: string | null; poder: string | null; organo: string | null; titulo: string; tipo: string | null; estado: number | null; pagina: number | null; orden: number | null };
-export type Indice = { fecha: string; notas: Nota[]; ejemplares: Edicion[]; encabezados: number };
+/** `otraFecha`: las notas del índice que dicen ser de otro día (se guardan en el día y la edición donde el índice las pone). */
+export type Indice = { fecha: string; notas: Nota[]; ejemplares: Edicion[]; encabezados: number; otraFecha: number[] };
 
 const texto = (v: unknown): string | null => (typeof v === "string" && v.trim() && v.trim() !== "null" ? v.trim().replace(/\s+/g, " ") : null);
 const numero = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) ? v : typeof v === "string" && v.trim() !== "" && Number.isFinite(Number(v)) ? Number(v) : null);
@@ -77,6 +78,7 @@ export function interpretarIndice(json: unknown, fecha: string): Indice {
   if (!d || typeof d !== "object" || d.messageCode !== 200) throw new Error(`SIDOF: la respuesta para ${fecha} no trae messageCode 200`);
   const notas: Nota[] = [];
   let encabezados = 0, entradas = 0;
+  const otraFecha: number[] = [];
   for (const { edicion, llave } of EDICIONES) {
     const lista = d[llave];
     if (!Array.isArray(lista)) throw new Error(`SIDOF: la respuesta para ${fecha} no trae ${llave}`);
@@ -87,8 +89,10 @@ export function interpretarIndice(json: unknown, fecha: string): Indice {
       // El índice trae una entrada sin título antes de las notas de cada dependencia: es su encabezado, no una publicación
       // (en el del 14 de diciembre de 2026, 16 de 73 entradas; las otras 57 eran 31 publicaciones y 26 avisos).
       if (!titulo) { encabezados++; continue; }
+      // Una nota suelta puede decir otro día: la 5795472 viene en la página 246 del matutino del 4 de agosto de 2026 y dice ser
+      // del 3, en cuyo índice no está. Se guarda donde el índice la pone. Si son la mayoría, el índice no es el del día pedido.
       const f = texto(n.fecha);
-      if (f && f !== `${fecha.slice(8, 10)}-${fecha.slice(5, 7)}-${fecha.slice(0, 4)}`) throw new Error(`SIDOF: la nota ${codigo} dice ser del ${f} y se pidió el ${fecha}`);
+      if (f && f !== `${fecha.slice(8, 10)}-${fecha.slice(5, 7)}-${fecha.slice(0, 4)}`) otraFecha.push(codigo);
       const pagina = numero(n.pagina);
       notas.push({ codigo, fecha, edicion, seccion: texto(n.codSeccion), poder: texto(n.nombreCodOrgaUno), organo: texto(n.codOrgaDos), titulo, tipo: texto(n.tipoNota), estado: numero(n.estado), pagina: pagina !== null && pagina > 0 ? Math.trunc(pagina) : null, orden: numero(n.orden) });
     }
@@ -98,7 +102,8 @@ export function interpretarIndice(json: unknown, fecha: string): Indice {
   const ejemplares = EDICIONES.map((e) => e.edicion).filter((ed) => imagenes.some((x) => x && x[ed] === true));
   // Si ninguna entrada trae título, la respuesta cambió de forma: no se da por buena.
   if (entradas > 0 && notas.length === 0) throw new Error(`SIDOF: ninguna de las ${entradas} entradas del índice de ${fecha} trae título`);
-  return { fecha, notas, ejemplares, encabezados };
+  if (otraFecha.length * 2 > notas.length) throw new Error(`SIDOF: ${otraFecha.length} de las ${notas.length} notas del índice de ${fecha} dicen ser de otro día`);
+  return { fecha, notas, ejemplares, encabezados, otraFecha };
 }
 
 const enMinutos = (s: number) => (s >= 3600 ? `${Math.floor(s / 3600)} h ${Math.round((s % 3600) / 60)} min` : s >= 60 ? `${Math.round(s / 60)} min` : `${s} s`);
