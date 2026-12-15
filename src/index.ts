@@ -71,6 +71,8 @@ import { FocosAhora, FocosSerie } from "./focos/endpoints";
 import { DofCobertura, DofDia, DofEjemplar, DofHoy, DofNotas, DofSerie } from "./dof/endpoints";
 import { rellenarDof } from "./dof/relleno";
 import { custodiarPendientes } from "./dof/custodio";
+import { LeyDocumento, LeyFicha, LeyTexto, LeyesCobertura, LeyesLista, LeyesReformas } from "./leyes/endpoints";
+import { custodiarLeyes } from "./leyes/custodio";
 import { EcobiciAhora, EcobiciEstacion, EcobiciSerie } from "./ecobici/endpoints";
 import { BarcosVeracruzAhora, BarcosVeracruzEscalas, BarcosVeracruzMuelles, BarcosVeracruzProgramados, BarcosVeracruzResumen } from "./barcos/endpoints";
 import { BarcosRadarImagen, BarcosRadarPasada, BarcosRadarPasadas } from "./barcos/radar-endpoints";
@@ -212,6 +214,7 @@ const openapi = fromHono(app, {
       { name: "uso", description: "Quién usa el observatorio, contado por el propio observatorio en su puerta. Tres cuentas que nunca se suman: las lecturas que un asistente de inteligencia artificial hace a nombre de una persona, las personas distintas que cada día recibieron un dato en clase, y las llamadas al conector para asistentes (`/mcp`). Sin identificar a nadie." },
       { name: "aeronaves", description: "Aeronaves en vuelo a 250 millas náuticas de la Ciudad de México, leídas cada 90 segundos de adsb.lol, una red de receptores ADS-B de voluntarios (ODbL 1.0). Escalón 3 de la jerarquía de fuentes: no se encontró una publicación oficial mexicana de estas posiciones en tiempo real. No se publican matrículas ni aeronaves militares o con petición de privacidad. Además, día por día: el archivo diario de la misma red, procesado por el observatorio (aeronaves distintas sobre México, cuántas a la vez en cada minuto, por entidad, y la imagen de los corredores del día)" },
       { name: "dof", description: "El Diario Oficial de la Federación, de la Secretaría de Gobernación: el índice de cada día (todas las notas de la edición matutina, vespertina y extraordinaria, con su código del DOF, la dependencia que publica y la página donde empieza) y el ejemplar completo de cada edición en PDF, guardado sin cambios con la firma electrónica del DOF y su huella SHA-256. Escalón 2 de la jerarquía de fuentes: es la publicación oficial misma. Fuente por evento y fuera de clase: el índice se lee cada 5 minutos del servicio SIDOF y se mide cuánto tarda el observatorio en tener cada ejemplar desde su firma. Primera fuente de la biblioteca de documentos oficiales." },
+      { name: "leyes", description: "Las leyes federales vigentes, de la compilación de la Cámara de Diputados (LeyesBiblio): la lista, el texto vigente de cada ley en PDF guardado sin cambios con su huella SHA-256 (y cada texto nuevo que la Cámara publique, sin borrar el anterior), y la historia de cada una: la publicación original, cada decreto de reforma, cada fe de erratas, cada sentencia de la Suprema Corte y cada actualización de cantidades, con sus documentos. Cada entrada de la historia se liga al Diario Oficial de la Federación de su fecha, que el observatorio guarda con su firma. Escalón 2 de la jerarquía de fuentes, con la advertencia de la propia Cámara: su compilación es de carácter informativo y la publicación oficial es el DOF. Fuente por evento: la lista se pregunta cada 5 minutos y se mide cuánto tarda el observatorio en tener cada texto nuevo. Segunda fuente de la biblioteca de documentos oficiales." },
       { name: "focos", description: "Focos de calor detectados por satélite sobre las 32 entidades, de NASA FIRMS (VIIRS en NOAA-20 y NOAA-21, MODIS en Aqua). Escalón 2 de la jerarquía de fuentes: lo publica quien lo produce. Un foco es una anomalía térmica en un píxel, no necesariamente un incendio. Fuente por evento y fuera de clase: los satélites pasan en general dos veces al día y la fuente publica cada paso a más tardar unas horas después; el observatorio pregunta cada 5 minutos y mide esa latencia. Cada foco va con su entidad según el Marco Geoestadístico 2025 del INEGI." },
       { name: "ecobici", description: "Bicicletas y anclajes disponibles en cada cicloestación de ECOBICI (Ciudad de México), leídos cada 20 segundos de la fuente pública en tiempo real del sistema (GBFS). Escalón 2 de la jerarquía de fuentes: lo publica el propio sistema. La fuente no da historia: la serie de cambios por estación existe desde que el observatorio la guarda. La fuente no declara licencia; se usa con crédito." },
       { name: "barcos", description: "Buques atracados en el puerto de Veracruz y las horas de cada escala (llegada, espera fondeado, atraque, salida), leídos de los reportes públicos del sistema del puerto (MEDI-PORT, de la ASIPONA Veracruz): la lista de atracados cada 5 minutos, y el histórico y los programados una vez por hora. Escalón 2 de la jerarquía de fuentes: lo publica la administración del puerto. No trae posiciones: dice en qué muelle está cada buque. No es un dato por minuto: el puerto no declara en cuánto tiempo captura cada movimiento, y el observatorio mide ese retraso. Aparte, los barcos en el mar frente al puerto, vistos por el radar del satélite Sentinel-1 (Copernicus) cada tres días: escalón 1, la medición es del satélite y la detección, del observatorio." },
@@ -489,6 +492,12 @@ openapi.get("/api/v1/dof/ejemplar/:fecha/:edicion", DofEjemplar);
 openapi.get("/api/v1/dof/notas", DofNotas);
 openapi.get("/api/v1/dof/serie", DofSerie);
 openapi.get("/api/v1/dof/cobertura", DofCobertura);
+openapi.get("/api/v1/leyes", LeyesLista);
+openapi.get("/api/v1/leyes/reformas", LeyesReformas);
+openapi.get("/api/v1/leyes/cobertura", LeyesCobertura);
+openapi.get("/api/v1/leyes/:clave", LeyFicha);
+openapi.get("/api/v1/leyes/:clave/texto", LeyTexto);
+openapi.get("/api/v1/leyes/:clave/documentos/:archivo", LeyDocumento);
 openapi.get("/api/v1/focos/ahora", FocosAhora);
 openapi.get("/api/v1/focos/serie", FocosSerie);
 openapi.get("/api/v1/ecobici/ahora", EcobiciAhora);
@@ -649,6 +658,9 @@ export default {
     ctx.waitUntil(rellenarDof(env, ahora).then((r) => { if (r !== "nada") console.log("dof relleno", r); }).catch((e) => console.error("dof relleno", e)));
     // Los ejemplares del día que la lectura del DOF anunció: se bajan aquí, fuera del minuto de la lectura (src/dof/custodio.ts).
     ctx.waitUntil(custodiarPendientes(env, ahora).then((r) => { if (r !== "nada") console.log("dof custodio", r); }).catch((e) => console.error("dof custodio", e)));
+    // Los textos, las páginas de reformas y los documentos de las leyes que la lectura anotó: de uno en uno, a lo más cuatro
+    // por minuto (src/leyes/custodio.ts).
+    ctx.waitUntil(custodiarLeyes(env, ahora).then((r) => { if (r !== "nada") console.log("leyes custodio", r); }).catch((e) => console.error("leyes custodio", e)));
     // Avisos de vuelos: los minutos con entregas que su objeto durable ya cerró. Sin nadie mirando no hay nada que reportar.
     ctx.waitUntil(reportarVuelosEntrega(env, ahora).then((p) => { if (p !== "nada que reportar") console.log("vuelos en vivo pulso", p); }).catch((e) => console.error("vuelos en vivo pulso", e)));
     // Aeronaves en vivo: los minutos con entregas que su objeto durable ya cerró. Sin nadie mirando no hay nada que reportar.
