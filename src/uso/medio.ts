@@ -3,7 +3,7 @@
 import type { MiddlewareHandler } from "hono";
 import type { Env } from "../index";
 import { agenteDe, anotarLectura, rutaLimpia } from "./asistentes";
-import { anotarPersona, datoDe, vieneDelObservatorio } from "./personas";
+import { anotarPersona, contadoDe, vieneDelObservatorio } from "./personas";
 
 export const SITIO_API = "api.datosmexico.org";
 
@@ -16,16 +16,21 @@ export type Visita = {
 
 /** Qué hay que anotar de una visita ya atendida, si algo. Devuelve la tarea o `null`. */
 export function usoDe(db: D1Database, v: Visita, ahora: Date): Promise<void> | null {
-  if (v.metodo !== "GET" || v.estado !== 200) return null;
+  if (v.metodo !== "GET") return null;
   const ruta = rutaLimpia(v.url);
   if (!ruta.startsWith("/api/v1/") && !ruta.startsWith("/dpm/v1/")) return null;
-  // Un asistente que lee a nombre de una persona.
+  // Una respuesta correcta es un 200. Una conexión en vivo aceptada es un 101: la página se queda conectada y recibe en ese
+  // momento lo último que hay.
+  const contado = contadoDe(ruta), conexion = v.estado === 101 && contado?.enVivo === true;
+  if (v.estado !== 200 && !conexion) return null;
+  // Un asistente que lee a nombre de una persona. Una conexión en vivo no es una lectura.
   const agente = agenteDe(v.categoria, v.navegador);
-  if (agente) return anotarLectura(db, { ocurrio: ahora, sitio: SITIO_API, agente, ruta });
-  // Una persona que recibe un dato en clase desde una página del observatorio. Cualquier robot verificado queda fuera.
+  if (agente) return conexion ? null : anotarLectura(db, { ocurrio: ahora, sitio: SITIO_API, agente, ruta });
+  // Una persona que recibe un dato que puede estar en clase desde una página del observatorio. Cualquier robot verificado
+  // queda fuera. Lo que entrega una ruta en vivo sin conexión (un 200) no existe: sin conexión responde 426.
   if (v.categoria) return null;
-  if (!datoDe(ruta) || !v.direccion || !v.navegador || !vieneDelObservatorio(v.origen, v.referente)) return null;
-  return anotarPersona(db, ahora, v.direccion, v.navegador);
+  if (!contado || contado.enVivo !== conexion || !v.direccion || !v.navegador || !vieneDelObservatorio(v.origen, v.referente)) return null;
+  return anotarPersona(db, ahora, v.direccion, v.navegador, contado.marca);
 }
 
 export const contarUso: MiddlewareHandler<{ Bindings: Env }> = async (c, next) => {

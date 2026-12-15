@@ -12,7 +12,7 @@
 --      cuándo ocurrió, qué herramienta fue, cómo se llama a sí mismo el programa que llamó y si la herramienta entregó datos.
 --      Los argumentos no se guardan nunca: pueden traer la ubicación de una persona.
 --
--- Base: datosmexico-api-plataforma.
+-- Base: datosmexico-api-plataforma. Sigue `schema_2.sql` (qué datos recibió cada huella y qué se reportó de cada día).
 
 CREATE TABLE IF NOT EXISTS uso_asistentes (
   id INTEGER PRIMARY KEY AUTOINCREMENT,

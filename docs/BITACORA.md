@@ -3609,3 +3609,36 @@ cambio siguiente: la lectura solo anuncia; el custodio y el relleno bajan por pa
 reportó al pulso 6 observaciones donde solo había una. Desde la corrección, la lectura solo cuenta los ejemplares de ayer y
 de hoy. Lo ya reportado no se reescribe: queda dicho aquí.
 
+
+## 2026-12-15 — Las personas que reciben un dato en vivo también se cuentan
+
+Pedido de David (14 de diciembre, noche): «quiero contar a todos los del día… todos los datos posibles… en todos los
+sistemas», y después, «sigue con lo de Datos México». El observatorio solo contaba a quien recibía ECOBICI; quien miraba el
+clima, el tablero de vuelos o las aeronaves en vivo quedaba fuera («es un conteo corto»), y por eso reportaba entre 0 y 5
+personas al día. El protocolo dice que quien recibe un dato por entrega cuenta igual que quien lo consulta (§5, §7).
+
+**Qué cambia.**
+
+- `DATOS_CONTADOS` (`src/uso/personas.ts`) suma las tres entregas en vivo: `clima-entrega`, `vuelos-asur-entrega` y
+  `aeronaves-entrega`. Una conexión cuenta cuando se acepta (101): en ese momento la página recibe lo último que hay. Sigue
+  siendo solo desde una página del observatorio y sin robots verificados (`usoDe`, `src/uso/medio.ts`).
+- De nadie se guarda nada nuevo. La huella es la misma (SHA-256 de la sal del día, la dirección y el navegador) y se borra
+  igual al cerrar. Lo que se agrega a cada huella es qué datos recibió: una marca por dato (`uso_personas.datos`, 1 = ECOBICI,
+  2 = clima, 4 = vuelos, 8 = aeronaves). Una persona sigue siendo un renglón al día.
+- Al cerrar el día queda, además del total, cuántas personas hubo con cada combinación de datos (`uso_dias.combinaciones`).
+  Con eso se puede contar con exactitud a «quien recibió al menos un dato en clase» sin conservar ninguna huella.
+- El reporte al pulso ya no manda una lista fija de datos. Le pregunta al pulso el historial de clase de cada dato que alguien
+  recibió (`/dpm/v1/datos/datos-mexico/<dato>/historial`), seis minutos después de terminar el día, y reporta a quienes
+  recibieron alguno que sí tuvo clase, con esos datos. Si ninguno la tuvo, reporta a todos los que recibieron algo y el pulso
+  no los suma. Así una persona que solo vio un dato sin clase no entra a la cifra pública por la clase de otro dato.
+- `/api/v1/uso/personas` dice, de cada día, el total (`personas`), lo que se le dijo al pulso (`reportadas`) y por cuáles datos.
+
+**Base.** `src/uso/schema_2.sql`: una columna en `uso_personas` y tres en `uso_dias`. Se aplica antes de publicar el código;
+el código anterior sigue funcionando con ellas (lo que anota queda marcado como ECOBICI, que es lo que contaba).
+
+**Pruebas.** `pruebas/uso.test.mjs`: 19 (5 nuevas): qué conexión cuenta y cuál no, un renglón por persona con sus marcas, la
+regla de la clase por día, el reporte exacto con un pulso de mentira (un dato en clase, dos, ninguno, el pulso sin contestar)
+y los días que dejó la versión anterior. Juego completo: 367 de 367.
+
+**Límite que se dice.** Se cuenta la conexión aceptada, no que la persona haya tenido la pestaña a la vista: es la misma
+vara que con ECOBICI, donde cuenta el pedido respondido. La clase de una entrega sí sale solo de entregas a páginas visibles.

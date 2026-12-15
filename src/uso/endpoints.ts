@@ -70,14 +70,14 @@ export class UsoPersonas extends OpenAPIRoute {
   schema = {
     tags: TAG, operationId: "uso_personas",
     summary: "Personas distintas que recibieron un dato en clase, día por día",
-    description: "El conteo diario que el observatorio le reporta al pulso del Protocolo DPM (§7): personas distintas que, en un día, recibieron un dato en clase desde una página del observatorio. De cada pedido se guarda solo una huella que sirve ese día (SHA-256 de la dirección y el navegador con una sal al azar); al cerrar el día se cuenta, y las huellas y la sal se borran. Nunca se guarda una dirección y en el navegador no se guarda nada. La cifra pública la enuncia el pulso, en `/dpm/v1/estado`.",
+    description: "El conteo diario que el observatorio le reporta al pulso del Protocolo DPM (§7): personas distintas que, en un día, recibieron desde una página del observatorio un dato que puede estar en clase: ECOBICI o una entrega en vivo (el clima, el tablero de vuelos, las aeronaves). Al pulso se le reporta a quienes recibieron alguno que sí tuvo clase ese día (`reportadas`, con sus `datos`); `personas` es el total del día. De cada pedido se guarda solo una huella que sirve ese día (SHA-256 de la dirección y el navegador con una sal al azar); al cerrar el día se cuenta, y las huellas y la sal se borran. Nunca se guarda una dirección y en el navegador no se guarda nada. La cifra pública la enuncia el pulso, en `/dpm/v1/estado`.",
     responses: {
       "200": { description: "Los días contados.", ...contentJson(z.object({
         metodo: z.string(), datos: z.array(z.string()).describe("Los datos cuya entrega se cuenta. Que un día cuente depende de que alguno haya estado en clase ese día: lo decide el pulso."),
         que_no: z.string(),
         contando_desde: z.string().nullable().describe("Desde cuándo cuenta el observatorio. El día en que empezó quedó a medias y no se reporta."),
         pulso: z.string(),
-        dias: z.array(z.object({ fecha: z.string().describe("Día civil de America/Mexico_City."), personas: z.number().int(), completo: z.boolean(), reportado_en: z.string().nullable().describe("Cuándo aceptó el pulso el conteo; `null` si aún no o si el día quedó a medias.") })),
+        dias: z.array(z.object({ fecha: z.string().describe("Día civil de America/Mexico_City."), personas: z.number().int().describe("Personas distintas que recibieron alguno de los datos que se cuentan."), completo: z.boolean(), reportado_en: z.string().nullable().describe("Cuándo aceptó el pulso el conteo; `null` si aún no o si el día quedó a medias."), reportadas: z.number().int().nullable().describe("El número que se le dijo al pulso: quienes recibieron algún dato que tuvo clase ese día. Si ninguno la tuvo, es igual a `personas` y el pulso no lo suma. `null` si aún no se reporta."), datos: z.array(z.string()).nullable().describe("Los datos por los que se reportó ese número.") })),
       })) },
       ...RESP_429,
     },
@@ -85,7 +85,7 @@ export class UsoPersonas extends OpenAPIRoute {
   async handle(c: AppContext) {
     return {
       metodo: METODO, datos: [...new Set(DATOS_CONTADOS.map((d) => d.dato))],
-      que_no: "No cuenta a quien consulta la API con un programa propio, ni a quien solo recibió el clima en vivo, ni a los robots. Una persona con dos navegadores, o que cambia de red, cuenta dos veces; dos personas con la misma red y el mismo navegador pueden contar una.",
+      que_no: "No cuenta a quien consulta la API con un programa propio ni a los robots. Una persona con dos navegadores, o que cambia de red, cuenta dos veces; dos personas con la misma red y el mismo navegador pueden contar una.",
       ...(await diasPublicos(c.env.DB_PLATAFORMA)), pulso: `${PULSO}/estado`,
     };
   }
