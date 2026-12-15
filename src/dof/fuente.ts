@@ -27,6 +27,7 @@ import type { Env } from "../index";
 import type { Contexto, Fuente, Lectura } from "../fuentes/molde";
 import { ultimaVerificacion } from "../fuentes/molde";
 import { fila } from "../lib/db";
+import { AnalizadorPdf, type Firma } from "./pdf";
 
 export const SIDOF_BASE = "https://sidof.segob.gob.mx/dof/sidof/notas/";
 export const DOF_BASE = "https://dof.gob.mx/";
@@ -38,7 +39,7 @@ const SIN_COPIA = { cache: "no-store" } as const;
 const MX_MS = 6 * 3_600_000;          // la Ciudad de México está en UTC−6 todo el año desde octubre de 2022
 const MIRANDO_MS = 10 * 60_000;       // con una lectura correcta en estos minutos, el observatorio estaba mirando
 const FILAS_POR_SENTENCIA = 200;
-const EJEMPLARES_POR_LECTURA = 2;     // a lo más se bajan dos ejemplares por lectura: cada uno pesa de 2 a 20 MB
+const MAXIMO_BYTES = 400 * 1024 * 1024; // un ejemplar de más de 400 MB no se entiende: el más grande visto pesa 86.7 MB
 
 /** Las tres ediciones del DOF, con la llave que usa el servicio SIDOF para sus notas. */
 export const EDICIONES = [
@@ -99,144 +100,9 @@ export function interpretarIndice(json: unknown, fecha: string): Indice {
   return { fecha, notas, ejemplares, encabezados };
 }
 
-/** Los bytes como texto, uno a uno (ISO-8859-1). No se usa `TextDecoder("latin1")`: el estándar lo trata como windows-1252 y
- *  cambia los bytes 0x80 a 0x9F. */
-export function latin1(b: Uint8Array): string {
-  let s = "";
-  for (let i = 0; i < b.length; i += 0x8000) s += String.fromCharCode.apply(null, b.subarray(i, i + 0x8000) as unknown as number[]);
-  return s;
-}
-
-export type Firma = { firmado_en: string | null; lugar: string | null; motivo: string | null; cubre_todo: boolean; algoritmo: string | null; verificada: boolean | null };
-
-/** Lo que se comprueba de la firma electrónica de un PDF: cuándo se firmó, dónde y por qué (lo que declara la firma), si cubre
- *  todo el archivo salvo ella misma, y si la firma es válida para este archivo con la llave pública del certificado que trae.
- *  No se valida la cadena del certificado hasta su autoridad: eso lo hace cualquier lector de PDF. `null` en lo que no se pudo
- *  leer; `null` como resultado si el archivo no trae firma. */
-export async function leerFirma(bytes: Uint8Array, s: string = latin1(bytes)): Promise<Firma | null> {
-  const i = s.lastIndexOf("/ByteRange");
-  if (i < 0) return null;
-  const rango = /\/ByteRange\s*\[\s*(\d+)\s+(\d+)\s+(\d+)\s+(\d+)\s*\]/.exec(s.slice(i, i + 120));
-  if (!rango) return null;
-  const [a, b, c, d] = rango.slice(1).map(Number);
-  const cubreTodo = a === 0 && c + d === bytes.length && c > b;
-  // El diccionario de la firma rodea al rango: su instante (/M), su lugar (/Location) y su motivo (/Reason). En los ejemplares
-  // del DOF van antes del contenido de la firma; se busca también después, por si otro archivo los pone ahí.
-  const ventana = s.slice(Math.max(0, i - 4_000), Math.min(s.length, Math.max(i, c) + 4_000));
-  let firmadoEn: string | null = null;
-  const m = [...ventana.matchAll(/\/M\s*\(D:(\d{4})(\d{2})(\d{2})(\d{2})(\d{2})(\d{2})([Z+\-])?(\d{2})?'?(\d{2})?'?\)/g)].shift();
-  if (m) {
-    const [, an, me, di, h, mi, se, signo, oh, om] = m;
-    const desfase = signo && signo !== "Z" ? (signo === "-" ? -1 : 1) * (Number(oh ?? 0) * 60 + Number(om ?? 0)) : 0;
-    const t = Date.UTC(+an, +me - 1, +di, +h, +mi, +se) - desfase * 60_000;
-    if (Number.isFinite(t)) firmadoEn = new Date(t).toISOString();
-  }
-  // La firma misma: el contenido PKCS#7 que ocupa el hueco del rango.
-  let algoritmo: string | null = null, verificada: boolean | null = null;
-  if (cubreTodo) {
-    const hex = s.slice(b, c).replace(/[<>\s]/g, "");
-    if (/^[0-9a-fA-F]+$/.test(hex) && hex.length % 2 === 0) {
-      const der = new Uint8Array(hex.length / 2);
-      for (let k = 0; k < der.length; k++) der[k] = parseInt(hex.slice(2 * k, 2 * k + 2), 16);
-      const firmado = new Uint8Array(b + d);
-      firmado.set(bytes.subarray(0, b), 0); firmado.set(bytes.subarray(c, c + d), b);
-      try { ({ algoritmo, verificada } = await verificarPkcs7(der, firmado)); } catch { /* una firma que no se entiende queda sin verificar */ }
-    }
-  }
-  return { firmado_en: firmadoEn, lugar: cadenaPdf(ventana, "Location"), motivo: cadenaPdf(ventana, "Reason"), cubre_todo: cubreTodo, algoritmo, verificada };
-}
-
-/** El valor de una cadena literal de PDF (`/Clave(texto)`), en PDFDocEncoding o en UTF-16 con marca de orden. */
-function cadenaPdf(dic: string, clave: string): string | null {
-  const m = new RegExp(`/${clave}\\s*\\(((?:\\\\.|[^\\\\)])*)\\)`).exec(dic);
-  if (!m) return null;
-  const crudo = m[1].replace(/\\([nrtbf()\\])/g, (_, x) => ({ n: "\n", r: "\r", t: "\t", b: "\b", f: "\f" } as Record<string, string>)[x] ?? x);
-  if (crudo.startsWith("\u00fe\u00ff")) {
-    const u = crudo.slice(2); let t = "";
-    for (let k = 0; k + 1 < u.length; k += 2) t += String.fromCharCode((u.charCodeAt(k) << 8) | u.charCodeAt(k + 1));
-    return t.trim() || null;
-  }
-  return crudo.trim() || null;
-}
-
-// Lectura mínima de DER: lo justo para recorrer una firma PKCS#7 (RFC 5652). Sin longitudes indefinidas.
-type Tlv = { tag: number; inicio: number; contenido: number; fin: number };
-function tlv(der: Uint8Array, i: number): Tlv {
-  if (i + 2 > der.length) throw new Error("DER: se acabó el contenido");
-  const tag = der[i]; let j = i + 1, largo = der[j++];
-  if (largo & 0x80) {
-    const n = largo & 0x7f;
-    if (n === 0 || n > 4) throw new Error("DER: longitud no soportada");
-    largo = 0; for (let k = 0; k < n; k++) largo = largo * 256 + der[j++];
-  }
-  if (j + largo > der.length) throw new Error("DER: la longitud pasa del contenido");
-  return { tag, inicio: i, contenido: j, fin: j + largo };
-}
-function hijos(der: Uint8Array, t: Tlv): Tlv[] {
-  const out: Tlv[] = [];
-  for (let i = t.contenido; i < t.fin;) { const h = tlv(der, i); out.push(h); i = h.fin; }
-  return out;
-}
-const bytesDe = (der: Uint8Array, t: Tlv) => der.subarray(t.contenido, t.fin);
-const iguales = (x: Uint8Array, y: Uint8Array) => x.length === y.length && x.every((v, k) => v === y[k]);
-const OID_HASH: [number[], string][] = [[[0x2b, 0x0e, 0x03, 0x02, 0x1a], "SHA-1"], [[0x60, 0x86, 0x48, 0x01, 0x65, 0x03, 0x04, 0x02, 0x01], "SHA-256"], [[0x60, 0x86, 0x48, 0x01, 0x65, 0x03, 0x04, 0x02, 0x02], "SHA-384"], [[0x60, 0x86, 0x48, 0x01, 0x65, 0x03, 0x04, 0x02, 0x03], "SHA-512"]];
-const RSA = [0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x01, 0x01]; // 1.2.840.113549.1.1.* : rsaEncryption y sus variantes con hash
-const MESSAGE_DIGEST = [0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x01, 0x09, 0x04];
-
-/** Verifica una firma PKCS#7 desprendida (adbe.pkcs7.detached) sobre `contenido`, con la llave pública del certificado del
- *  firmante que viene dentro. Solo RSA. Si la firma trae atributos firmados, se comprueba además que su huella sea la del
- *  contenido. Lanza si la estructura no se entiende. */
-async function verificarPkcs7(der: Uint8Array, contenido: Uint8Array): Promise<{ algoritmo: string | null; verificada: boolean | null }> {
-  const ci = hijos(der, tlv(der, 0));
-  const sd = hijos(der, hijos(der, ci[1])[0]);
-  const certificados = sd.find((t) => t.tag === 0xa0);
-  const firmantes = sd[sd.length - 1];
-  if (!certificados || firmantes.tag !== 0x31) return { algoritmo: null, verificada: null };
-  const si = hijos(der, hijos(der, firmantes)[0]);
-  const serie = bytesDe(der, hijos(der, si[1])[1]);
-  const hashOid = bytesDe(der, hijos(der, si[2])[0]);
-  const hash = OID_HASH.find(([o]) => iguales(hashOid, new Uint8Array(o)))?.[1];
-  const atributos = si[3].tag === 0xa0 ? si[3] : null;
-  const algFirma = bytesDe(der, hijos(der, si[atributos ? 4 : 3])[0]);
-  const valor = bytesDe(der, si[atributos ? 5 : 4]);
-  if (!hash || algFirma.length !== 9 || !iguales(algFirma.subarray(0, 8), new Uint8Array(RSA))) return { algoritmo: hash ?? null, verificada: null };
-  // El certificado del firmante: el que tiene su número de serie; si hay uno solo, ese.
-  const certs = hijos(der, certificados);
-  let spki: Uint8Array | null = null;
-  for (const cert of certs) {
-    const tbs = hijos(der, hijos(der, cert)[0]);
-    const o = tbs[0].tag === 0xa0 ? 1 : 0;
-    if (certs.length === 1 || iguales(bytesDe(der, tbs[o]), serie)) { spki = der.slice(tbs[o + 5].inicio, tbs[o + 5].fin); break; }
-  }
-  if (!spki) return { algoritmo: `RSA con ${hash}`, verificada: null };
-  let firmado = contenido;
-  if (atributos) {
-    // Con atributos firmados, lo firmado son los atributos (con su etiqueta de SET) y uno de ellos es la huella del contenido.
-    const huella = new Uint8Array(await crypto.subtle.digest(hash, contenido));
-    const md = hijos(der, atributos).map((a) => hijos(der, a)).find((a) => iguales(bytesDe(der, a[0]), new Uint8Array(MESSAGE_DIGEST)));
-    if (!md || !iguales(bytesDe(der, hijos(der, md[1])[0]), huella)) return { algoritmo: `RSA con ${hash}`, verificada: false };
-    firmado = der.slice(atributos.inicio, atributos.fin); firmado[0] = 0x31;
-  }
-  const llave = await crypto.subtle.importKey("spki", spki, { name: "RSASSA-PKCS1-v1_5", hash }, false, ["verify"]);
-  return { algoritmo: `RSA con ${hash}`, verificada: await crypto.subtle.verify("RSASSA-PKCS1-v1_5", llave, valor, firmado) };
-}
-
-/** Cuántas páginas tiene un PDF según su árbol de páginas; `null` si no se puede leer sin descomprimir. */
-export function contarPaginas(bytes: Uint8Array, s: string = latin1(bytes)): number | null {
-  let max: number | null = null;
-  for (const m of s.matchAll(/\/Type\s*\/Pages\b/g)) {
-    const inicio = s.lastIndexOf("<<", m.index), fin = s.indexOf(">>", m.index);
-    const dic = s.slice(inicio < 0 ? m.index : inicio, fin < 0 ? m.index + 200 : fin);
-    const c = /\/Count\s+(\d+)/.exec(dic);
-    if (c) max = Math.max(max ?? 0, Number(c[1]));
-  }
-  return max;
-}
-
-const hexDe = (b: ArrayBuffer) => [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, "0")).join("");
 const enMinutos = (s: number) => (s >= 3600 ? `${Math.floor(s / 3600)} h ${Math.round((s % 3600) / 60)} min` : s >= 60 ? `${Math.round(s / 60)} min` : `${s} s`);
 
-async function pedirIndice(ctx: Contexto, fecha: string): Promise<Indice> {
+export async function pedirIndice(ctx: Contexto, fecha: string): Promise<Indice> {
   const r = await ctx.fetch(urlSidof(fecha), { signal: ctx.signal, headers: CABECERAS, ...SIN_COPIA });
   if (!r.ok) throw new Error(`SIDOF respondió ${r.status} al pedir el índice del ${fecha}`);
   let json: unknown;
@@ -244,39 +110,9 @@ async function pedirIndice(ctx: Contexto, fecha: string): Promise<Indice> {
   return interpretarIndice(json, fecha);
 }
 
-type Capturado = { fecha: string; edicion: Edicion; bytes: number; firma: Firma | null; latencia_s: number | null };
-
-/** Baja un ejemplar completo del DOF, lo guarda sin cambios y anota su huella y su firma. Lanza si lo que llega no es un PDF. */
-async function capturarEjemplar(env: Env, ctx: Contexto, fecha: string, ed: Edicion, mirando: boolean): Promise<Capturado> {
-  const r = await ctx.fetch(urlEjemplar(fecha, ed), { signal: ctx.signal, headers: CABECERAS, ...SIN_COPIA });
-  if (!r.ok) throw new Error(`el DOF respondió ${r.status} al bajar ${archivoEjemplar(fecha, ed)}`);
-  const buf = await r.arrayBuffer(), bytes = new Uint8Array(buf);
-  if (bytes.length < 1_024 || latin1(bytes.subarray(0, 5)) !== "%PDF-") throw new Error(`el DOF no entregó un PDF para ${archivoEjemplar(fecha, ed)} (${bytes.length} bytes)`);
-  const sha256 = hexDe(await crypto.subtle.digest("SHA-256", buf));
-  const texto = latin1(bytes), firma = await leerFirma(bytes, texto), paginas = contarPaginas(bytes, texto);
-  const capturado = Date.now(), capturadoEn = new Date(capturado).toISOString();
-  const firmadoMs = firma?.firmado_en ? Date.parse(firma.firmado_en) : NaN;
-  const latencia = mirando && Number.isFinite(firmadoMs) ? Math.max(0, Math.round((capturado - firmadoMs) / 1000)) : null;
-  await env.DATOS.put(claveR2(fecha, ed), buf, { httpMetadata: { contentType: "application/pdf" }, customMetadata: { sha256, origen: urlEjemplar(fecha, ed), capturado_en: capturadoEn, ...(firma?.firmado_en ? { firmado_en: firma.firmado_en } : {}) } });
-  await env.DB_PLATAFORMA.prepare("INSERT OR REPLACE INTO dof_ejemplares (fecha, edicion, archivo, clave_r2, bytes, sha256, paginas, firmado_en, firma_lugar, firma_motivo, firma_cubre_todo, firma_algoritmo, firma_verificada, capturado_en, latencia_s, origen) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
-    .bind(fecha, ed, archivoEjemplar(fecha, ed), claveR2(fecha, ed), bytes.length, sha256, paginas, firma?.firmado_en ?? null, firma?.lugar ?? null, firma?.motivo ?? null, firma ? (firma.cubre_todo ? 1 : 0) : null, firma?.algoritmo ?? null, firma?.verificada === null || !firma ? null : firma.verificada ? 1 : 0, capturadoEn, latencia, urlEjemplar(fecha, ed)).run();
-  return { fecha, edicion: ed, bytes: bytes.length, firma, latencia_s: latencia };
-}
-
-/** Una lectura: el índice del día (y el de ayer durante la primera hora del día), las notas que no se tenían y los ejemplares
- *  completos que el DOF ya publicó y el observatorio todavía no guarda. */
-export async function leerDof(env: Env, instante: Date, ctx: Contexto): Promise<Lectura> {
-  const db = env.DB_PLATAFORMA, visto = instante.toISOString(), ahora = instante.getTime();
-  const hoy = fechaMx(ahora), horaMx = new Date(ahora - MX_MS).getUTCHours();
-  // Durante la primera hora del día también se mira el de ayer: una vespertina o una extraordinaria publicada cerca de la
-  // medianoche no se pierde.
-  const fechas = horaMx < 1 ? [fechaMx(ahora - 86_400_000), hoy] : [hoy];
-  const ultima = await ultimaVerificacion(env, LA_FICHA.dato);
-  const mirando = ultima !== null && ahora - Date.parse(ultima) <= MIRANDO_MS;
-  const indices: Indice[] = [];
-  for (const f of fechas) indices.push(await pedirIndice(ctx, f));
-
-  // Las notas nuevas, de a doscientas por sentencia; las que ya estaban se ignoran y no cuestan escrituras.
+/** Guarda las notas que no se tenían (de a doscientas por sentencia; las que ya estaban se ignoran y no cuestan escrituras) y
+ *  anota que se leyó cada día. Devuelve cuántas notas nuevas entraron. */
+export async function guardarIndices(db: D1Database, indices: Indice[], visto: string): Promise<number> {
   const todas = indices.flatMap((i) => i.notas), sentencias: D1PreparedStatement[] = [];
   for (let k = 0; k < todas.length; k += FILAS_POR_SENTENCIA) {
     const filasJson = todas.slice(k, k + FILAS_POR_SENTENCIA).map((n) => [n.codigo, n.fecha, n.edicion, n.seccion, n.poder, n.organo, n.titulo, n.tipo, n.estado, n.pagina, n.orden]);
@@ -284,29 +120,111 @@ export async function leerDof(env: Env, instante: Date, ctx: Contexto): Promise<
   }
   for (const i of indices) sentencias.push(db.prepare("INSERT INTO dof_dias (fecha, primera_lectura, ultima_lectura, notas) VALUES (?, ?, ?, ?) ON CONFLICT (fecha) DO UPDATE SET ultima_lectura = excluded.ultima_lectura, notas = excluded.notas").bind(i.fecha, visto, visto, i.notas.length));
   if (sentencias.length) await db.batch(sentencias);
-  const nuevas = (await fila<{ n: number }>(db, "SELECT COUNT(*) AS n FROM dof_notas WHERE visto_en = ?", [visto]))?.n ?? 0;
+  return (await fila<{ n: number }>(db, "SELECT COUNT(*) AS n FROM dof_notas WHERE visto_en = ?", [visto]))?.n ?? 0;
+}
 
-  // Los ejemplares que el DOF ya publicó y no están en custodia.
-  const pendientes: { fecha: string; ed: Edicion }[] = [];
-  for (const i of indices) for (const ed of i.ejemplares) {
-    const ya = await fila<{ n: number }>(db, "SELECT COUNT(*) AS n FROM dof_ejemplares WHERE fecha = ? AND edicion = ?", [i.fecha, ed]);
-    if (!ya?.n) pendientes.push({ fecha: i.fecha, ed });
+/** Las ediciones de un índice que el DOF publicó en PDF y el observatorio todavía no guarda, sin las que ya quedaron como
+ *  faltantes: esas no se vuelven a intentar solas. */
+export async function ejemplaresPendientes(db: D1Database, i: Indice): Promise<Edicion[]> {
+  if (!i.ejemplares.length) return [];
+  const ya = new Set((await db.prepare("SELECT edicion FROM dof_ejemplares WHERE fecha = ? UNION SELECT edicion FROM dof_faltantes WHERE fecha = ?").bind(i.fecha, i.fecha).all<{ edicion: string }>()).results.map((r) => r.edicion));
+  return i.ejemplares.filter((ed) => !ya.has(ed));
+}
+
+/** La dirección exacta del ejemplar completo, como la da el propio DOF: su página `nota_to_pdf.php` (la que usa el botón «Ver
+ *  ejemplar completo en PDF» del índice) responde con la dirección de `abrirPDF.php`. No se arma a mano porque cambia: los
+ *  ejemplares viejos pasan a otra carpeta (`repo=repositorio/`; el del 2 de enero de 2025 ya estaba ahí y el del 15 de
+ *  diciembre de 2025 todavía no, vistos el 15 de diciembre de 2026). `null` si el DOF no da dirección para esa edición. */
+export async function resolverEjemplar(ctx: Contexto, fecha: string, ed: Edicion): Promise<string | null> {
+  const { a, m, d } = partes(fecha);
+  const r = await ctx.fetch(`${DOF_BASE}nota_to_pdf.php?fecha=${d}/${m}/${a}&edicion=${ed}`, { signal: ctx.signal, headers: CABECERAS, ...SIN_COPIA });
+  if (!r.ok) throw new Error(`el DOF respondió ${r.status} al pedir la dirección de ${archivoEjemplar(fecha, ed)}`);
+  const x = /abrirPDF\.php\?archivo=([\w.-]+\.pdf)&anio=(\d{4})&repo=([\w./-]*)/.exec(await r.text());
+  if (!x || x[1] !== archivoEjemplar(fecha, ed)) return null;
+  return `${DOF_BASE}abrirPDF.php?archivo=${x[1]}&anio=${x[2]}&repo=${x[3]}`;
+}
+
+export type Capturado = { fecha: string; edicion: Edicion; bytes: number; firma: Firma | null; latencia_s: number | null };
+
+/** Baja un ejemplar completo del DOF y lo guarda sin cambios, por partes: cada parte va a R2 mientras se calculan su huella,
+ *  sus páginas y la comprobación de su firma, sin tener nunca el archivo entero en memoria. Lanza si lo que llega no es un PDF
+ *  o llega incompleto; en ese caso no queda nada guardado. */
+export async function capturarEjemplar(env: Env, ctx: Contexto, fecha: string, ed: Edicion, mirando: boolean): Promise<Capturado> {
+  const url = await resolverEjemplar(ctx, fecha, ed);
+  if (!url) throw new Error(`el DOF no da dirección para el ejemplar ${archivoEjemplar(fecha, ed)}`);
+  const r = await ctx.fetch(url, { signal: ctx.signal, headers: CABECERAS, ...SIN_COPIA });
+  if (!r.ok || !r.body) throw new Error(`el DOF respondió ${r.status} al bajar ${archivoEjemplar(fecha, ed)}`);
+  const total = Number(r.headers.get("content-length"));
+  if (!Number.isInteger(total) || total < 1_024 || total > MAXIMO_BYTES) { await r.body.cancel(); throw new Error(`el DOF no entregó un PDF para ${archivoEjemplar(fecha, ed)} (longitud ${r.headers.get("content-length") ?? "sin declarar"})`); }
+  const clave = claveR2(fecha, ed), analizador = new AnalizadorPdf();
+  // R2 recibe un flujo de longitud conocida (FixedLengthStream, de Workers). Fuera de Workers (las pruebas) basta un flujo
+  // de paso: el almacén de prueba lo lee entero.
+  const Fija = (globalThis as unknown as { FixedLengthStream?: new (n: number) => TransformStream<Uint8Array, Uint8Array> }).FixedLengthStream;
+  const tubo = Fija ? new Fija(total) : new TransformStream<Uint8Array, Uint8Array>();
+  const escritor = tubo.writable.getWriter(), lector = r.body.getReader();
+  const guardado = env.DATOS.put(clave, tubo.readable, { httpMetadata: { contentType: "application/pdf" }, customMetadata: { origen: url, fecha, edicion: ed } });
+  try {
+    for (;;) {
+      const { done, value } = await lector.read();
+      if (done) break;
+      analizador.agregar(value);
+      await escritor.write(value);
+    }
+    if (analizador.bytes !== total) throw new Error(`llegaron ${analizador.bytes} de ${total} bytes`);
+    await escritor.close();
+    await guardado;
+  } catch (e) {
+    await escritor.abort(e).catch(() => {}); await guardado.catch(() => {}); await lector.cancel().catch(() => {});
+    await env.DATOS.delete(clave).catch(() => {});
+    throw new Error(`${archivoEjemplar(fecha, ed)}: ${String(e instanceof Error ? e.message : e).slice(0, 140)}`);
   }
-  const capturados: Capturado[] = [], fallas: string[] = [];
-  for (const p of pendientes.slice(0, EJEMPLARES_POR_LECTURA)) {
-    try { capturados.push(await capturarEjemplar(env, ctx, p.fecha, p.ed, mirando)); }
-    catch (e) { if (ctx.signal.aborted) throw e; fallas.push(String(e instanceof Error ? e.message : e).slice(0, 160)); }
+  const { bytes, sha256, paginas, firma } = await analizador.terminar();
+  const capturado = Date.now(), capturadoEn = new Date(capturado).toISOString();
+  const firmadoMs = firma?.firmado_en ? Date.parse(firma.firmado_en) : NaN;
+  const latencia = mirando && Number.isFinite(firmadoMs) ? Math.max(0, Math.round((capturado - firmadoMs) / 1000)) : null;
+  await env.DB_PLATAFORMA.prepare("INSERT OR REPLACE INTO dof_ejemplares (fecha, edicion, archivo, clave_r2, bytes, sha256, paginas, firmado_en, firma_lugar, firma_motivo, firma_cubre_todo, firma_algoritmo, firma_verificada, capturado_en, latencia_s, origen) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
+    .bind(fecha, ed, archivoEjemplar(fecha, ed), clave, bytes, sha256, paginas, firma?.firmado_en ?? null, firma?.lugar ?? null, firma?.motivo ?? null, firma ? (firma.cubre_todo ? 1 : 0) : null, firma?.algoritmo ?? null, firma?.verificada === null || !firma ? null : firma.verificada ? 1 : 0, capturadoEn, latencia, url).run();
+  return { fecha, edicion: ed, bytes, firma, latencia_s: latencia };
+}
+
+/** Cómo se cuenta un ejemplar guardado en el detalle de una lectura. */
+export const describirCaptura = (c: Capturado) => `ejemplar ${c.fecha} ${c.edicion} guardado (${(c.bytes / 1e6).toFixed(1)} MB${c.firma?.firmado_en ? `, firmado ${c.firma.firmado_en.slice(11, 19)} UTC` : ", sin firma legible"}${c.firma?.verificada === false ? ", LA FIRMA NO CORRESPONDE AL ARCHIVO" : c.firma?.verificada ? ", firma verificada" : ""}${c.latencia_s !== null ? `, latencia ${enMinutos(c.latencia_s)}` : ""})`;
+
+/** Una lectura: el índice del día (y el de ayer durante la primera hora del día) y las notas que no se tenían. Los ejemplares
+ *  completos que el DOF ya publicó y el observatorio no guarda se anotan como pendientes: los baja el custodio
+ *  (src/dof/custodio.ts) fuera de la lectura, porque el DOF entrega a unos 0.5 MB/s y un ejemplar de 30 MB no cabe en el
+ *  minuto de una lectura. La lectura reporta como eventos los ejemplares que entraron en custodia desde la lectura anterior,
+ *  con su latencia entre la firma y la custodia. */
+export async function leerDof(env: Env, instante: Date, ctx: Contexto): Promise<Lectura> {
+  const db = env.DB_PLATAFORMA, visto = instante.toISOString(), ahora = instante.getTime();
+  const hoy = fechaMx(ahora), horaMx = new Date(ahora - MX_MS).getUTCHours();
+  // Durante la primera hora del día también se mira el de ayer: una vespertina o una extraordinaria publicada cerca de la
+  // medianoche no se pierde.
+  const fechas = horaMx < 1 ? [fechaMx(ahora - 86_400_000), hoy] : [hoy];
+  const ultima = await ultimaVerificacion(env, LA_FICHA.dato);
+  // Mirando: la lectura anterior fue hace poco. Un ejemplar que se anuncia así se vio llegar, y su latencia se puede medir.
+  const mirando = ultima !== null && ahora - Date.parse(ultima) <= MIRANDO_MS;
+  const indices: Indice[] = [];
+  for (const f of fechas) indices.push(await pedirIndice(ctx, f));
+
+  const todas = indices.flatMap((i) => i.notas);
+  const nuevas = await guardarIndices(db, indices, visto);
+  const anunciados: string[] = [];
+  for (const i of indices) for (const ed of await ejemplaresPendientes(db, i)) {
+    const r = await db.prepare("INSERT OR IGNORE INTO dof_pendientes (fecha, edicion, anunciado_en, mirando) VALUES (?, ?, ?, ?)").bind(i.fecha, ed, visto, mirando ? 1 : 0).run();
+    if (r.meta?.changes) anunciados.push(`${i.fecha} ${ed}`);
   }
-  const medidos = capturados.filter((c) => c.latencia_s !== null);
-  const peor = medidos.length ? Math.max(...medidos.map((c) => c.latencia_s!)) : null;
+  // Lo que el custodio guardó desde la lectura anterior: los eventos de esta lectura.
+  const entraron = ultima ? await db.prepare("SELECT fecha, edicion, bytes, firmado_en, firma_verificada, latencia_s FROM dof_ejemplares WHERE capturado_en > ? AND capturado_en <= ? ORDER BY capturado_en").bind(ultima, visto).all<{ fecha: string; edicion: string; bytes: number; firmado_en: string | null; firma_verificada: number | null; latencia_s: number | null }>() : { results: [] };
+  const medidos = entraron.results.filter((e) => e.latencia_s !== null);
+  const peor = medidos.length ? Math.max(...medidos.map((e) => e.latencia_s!)) : null;
   const detalle = [
     `${indices.map((i) => `${i.fecha}: ${i.notas.length} notas${i.ejemplares.length ? ` (${i.ejemplares.join(", ")})` : ""}`).join("; ")}, ${nuevas} nuevas`,
-    ...capturados.map((c) => `ejemplar ${c.fecha} ${c.edicion} guardado (${(c.bytes / 1e6).toFixed(1)} MB${c.firma?.firmado_en ? `, firmado ${c.firma.firmado_en.slice(11, 19)} UTC` : ", sin firma legible"}${c.firma?.verificada === false ? ", LA FIRMA NO CORRESPONDE AL ARCHIVO" : c.firma?.verificada ? ", firma verificada" : ""}${c.latencia_s !== null ? `, latencia ${enMinutos(c.latencia_s)}` : ", sin latencia: el observatorio no estaba mirando"})`),
-    ...(pendientes.length > EJEMPLARES_POR_LECTURA ? [`${pendientes.length - EJEMPLARES_POR_LECTURA} ejemplares quedan para la siguiente lectura`] : []),
-    ...fallas.map((f) => `falla: ${f}`),
+    ...(anunciados.length ? [`ejemplares por bajar: ${anunciados.join(", ")}${mirando ? "" : " (sin latencia: el observatorio no estaba mirando)"}`] : []),
+    ...entraron.results.map((e) => `entró ${e.fecha} ${e.edicion} (${(e.bytes / 1e6).toFixed(1)} MB${e.firma_verificada ? ", firma verificada" : ""}${e.latencia_s !== null ? `, latencia ${enMinutos(e.latencia_s)}` : ""})`),
   ].join("; ");
   return {
-    items: todas.length, nuevos: nuevas + capturados.length,
+    items: todas.length, nuevos: nuevas + entraron.results.length,
     ...(medidos.length && peor !== null ? { evento: { n: medidos.length, latencia_max_ms: peor * 1000 } } : {}),
     detalle,
   };
@@ -328,14 +246,12 @@ const LA_FICHA = {
   // Ciudad de México y la vespertina del 11 a las 17:48:17. Se declaran 15 minutos entre la firma y la entrega mientras no haya
   // medición; con eventos en la ventana, el pulso usa la latencia medida y corrige al alza.
   latencia_fuente_ms: 15 * 60_000,
-  // Cada 5 minutos: 288 pedidos de unos 30 KB al día al servicio SIDOF, y un ejemplar por edición publicada.
+  // Cada 5 minutos: 288 pedidos de unos 30 KB al día al servicio SIDOF. Los ejemplares los baja el custodio, aparte.
   cadencia_ms: 300_000,
   cupo_diario: null,
   declara_minuto: 41,
   ruta_comprobacion: "/api/v1/fuentes/dof-diario/comprobacion",
   ruta_toma: "/api/v1/dof/hoy",
-  // Un ejemplar grande pesa unos 20 MB; la lectura sigue teniendo que terminar dentro de su minuto.
-  plazo_ms: 50_000,
 };
 
 export const DOF_DIARIO: Fuente = { ficha: LA_FICHA, lector: leerDof };
