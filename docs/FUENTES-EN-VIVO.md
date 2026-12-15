@@ -537,6 +537,45 @@ reportar al pulso): la lista completa en 2.4 s (321 leyes, todas nuevas). Cuatro
 de la LFT (14.9 MB, 101 páginas), la de la Constitución de 1917 (5.3 MB) y el ZIP del CFF de 1981 (14.4 MB). Turnos de 9 a
 31 s. La copia de la LFT tiene la misma huella SHA-256 que el PDF bajado directo de la Cámara (`12f09393…a9acbf7`).
 
+## La decimotercera fuente: los indicadores que publica el Diario Oficial
+
+`dof-indicadores` (src/indicadores/). Lo que se necesita para un cálculo legal o fiscal, tal como lo publica el DOF, que es
+la publicación con la que vale. Escalón 2: el observatorio no produce estos valores, los guarda y los muestra con su origen.
+
+**Los indicadores del día.** El tipo de cambio para solventar obligaciones en dólares (el «FIX»), la UDI, la TIIE a 28, 91 y
+182 días, la TIIE de fondeo, el CPP, el CCP y los demás que lista `dof.gob.mx/indicadores.php` (25 en total). La lectura
+pide cada 15 minutos `sidof.segob.gob.mx/dof/sidof/indicadores/DD-MM-AAAA` (el mismo servicio del índice del DOF, en JSON,
+unos 500 bytes). La historia sale de la consulta de cada indicador en `dof.gob.mx/indicadores_detalle.php`: un año completo
+por consulta, cuatro consultas por minuto, del año en curso hacia atrás hasta 2003 (unas 600 en total, unas dos horas y
+media). El robots.txt de dof.gob.mx no cierra esa página. El valor se guarda como lo escribe la fuente («6.5147%» en el
+SIDOF, «10.439300» en la consulta histórica) y, aparte, el número.
+
+**Los que vienen en el texto de una nota.** El INPC de cada mes y de cada quincena (INEGI; Banco de México hasta junio de
+2011), la UMA de cada año (INEGI) y los salarios mínimos generales de cada zona (CONASAMI). Las notas ya están en el índice
+del DOF (`dof_notas`); un índice parcial (`dof_notas_con_valores`) las encuentra sin recorrerlo. Su texto lo da el SIDOF en
+`/dof/sidof/notas/nota/<código>`; el robots.txt de sidof.segob.gob.mx solo cierra `/CopiasCert`. Las páginas de las notas en
+dof.gob.mx (`nota_detalle.php`) siguen sin leerse: su robots.txt lo pide. De cada nota se guarda la frase que dice el valor,
+tal cual: «Con base en la segunda quincena de julio de 2018=100 el Índice Nacional de Precios al Consumidor del mes de
+noviembre de 2026 es 148.176». Si una nota no trae el valor en una forma que se reconozca, queda con cero valores y se ve en
+`/api/v1/indicadores/cobertura`; no se adivina. Tres notas por minuto y un solo turno a la vez: la resolución de los salarios
+mínimos de 2026 pesa 1.6 MB y el SIDOF la entregó en casi dos minutos.
+
+Formas que se leen, comprobadas con notas reales: INPC del Banco de México (DOF 10-01-2005, base segunda quincena de junio de
+2002) y del INEGI (10-01-2018, base diciembre de 2010; 10-12-2026, base julio de 2018); UMA de 2018 y 2026; salarios mínimos
+de 2026 (ZSMG 315.04, ZLFN 440.87, de los resolutivos, sin los profesionales). Las resoluciones de salarios mínimos de antes de
+2019 (áreas A, B y C) se revisarán cuando el relleno del DOF llegue a ellas.
+
+**Los cálculos.**
+- `/api/v1/indicadores/actualizacion?desde=AAAA-MM&hasta=AAAA-MM`: el factor de actualización del artículo 17-A del CFF. INPC
+  del mes anterior al más reciente entre el del mes anterior al más antiguo; el último publicado si aún no sale el que toca;
+  nunca menor que 1; al diezmilésimo (se corta en el cuarto decimal y se da también el cociente completo). Si los dos INPC
+  están publicados en bases distintas, no se calcula. Trae los párrafos del 17-A, de la biblioteca.
+- `/api/v1/indicadores/recargos?anio=AAAA`: las tasas mensuales de recargos que fija la Ley de Ingresos de la Federación del
+  año (prórroga y parcialidades), leídas del texto de su artículo, y la de mora según el artículo 21 del CFF (50 % más).
+
+Rutas: `/api/v1/indicadores` (lo de hoy, y lo vigente de las notas), `/api/v1/indicadores/<clave>` (serie diaria),
+`/api/v1/indicadores/<clave>/<AAAA-MM-DD>` (el que valía ese día), `/inpc`, `/uma`, `/salario-minimo`, `/cobertura`.
+
 ## Producción
 
 Desplegado el 6 de diciembre de 2026 con autorización del CEO: las tablas de `src/fuentes/schema.sql`,

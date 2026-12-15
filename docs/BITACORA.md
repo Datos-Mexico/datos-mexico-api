@@ -3729,3 +3729,15 @@ artículos y buscador, cada uno ligado a su ley y su historia al DOF por la nota
 `docs/FUENTES-EN-VIVO.md`, «Los reglamentos». Pruebas: 401 de 401. Para publicar: `src/leyes/schema_reglamentos.sql` antes del
 código.
 
+
+## 2026-12-15 — Los indicadores para cálculos legales y fiscales (construido, sin publicar)
+
+Segundo de los siete puntos de la biblioteca. Del DOF: los 25 indicadores que publica cada día (tipo de cambio FIX, UDI, TIIE,
+CPP, CCP) con su historia desde 2003; del texto de sus notas, el INPC, la UMA y los salarios mínimos, cada valor con la frase
+que lo dice; y dos cálculos: el factor de actualización del 17-A del CFF y la tasa de recargos de la Ley de Ingresos. Detalle
+en `docs/FUENTES-EN-VIVO.md`, «La decimotercera fuente». Pruebas: 413 de 413.
+
+**Para publicar** (solo con el sí de David): `src/indicadores/schema.sql` en `datosmexico-api-plataforma`, fusionar y
+`npm run deploy`, y declarar `dof-indicadores` en el pulso. La historia de los indicadores tarda unas dos horas y media; el
+INPC de años anteriores llega conforme el relleno del DOF baja a 2003.
+
