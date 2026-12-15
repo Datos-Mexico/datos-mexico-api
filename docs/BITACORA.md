@@ -3600,3 +3600,12 @@ ejemplares de decenas de MB (el matutino del 28 de diciembre de 2016 pesa 86.7 M
 enteros, en la memoria de un Worker. Y el DOF mueve los ejemplares viejos a otra carpeta (`repo=repositorio/`). De ahí el
 cambio siguiente: la lectura solo anuncia; el custodio y el relleno bajan por partes y piden al DOF la dirección exacta.
 
+**Publicado después.** `#76` (`c0f8fd9`, versión `59fb6985`, 03:04 UTC del 15), con `dof_relleno`, `dof_faltantes` y
+`dof_pendientes` creadas antes. Relleno arrancado a las 03:05:49 UTC: del 13 de diciembre de 2026 hacia atrás, hasta el
+1 de enero de 2016, un turno por minuto. En sus primeros seis minutos recorrió hasta el 4 de diciembre: 10 ejemplares,
+80.6 MB, todas las firmas verificadas, sin fallas.
+
+**Un error, corregido.** La lectura de las 03:10:16 UTC contó como suyos cinco ejemplares que acababa de bajar el relleno y
+reportó al pulso 6 observaciones donde solo había una. Desde la corrección, la lectura solo cuenta los ejemplares de ayer y
+de hoy. Lo ya reportado no se reescribe: queda dicho aquí.
+
