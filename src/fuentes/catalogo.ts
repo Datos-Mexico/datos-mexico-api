@@ -11,7 +11,8 @@ import { ASISTENTES } from "../uso/asistentes";
 import { VUELOS_AICM } from "../vuelos/fuente";
 import { DOF_DIARIO } from "../dof/fuente";
 import { LEYES_FEDERALES } from "../leyes/fuente";
+import { DOF_INDICADORES } from "../indicadores/dof";
 
-export const FUENTES: Fuente[] = [AERONAVES, FOCOS, ECOBICI, AERONAVES_DIA, BARCOS_VERACRUZ, BARCOS_RADAR, ASISTENTES, VUELOS_AICM, DOF_DIARIO, LEYES_FEDERALES];
+export const FUENTES: Fuente[] = [AERONAVES, FOCOS, ECOBICI, AERONAVES_DIA, BARCOS_VERACRUZ, BARCOS_RADAR, ASISTENTES, VUELOS_AICM, DOF_DIARIO, LEYES_FEDERALES, DOF_INDICADORES];
 
 export const fuentePorDato = (dato: string): Fuente | undefined => FUENTES.find((f) => f.ficha.dato === dato);
