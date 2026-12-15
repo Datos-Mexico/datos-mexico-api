@@ -160,6 +160,7 @@ describe("la consulta a demanda (0.12.0 §6): lo que funciona cuenta, lo mire al
     assert.equal(d.clase, "DPM");
     assert.equal(d.motivo, null);
     assert.equal(d.cadencia.texto, "cada 15 segundos, mientras alguien lo consulta");
+    assert.equal(d.al_dia, null, "una fuente por evento no tiene periodo con el cual medirse: de ella no se dice «al día»");
     assert.equal(d.ventana.vigente, false, "la clase viene de su hora más reciente con una racha medida");
     assert.equal(d.ventana.hasta, t(inicio + 10 * MINUTO));
     assert.equal(d.comprobacion.ultima.resultado, "coincide");
