@@ -615,6 +615,32 @@ Rutas: `/api/v1/leyes/cambios` (las más recientes de todas), `/api/v1/leyes/{cl
 `/api/v1/leyes/{clave}/articulos/{articulo}/versiones` (antes, después y lo que cambió). La ficha de un artículo trae
 `versiones`.
 
+## La Resolución Miscelánea Fiscal
+
+`src/rmf/`. Cada publicación del DOF de la Miscelánea (la resolución de cada año, sus resoluciones de modificaciones, sus
+anexos y aclaraciones), guardada tal cual, y su texto regla por regla.
+
+**De dónde.** Las publicaciones salen del índice del DOF que ya guarda el observatorio (`dof_notas`; índice parcial
+`dof_notas_rmf`), y llegan hacia atrás conforme el relleno del DOF baja a 2003. De cada una se pide su nota al SIDOF: la
+resolución de cada año y casi todos los anexos traen un PDF aparte en dof.gob.mx (`/AAAA/SHCP/…pdf`; robots.txt no lo cierra),
+que se guarda en R2 sin cambios, con su SHA-256, y se sirve en `/api/v1/rmf/archivos/{nota}/{n}`; las modificaciones traen su
+texto en la nota. Si no trae ni uno ni otro, queda el ejemplar firmado del DOF.
+
+**El texto.** Los PDF se leen con pdf.js (`unpdf` 2.2.3, versión fija): de cada trozo de texto su posición; los renglones a la
+distancia de su letra (11 puntos con letra de 9) son un párrafo y un espacio mayor abre otro; entre páginas, el párrafo sigue
+si no cerró en punto o en su fundamento, salvo que sea el título de la regla que empieza abajo. La Miscelánea para 2026 (666
+páginas) sale en un segundo: 1,206 reglas, 1,205 con su título y todas con su ubicación (título, capítulo, sección).
+
+**Las modificaciones.** Del resolutivo PRIMERO, qué reglas se reforman, se adicionan (con rangos: «11.4.1. a 11.4.10.») y se
+derogan; y el texto que publica de cada una, tal cual, con sus «…» donde no cambia. Probado con la Primera y la Cuarta de 2026
+y la Sexta de 2025: cada regla listada trae su texto y no sobra ninguno. El observatorio no arma un texto compilado: cada regla
+muestra el texto de la resolución y debajo cada modificación como la publicó el DOF. Una regla adicionada con texto completo
+entra a la lista del año.
+
+Rutas: `/api/v1/rmf`, `/api/v1/rmf/{anio}`, `/api/v1/rmf/{anio}/reglas`, `/api/v1/rmf/{anio}/reglas/{regla}`,
+`/api/v1/rmf/buscar` y `/api/v1/rmf/archivos/{nota}/{n}`. El custodio lee una publicación por minuto, de la más reciente a la
+más antigua.
+
 ## Producción
 
 Desplegado el 6 de diciembre de 2026 con autorización del CEO: las tablas de `src/fuentes/schema.sql`,
