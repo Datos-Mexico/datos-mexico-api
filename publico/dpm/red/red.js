@@ -322,6 +322,43 @@
     }
   }
 
+  // ——— los dibujos de la leyenda, los mismos en la hoja y en las fichas
+  const DIBUJO = {"firme": "<svg class=\"g\" viewBox=\"0 0 22 12\" aria-hidden=\"true\"><circle cx=\"11\" cy=\"6\" r=\"4.2\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.6\"/></svg>", "doble": "<svg class=\"g\" viewBox=\"0 0 22 12\" aria-hidden=\"true\"><circle cx=\"11\" cy=\"6\" r=\"5\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.2\"/><circle cx=\"11\" cy=\"6\" r=\"2.6\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.2\"/></svg>", "fuera": "<svg class=\"g\" viewBox=\"0 0 22 12\" aria-hidden=\"true\"><circle cx=\"11\" cy=\"6\" r=\"4.2\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.6\" stroke-dasharray=\"1.2 2.4\" stroke-linecap=\"round\"/></svg>", "partido": "<svg class=\"g\" viewBox=\"0 0 22 12\" aria-hidden=\"true\"><circle cx=\"11\" cy=\"6\" r=\"4.2\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.6\" stroke-dasharray=\"5 3.8\"/></svg>"};
+
+  // ——— lo que el sistema muestra en vivo en su propia página: la cifra, aquí mismo, y el enlace para verla completa.
+  // La cifra sale de la toma pública del dato y avanza entre una lectura y otra con el ritmo por segundo que la misma toma declara.
+  const pesos = (n, d) => '$' + n.toLocaleString('es-MX', { minimumFractionDigits: d, maximumFractionDigits: d });
+  const EN_VIVO = {
+    indepar: { toma: 'https://retiro-en-vivo.indeparmx.org/v1/toma/retiro-en-vivo', pagina: 'https://indeparmx.org/retiro-en-vivo', rotulo: 'En vivo · saldo de la cuenta individual de un trabajador tipo', ir: 'Ver el retiro en vivo', decimales: 4,
+      lee: (j) => ({ valor: j.saldo, porSegundo: j.por_segundo?.total, instante: j.instante }) },
+    'flujo-actuarial': { toma: 'https://flujo.valuacionactuarial.mx/v1/toma/pasivo-en-vivo', pagina: 'https://flujo.valuacionactuarial.mx/', rotulo: 'En vivo · pasivo laboral de una plantilla anónima', ir: 'Ver el flujo actuarial', decimales: 2,
+      lee: (j) => ({ valor: j.pasivo?.obd, porSegundo: j.pasivo?.por_segundo, instante: j.s }) },
+  };
+  let vivo = null, vivoArmado = false;
+  function enVivo() {
+    const cfg = EN_VIVO[id], caja = document.getElementById('envivo');
+    if (!cfg || !caja || vivoArmado) return;
+    vivoArmado = true;
+    caja.href = cfg.pagina;
+    document.getElementById('ev-rotulo').textContent = cfg.rotulo;
+    document.getElementById('ev-ir').textContent = `${cfg.ir} →`;
+    const leer = async () => {
+      try {
+        const v = cfg.lee(await (await fetch(cfg.toma, { cache: 'no-store' })).json());
+        if (Number.isFinite(v.valor) && Number.isFinite(v.porSegundo) && v.instante) { vivo = { ...v, ms: Date.parse(v.instante) }; caja.hidden = false; }
+      } catch { /* sin toma, la tarjeta no se enseña */ }
+    };
+    const pintar = () => {
+      if (!vivo) return;
+      const ahora = vivo.valor + vivo.porSegundo * (Date.now() - vivo.ms) / 1000, [ent, dec] = ahora.toLocaleString('es-MX', { minimumFractionDigits: cfg.decimales, maximumFractionDigits: cfg.decimales }).split('.');
+      document.getElementById('ev-cifra').innerHTML = `$${ent}<u>.${dec}</u>`;
+      document.getElementById('ev-nota').textContent = `crece ${pesos(vivo.porSegundo, cfg.decimales)} cada segundo`;
+    };
+    leer().then(pintar);
+    setInterval(leer, 60_000);
+    setInterval(pintar, 250);
+  }
+
   // ——— la hoja alrededor del lienzo
   function pintarHoja() {
     if (!sistema) return;
@@ -334,14 +371,21 @@
     const puntos = datos.reduce((a, d) => a + (d.puntos?.length ?? 0), 0);
     document.getElementById('cifra').textContent = minuto ? miles(llegaron) : '—';
     document.getElementById('cifra-que').textContent = minuto ? `${llegaron === 1 ? 'dato llegó' : 'datos llegaron'} al pulso en el minuto de las ${hora(minuto)}` : 'el pulso todavía no cuenta un minuto de este sistema';
-    document.getElementById('leyenda-puntos').textContent = `${miles(puntos)} puntos: lo que publica ahora, o lo contado minuto a minuto`;
-    document.getElementById('datos').innerHTML = datos.map((d) => `<tr><td><b>${limpio(d.dato)}</b><span>${limpio(d.nombre)}</span><em>fuente: ${limpio(d.fuente_tipo ?? '—')} · vía: ${limpio(d.via ?? '—')}</em></td><td class="k">${limpio(CLASE[d.clase] ?? d.clase)}${sostenida(d) ? `<small>sostenida desde ${cuando(d.ventana.hasta)}</small>` : ''}</td><td class="k">${d.relojes_txt[0]}</td><td class="k">${d.relojes_txt[1]}</td><td class="k">${d.enLaHora ? miles(d.enLaHora) : '—'}</td><td>${d.toma?.url ? `<a href="${limpio(d.toma.url)}" target="_blank" rel="noopener">toma ↗</a>` : '<i>sin toma</i>'}</td></tr>`).join('');
-    document.getElementById('rutas').innerHTML = [`${PULSO}/sistemas/${id}`, `${PULSO}/serie`, `${PULSO}/tomas`].map((u) => `<a href="${u}" target="_blank" rel="noopener">${u.replace('https://', '')}</a>`).join('');
+    document.getElementById('leyenda-puntos').textContent = `${miles(puntos)} puntos: sus registros, o sus minutos`;
+    // Cada dato, una ficha: su nombre, su clase con el mismo anillo del dibujo, sus tres relojes y lo que el pulso le contó.
+    document.getElementById('datos').innerHTML = datos.map((d) => {
+      const enClase = ['DPM', 'DPS', 'DPMS'].includes(d.clase), anillo = sostenida(d) ? DIBUJO.partido : d.clase === 'DPS' || d.clase === 'DPMS' ? DIBUJO.doble : enClase ? DIBUJO.firme : DIBUJO.fuera;
+      return `<article class="dato"><header><b>${limpio(d.nombre)}</b><span class="clase${enClase ? '' : ' no'}">${anillo}${limpio(CLASE[d.clase] ?? d.clase)}${sostenida(d) ? ` <small>· desde ${cuando(d.ventana.hasta)}</small>` : ''}</span></header>`
+        + `<dl><div><dt>Fuente</dt><dd>${d.relojes_txt[0]}</dd></div><div><dt>Peor espera</dt><dd>${d.relojes_txt[1]}</dd></div><div><dt>Comprobación</dt><dd>${limpio(d.relojes_txt[2])}</dd></div><div><dt>Última hora</dt><dd>${d.enLaHora ? miles(d.enLaHora) : '—'}</dd></div></dl>`
+        + `<footer><code>${limpio(d.dato)}</code><span>fuente por ${limpio(d.fuente_tipo ?? '—')} · por ${limpio(d.via ?? '—')}</span>${d.toma?.url ? `<a href="${limpio(d.toma.url)}" target="_blank" rel="noopener">ver el dato ↗</a>` : ''}</footer></article>`;
+    }).join('');
+    document.getElementById('rutas').innerHTML = [[`${PULSO}/sistemas/${id}`, 'Este sistema en el pulso'], [`${PULSO}/serie`, 'Sus últimos minutos'], [`${PULSO}/tomas`, 'Las tomas de todos los datos']].map(([u, t]) => `<a href="${u}" target="_blank" rel="noopener">${t} ↗</a>`).join('');
+    enVivo();
     document.getElementById('otros').innerHTML = otros.map((o) => `<a href="${enlaceA(o.sistema)}" style="--c:${TINTA[o.sistema] || '#78716c'}"><i></i>${limpio(o.nombre)}</a>`).join('');
     const sitio = /^https:\/\//.test(sistema.url ?? '') ? sistema.url : null;
     document.getElementById('camino').innerHTML = [
       sitio ? [sitio, `El sitio de ${limpio(sistema.nombre)}`, 'donde viven estos datos'] : null,
-      PROPIA[id] ? [PROPIA[id], 'Qué dicen sus datos', 'su lámina, en su propio sitio'] : LAMINA[id] ? [`${MODELO}?lamina=${LAMINA[id]}`, 'Qué dicen sus datos', 'su lámina, en la vista previa del proyecto'] : null,
+      PROPIA[id] ? [PROPIA[id], 'Qué dicen sus datos', 'su lámina, en su sitio'] : LAMINA[id] ? [`${MODELO}?lamina=${LAMINA[id]}`, 'Qué dicen sus datos', 'su lámina, en la vista previa del proyecto'] : null,
       [MODELO, 'Todos los sistemas juntos', 'el modelo completo, en la vista previa'],
       ['https://datosmexico.org/dpm', 'El protocolo', 'qué mide, sus clases y cómo adherirse'],
     ].filter(Boolean).map(([u, t, d]) => `<a href="${limpio(u)}"><b>${t}</b><span>${d}</span></a>`).join('');

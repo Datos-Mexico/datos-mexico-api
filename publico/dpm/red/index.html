@@ -31,6 +31,16 @@
   .eyebrow b { color: var(--tinta); font-weight: 600; }
   h1 { font-family: var(--serif); font-weight: 700; font-size: clamp(30px, 3.4vw, 48px); line-height: 1.14; letter-spacing: -.014em; color: var(--foreground); margin: 0; }
   .lead { font-size: 17.5px; line-height: 1.55; color: var(--sutil); margin: 0; }
+  .envivo { display: block; text-decoration: none; background: #fff; border: 1px solid var(--border); border-left: 3px solid var(--tinta); border-radius: 4px; padding: 16px 20px 14px; margin-bottom: 14px; }
+  .envivo small { display: flex; align-items: center; gap: 8px; font-family: var(--mono); font-size: 10.5px; letter-spacing: .14em; text-transform: uppercase; color: var(--muted); }
+  .envivo small i { width: 7px; height: 7px; border-radius: 50%; background: var(--tinta); box-shadow: 0 0 0 3px color-mix(in srgb, var(--tinta) 22%, transparent); flex: none; }
+  .envivo b { display: block; font-family: var(--serif); font-weight: 700; font-size: clamp(28px, 3.2vw, 44px); line-height: 1.1; color: var(--foreground); font-variant-numeric: tabular-nums; margin: 8px 0 4px; white-space: nowrap; }
+  .envivo b u { text-decoration: none; color: var(--tinta); font-size: .58em; }
+  .envivo span { display: block; font-size: 14px; color: var(--sutil); font-variant-numeric: tabular-nums; }
+  .envivo em { display: block; font-style: normal; font-size: 14px; font-weight: 600; color: var(--tinta); margin-top: 10px; }
+  .envivo:hover { border-color: var(--tinta); }
+  .envivo[hidden] { display: none; }
+  .g { display: inline-block; width: 22px; height: 12px; vertical-align: -1px; flex: none; color: var(--tinta); }
   #aviso { grid-column: 1 / -1; color: #b91c1c; font-size: 15px; margin: 10px 0 0; }
 
   /* La franja: blanca, de orilla a orilla, con el lienzo adentro. No es un recuadro aislado ni ocupa toda la pantalla. */
@@ -42,10 +52,7 @@
   .pastilla span { font-size: 14.5px; color: var(--sutil); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .leyenda { position: absolute; top: 22px; right: max(22px, calc(50% - 598px)); text-align: right; font-size: 12.5px; color: var(--sutil); line-height: 1.8; pointer-events: none; }
   .leyenda .t { font-family: var(--mono); font-size: 10.5px; letter-spacing: .16em; text-transform: uppercase; color: var(--muted); }
-  .leyenda i { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--tinta); margin-left: 8px; vertical-align: 1px; }
-  .leyenda i.luz { box-shadow: 0 0 0 3px color-mix(in srgb, var(--tinta) 22%, transparent); }
-  .leyenda i.aro { background: #fff; border: 1.6px solid var(--tinta); }
-  .leyenda i.aro.partido { border-style: dashed; }
+  .leyenda .g { margin-left: 6px; }
   .lupa { position: absolute; right: max(22px, calc(50% - 598px)); bottom: 44px; display: flex; gap: 6px; }
   .lupa button { font: 500 14px var(--sans); color: var(--foreground); background: rgba(255,255,255,.92); border: 1px solid var(--border); border-radius: 999px; min-width: 36px; height: 36px; padding: 0 12px; cursor: pointer; }
   .lupa button:hover { border-color: var(--tinta); color: var(--tinta); }
@@ -61,23 +68,29 @@
 
   .abajo { max-width: var(--hoja); margin: 0 auto; padding: 44px 32px 80px; display: grid; grid-template-columns: minmax(0, .8fr) minmax(0, 1.5fr); gap: 56px; }
   h2 { font-family: var(--mono); font-size: 12px; letter-spacing: .2em; text-transform: uppercase; color: var(--muted); font-weight: 500; margin: 0 0 16px; }
-  .abajo p { font-size: 15.5px; line-height: 1.6; color: var(--sutil); margin: 0 0 12px; }
-  .abajo p b { color: var(--foreground); font-weight: 600; }
-  table { width: 100%; border-collapse: collapse; font-size: 14px; }
-  th { text-align: left; font-family: var(--mono); font-size: 10.5px; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); font-weight: 500; padding: 0 10px 10px 0; border-bottom: 1px solid var(--border); }
-  td { padding: 11px 10px 11px 0; border-bottom: 1px solid var(--border); vertical-align: top; }
-  td b { display: block; font-family: var(--mono); font-size: 12.5px; color: var(--foreground); }
-  td span { color: var(--sutil); font-size: 13px; }
-  td em { display: block; font-style: normal; font-family: var(--mono); font-size: 10.5px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin-top: 4px; }
-  td.k { font-family: var(--mono); font-size: 12px; white-space: nowrap; color: var(--foreground); }
-  td.k small { display: block; font-size: 10.5px; color: var(--muted); margin-top: 3px; }
+  .lee { list-style: none; margin: 0; padding: 0; }
+  .lee li { display: grid; grid-template-columns: 30px minmax(0, 1fr); gap: 10px; padding: 9px 0; border-bottom: 1px solid var(--border); font-size: 14.5px; line-height: 1.5; color: var(--sutil); }
+  .lee li .g { margin-top: 5px; }
+  .lee b { display: block; color: var(--foreground); font-weight: 600; }
+  .dato { padding: 16px 0 14px; border-bottom: 1px solid var(--border); }
+  .dato:first-child { border-top: 1px solid var(--border); }
+  .dato header { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; }
+  .dato header b { font-size: 15.5px; font-weight: 600; color: var(--foreground); line-height: 1.35; }
+  .dato .clase { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 600; color: var(--foreground); white-space: nowrap; }
+  .dato .clase.no { color: var(--muted); font-weight: 500; }
+  .dato .clase small { font-weight: 400; color: var(--muted); }
+  .dato dl { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px 16px; margin: 12px 0 10px; }
+  .dato dt { font-family: var(--mono); font-size: 10px; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); }
+  .dato dd { margin: 2px 0 0; font-size: 14.5px; font-weight: 500; color: var(--foreground); font-variant-numeric: tabular-nums; }
+  .dato footer { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: baseline; font-size: 12.5px; color: var(--muted); }
+  .dato footer code { font-family: var(--mono); font-size: 12px; color: var(--sutil); }
+  .dato footer a { margin-left: auto; color: var(--tinta); text-decoration: none; font-weight: 600; white-space: nowrap; }
   .camino a { display: block; padding: 10px 0; border-bottom: 1px solid var(--border); text-decoration: none; }
   .camino a b { display: block; font-size: 15px; font-weight: 600; color: var(--foreground); } .camino a span { font-size: 13.5px; color: var(--sutil); }
   .camino a:hover b { color: var(--tinta); }
-  td a { color: var(--tinta); text-decoration: none; white-space: nowrap; } td i { color: var(--muted); font-style: normal; font-size: 12.5px; }
-  .rutas a { display: block; font-family: var(--mono); font-size: 12.5px; color: var(--foreground); text-decoration: none; padding: 5px 0; word-break: break-all; }
+  .rutas a { display: block; font-size: 14.5px; color: var(--foreground); text-decoration: none; padding: 7px 0; border-bottom: 1px solid var(--border); }
   .rutas a:hover { color: var(--tinta); }
-  @media (max-width: 860px) { .texto, .abajo { grid-template-columns: 1fr; row-gap: 18px; padding-left: 20px; padding-right: 20px; } .cabeza { padding: 16px 20px; } .leyenda { display: none; } .panel { height: clamp(520px, 82vh, 760px); } }
+  @media (max-width: 860px) { .texto, .abajo { grid-template-columns: 1fr; row-gap: 18px; padding-left: 20px; padding-right: 20px; } .cabeza { padding: 16px 20px; } .leyenda { display: none; } .panel { height: clamp(520px, 82vh, 760px); } .dato dl { grid-template-columns: repeat(2, minmax(0, 1fr)); } .abajo > div { display: contents; } .b-lee { order: 1; } .b-datos { order: 2; } .b-resto { order: 3; } }
 </style>
 </head>
 <body>
@@ -88,7 +101,15 @@
   <section class="texto">
     <p class="eyebrow">La red de un sistema · <b id="estado">adhesión</b></p>
     <h1 id="titulo">La red de un sistema</h1>
-    <p class="lead">Cada neurona es un dato que este sistema declaró en el protocolo. Cada punto, un registro que publica ahora o un dato que el pulso le contó en sus últimos minutos. Cada luz, un dato que el pulso recibió en el último minuto que contó. Nada se mueve a un ritmo que no se haya medido.</p>
+    <div>
+      <a class="envivo" id="envivo" target="_blank" rel="noopener" hidden>
+        <small><i></i><span id="ev-rotulo">En vivo</span></small>
+        <b id="ev-cifra">—</b>
+        <span id="ev-nota"></span>
+        <em id="ev-ir">Ver la página completa →</em>
+      </a>
+      <p class="lead">Cómo nace cada dato de este sistema y cómo llega al pulso.</p>
+    </div>
     <p id="aviso"></p>
   </section>
   <section class="panel">
@@ -96,35 +117,40 @@
     <div class="pastilla"><i></i><b id="cifra">—</b><span id="cifra-que">leyendo el pulso…</span></div>
     <div class="leyenda">
       <div class="t">Cómo se lee</div>
-      <div><span id="leyenda-puntos">un punto: un registro</span><i></i></div>
-      <div>una luz: un dato que llegó al pulso<i class="luz"></i></div>
-      <div>anillo firme: el dato está en clase<i class="aro"></i></div>
-      <div>anillo partido: clase sostenida con su última hora con entregas<i class="aro partido"></i></div>
+      <div><span id="leyenda-puntos">punto: un registro</span><svg class="g" viewBox="0 0 22 12" aria-hidden="true"><circle cx="11" cy="6" r="3" fill="currentColor"/></svg></div>
+      <div>luz: un dato que llega al pulso<svg class="g" viewBox="0 0 22 12" aria-hidden="true"><circle cx="11" cy="6" r="5.5" fill="currentColor" opacity=".22"/><circle cx="11" cy="6" r="3" fill="currentColor"/></svg></div>
+      <div>tres nudos: sus tres relojes<svg class="g" viewBox="0 0 22 12" aria-hidden="true"><path d="M1 6h20" stroke="currentColor" stroke-width="1" opacity=".5"/><circle cx="5" cy="6" r="2.2" fill="currentColor"/><circle cx="11" cy="6" r="2.2" fill="currentColor"/><circle cx="17" cy="6" r="2.2" fill="currentColor"/></svg></div>
+      <div>anillo: en clase · doble: por segundo<svg class="g" viewBox="0 0 22 12" aria-hidden="true"><circle cx="11" cy="6" r="4.2" fill="none" stroke="currentColor" stroke-width="1.6"/></svg><svg class="g" viewBox="0 0 22 12" aria-hidden="true"><circle cx="11" cy="6" r="5" fill="none" stroke="currentColor" stroke-width="1.2"/><circle cx="11" cy="6" r="2.6" fill="none" stroke="currentColor" stroke-width="1.2"/></svg></div>
+      <div>punteado: fuera de clase · partido: sostenida<svg class="g" viewBox="0 0 22 12" aria-hidden="true"><circle cx="11" cy="6" r="4.2" fill="none" stroke="currentColor" stroke-width="1.6" stroke-dasharray="1.2 2.4" stroke-linecap="round"/></svg><svg class="g" viewBox="0 0 22 12" aria-hidden="true"><circle cx="11" cy="6" r="4.2" fill="none" stroke="currentColor" stroke-width="1.6" stroke-dasharray="5 3.8"/></svg></div>
     </div>
     <div class="lupa"><button id="menos" type="button" aria-label="Alejar">−</button><button id="mas" type="button" aria-label="Acercar">+</button><button id="todo" type="button">Todo</button></div>
-    <div class="pie">visto con dos a tres minutos de retraso · doble clic o pellizco para acercar, arrastra para moverte</div>
+    <div class="pie">con 2 a 3 minutos de retraso · doble clic para acercar · arrastra para moverte</div>
     <div id="ficha" hidden></div>
   </section>
   <section class="abajo">
     <div>
+      <div class="b-lee">
       <h2>Cómo se lee</h2>
-      <p><b>De izquierda a derecha</b>, el camino de un dato: nace en su fuente (los puntos), pasa por los tres relojes que el protocolo le mide, llega al sistema y de ahí al pulso.</p>
-      <p><b>Las luces</b> son los datos que el pulso contó de este sistema en su último minuto completo. El pulso guarda de cada minuto cuántos llegaron, el primero y el último: las luces van repartidas parejo entre esos dos. Si los puntos del árbol son registros de una toma, cada lectura la trae entera: el árbol destella y la luz sale de su punta.</p>
-      <p><b>Los tres relojes</b> de cada dato son los nudos de su axón: cada cuánto cambia su fuente, la peor espera de la última hora y si su cara pública coincide con lo que reportó.</p>
-      <p><b>Sobre los relojes</b>, cómo nace el dato, con las palabras que declaró en el protocolo: fuente por evento o por calendario; vía consulta o entrega.</p>
-      <p><b>El anillo</b> del cuerpo es su clase: firme si el dato está en clase (por minuto, o doble si es por segundo); punteado si hoy está fuera; partido si la clase se sostiene con la última hora en que hubo a quién entregarle el dato.</p>
-      <p><b>Acércate</b> con doble clic, con el pellizco o con los botones: los puntos se separan y cada uno dice qué registro es. Donde el sistema no publica registros, cada rama es un minuto y dice su hora y cuántos datos le contó el pulso.</p>
+      <ul class="lee">
+        <li><svg class="g" viewBox="0 0 22 12" aria-hidden="true"><path d="M2 6h14" stroke="currentColor" stroke-width="1.4"/><path d="M14 2.5l4.5 3.5-4.5 3.5" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/></svg><div><b>De izquierda a derecha</b>Fuente, tres relojes, sistema y pulso.</div></li>
+        <li><svg class="g" viewBox="0 0 22 12" aria-hidden="true"><path d="M1 6h20" stroke="currentColor" stroke-width="1" opacity=".5"/><circle cx="5" cy="6" r="2.2" fill="currentColor"/><circle cx="11" cy="6" r="2.2" fill="currentColor"/><circle cx="17" cy="6" r="2.2" fill="currentColor"/></svg><div><b>Tres relojes</b>Cada cuánto cambia la fuente, la peor espera de la última hora y si lo publicado coincide con lo reportado.</div></li>
+        <li><svg class="g" viewBox="0 0 22 12" aria-hidden="true"><circle cx="11" cy="6" r="4.2" fill="none" stroke="currentColor" stroke-width="1.6"/></svg><div><b>El anillo es la clase</b>Firme: en clase. Doble: por segundo. Punteado: fuera. Partido: sostenida con su última hora con entregas.</div></li>
+        <li><svg class="g" viewBox="0 0 22 12" aria-hidden="true"><circle cx="11" cy="6" r="5.5" fill="currentColor" opacity=".22"/><circle cx="11" cy="6" r="3" fill="currentColor"/></svg><div><b>Las luces</b>Lo que el pulso contó en su último minuto, repartido entre el primer dato y el último.</div></li>
+        <li><svg class="g" viewBox="0 0 22 12" aria-hidden="true"><circle cx="9.5" cy="5.2" r="3.6" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M12.2 7.9l3.6 3.2" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg><div><b>Acércate</b>Cada punto dice qué registro es. Sin registros, cada rama es un minuto.</div></li>
+      </ul>
+      </div>
+      <div class="b-resto">
       <h2 style="margin-top:34px">Compruébalo</h2>
       <div class="rutas" id="rutas"></div>
       <h2 style="margin-top:34px">Sigue el camino</h2>
       <div class="camino" id="camino"></div>
+      </div>
     </div>
     <div>
+      <div class="b-datos">
       <h2>Sus datos</h2>
-      <table>
-        <thead><tr><th>Dato</th><th>Clase</th><th>Fuente</th><th>Peor espera</th><th>Última hora</th><th></th></tr></thead>
-        <tbody id="datos"></tbody>
-      </table>
+      <div id="datos"></div>
+      </div>
     </div>
   </section>
   <script src="red.js"></script>
