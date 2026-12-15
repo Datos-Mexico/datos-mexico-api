@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { afterEach, describe, test } from "node:test";
 import { API, LLAVE, PULSO, montar } from "./pulso.mjs";
 import { AGENTES, ASISTENTES, CATEGORIA_ASISTENTE, agenteDe, anotarLectura, contarLecturas, rutaLimpia } from "../src/uso/asistentes.ts";
-import { DATOS_CONTADOS, METODO, anotarPersona, cerrarDias, datoDe, huellaDe, olvidarMemoria, vieneDelObservatorio } from "../src/uso/personas.ts";
+import { DATOS_CONTADOS, METODO, anotarPersona, cerrarDias, contadoDe, datoDe, datosDe, huellaDe, olvidarMemoria, personasCon, tuvoClase, vieneDelObservatorio } from "../src/uso/personas.ts";
 import { SITIO_API, usoDe } from "../src/uso/medio.ts";
 import { ECOBICI } from "../src/ecobici/fuente.ts";
 import { declaracion } from "../src/fuentes/molde.ts";
@@ -173,6 +173,11 @@ describe("quién cuenta como persona", () => {
       ["un envío", { metodo: "POST" }],
     ]) assert.equal(usoDe(db, v(extra), ahora), null, motivo);
     assert.deepEqual([datoDe("/api/v1/ecobici/ahora"), datoDe("/api/v1/ecobici"), datoDe("/api/v1/uso/personas")], ["ecobici-estaciones", null, null]);
+    // Las entregas en vivo son su ruta exacta; lo que cuelga de ellas (sus minutos, su comprobación) es consulta de otro dato.
+    assert.deepEqual([datoDe("/api/v1/clima/en-vivo"), datoDe("/api/v1/vuelos/en-vivo"), datoDe("/api/v1/aeronaves/en-vivo"), datoDe("/api/v1/clima/en-vivo/x"), datoDe("/api/v1/clima/entrega/minutos")], ["clima-entrega", "vuelos-asur-entrega", "aeronaves-entrega", null, null]);
+    // La marca de cada dato es su lugar en la lista, que solo crece por el final: ECOBICI es el 1 desde que se cuenta.
+    assert.deepEqual(DATOS_CONTADOS.map((d) => [d.dato, contadoDe(d.prefijo + (d.enVivo ? "" : "ahora")).marca, d.enVivo]), [["ecobici-estaciones", 1, false], ["clima-entrega", 2, true], ["vuelos-asur-entrega", 4, true], ["aeronaves-entrega", 8, true]]);
+    assert.deepEqual([datosDe(0), datosDe(1), datosDe(6), datosDe(15).length], [[], ["ecobici-estaciones"], ["clima-entrega", "vuelos-asur-entrega"], 4]);
     assert.deepEqual([vieneDelObservatorio("https://datosmexico.org", null), vieneDelObservatorio(null, null), vieneDelObservatorio("no es una dirección", "https://datosmexico.org/")], [true, false, false]);
     assert.equal(METODO.length <= 200, true, `el método mide ${METODO.length} caracteres`);
   });
@@ -230,8 +235,8 @@ describe("el cierre de cada día y su reporte al pulso", () => {
     for (const [d, n] of [["203.0.113.7", CHROME], ["203.0.113.7", CHROME], ["198.51.100.20", SAFARI], ["198.51.100.21", CHROME], ["203.0.113.7", CHROME]]) await visita("/api/v1/ecobici/ahora", persona(d, n));
     assert.deepEqual(await cerrar("2026-12-09T23:57:00.000Z"), []);                                  // el día no ha terminado: no se toca
     assert.equal((await todas("SELECT COUNT(*) AS n FROM uso_personas"))[0].n, 3);
-    assert.deepEqual(await cerrar("2026-12-10T06:07:00.000Z"), [{ fecha: "2026-12-09", personas: 3, completo: true, pulso: "201" }]);
-    assert.deepEqual(await enPulso(), [{ fecha: "2026-12-09", usuarios_distintos: 3, metodo: METODO, datos: JSON.stringify(DATOS_CONTADOS.map((d) => d.dato)) }]);
+    assert.deepEqual(await cerrar("2026-12-10T06:07:00.000Z"), [{ fecha: "2026-12-09", personas: 3, completo: true, pulso: "201", reportadas: 3, datos: ["ecobici-estaciones"] }]);
+    assert.deepEqual(await enPulso(), [{ fecha: "2026-12-09", usuarios_distintos: 3, metodo: METODO, datos: JSON.stringify(["ecobici-estaciones"]) }]);
     assert.deepEqual([(await todas("SELECT COUNT(*) AS n FROM uso_personas"))[0].n, (await todas("SELECT COUNT(*) AS n FROM uso_sales"))[0].n], [0, 0]);
     assert.deepEqual((await dias()).at(-1), { fecha: "2026-12-09", personas: 3, completo: 1, reportado: 1, respuesta: "201" });
     assert.deepEqual(await cerrar("2026-12-10T06:17:00.000Z"), []);                                  // ya reportado: no se repite
@@ -241,13 +246,14 @@ describe("el cierre de cada día y su reporte al pulso", () => {
     assert.deepEqual(sentencias, ["SELECT"]);
 
     // Un día sin nadie también se dice: cero.
-    assert.deepEqual(await cerrar("2026-12-11T06:07:00.000Z"), [{ fecha: "2026-12-10", personas: 0, completo: true, pulso: "201" }]);
+    assert.deepEqual(await cerrar("2026-12-11T06:07:00.000Z"), [{ fecha: "2026-12-10", personas: 0, completo: true, pulso: "201", reportadas: 0, datos: ["ecobici-estaciones"] }]);
     assert.deepEqual((await enPulso()).map((u) => [u.fecha, u.usuarios_distintos]), [["2026-12-09", 3], ["2026-12-10", 0]]);
 
     // La cara pública de la API y la del pulso.
     const p = await mundo.api("/api/v1/uso/personas");
-    assert.deepEqual([p.metodo, p.datos, p.contando_desde, p.pulso], [METODO, ["ecobici-estaciones"], "2026-12-08T15:07:00.000Z", "https://api.datosmexico.org/dpm/v1/estado"]);
-    assert.deepEqual(p.dias.map((d) => [d.fecha, d.personas, d.completo, d.reportado_en !== null]), [["2026-12-10", 0, true, true], ["2026-12-09", 3, true, true], ["2026-12-08", 2, false, false], ["2026-12-07", 0, false, false]]);
+    assert.deepEqual([p.metodo, p.datos, p.contando_desde, p.pulso], [METODO, DATOS_CONTADOS.map((d) => d.dato), "2026-12-08T15:07:00.000Z", "https://api.datosmexico.org/dpm/v1/estado"]);
+    assert.deepEqual(p.dias.map((d) => [d.fecha, d.personas, d.completo, d.reportado_en !== null, d.reportadas, d.datos]), [["2026-12-10", 0, true, true, 0, ["ecobici-estaciones"]], ["2026-12-09", 3, true, true, 3, ["ecobici-estaciones"]], ["2026-12-08", 2, false, false, null, null], ["2026-12-07", 0, false, false, null, null]]);
+    assert.doesNotMatch(p.que_no, /clima en vivo/);
     const u = (await mundo.leer("/estado")).usuarios_dpm_diarios;
     assert.deepEqual([u.fecha, u.por_sistema.map((s) => [s.sistema, s.usuarios_distintos, s.metodo])], ["2026-12-10", [["datos-mexico", 0, METODO]]]);
   });
@@ -256,16 +262,16 @@ describe("el cierre de cada día y su reporte al pulso", () => {
     await cerrar("2026-12-08T03:07:00.000Z");
     mundo.poner(Date.parse("2026-12-08T18:00:00.000Z")); await visita("/api/v1/ecobici/ahora", persona("203.0.113.7", CHROME));
     // El pulso todavía no conoce el dato: rechaza. Las huellas ya se borraron; queda el número.
-    assert.deepEqual(await cerrar("2026-12-09T06:07:00.000Z"), [{ fecha: "2026-12-08", personas: 1, completo: true, pulso: "404" }]);
+    assert.deepEqual(await cerrar("2026-12-09T06:07:00.000Z"), [{ fecha: "2026-12-08", personas: 1, completo: true, pulso: "404", reportadas: 1, datos: ["ecobici-estaciones"] }]);
     assert.deepEqual([(await todas("SELECT COUNT(*) AS n FROM uso_personas"))[0].n, (await enPulso()).length], [0, 0]);
     assert.match((await dias()).at(-1).respuesta, /^404: /);
     await declarar();
-    assert.deepEqual(await cerrar("2026-12-09T06:17:00.000Z"), [{ fecha: "2026-12-08", personas: 1, completo: true, pulso: "201" }]);
+    assert.deepEqual(await cerrar("2026-12-09T06:17:00.000Z"), [{ fecha: "2026-12-08", personas: 1, completo: true, pulso: "201", reportadas: 1, datos: ["ecobici-estaciones"] }]);
     assert.deepEqual((await enPulso()).map((u) => [u.fecha, u.usuarios_distintos]), [["2026-12-08", 1]]);
     // Sin llave no se reporta, y un día de hace más de siete ya no se intenta.
     mundo.env.DPM_LLAVE_DATOS_MEXICO = undefined;
     mundo.poner(Date.parse("2026-12-09T18:00:00.000Z")); await visita("/api/v1/ecobici/ahora", persona("203.0.113.7", CHROME));
-    assert.deepEqual(await cerrar("2026-12-10T06:07:00.000Z"), [{ fecha: "2026-12-09", personas: 1, completo: true, pulso: "sin llave: no se reporta" }]);
+    assert.deepEqual(await cerrar("2026-12-10T06:07:00.000Z"), [{ fecha: "2026-12-09", personas: 1, completo: true, pulso: "sin llave: no se reporta", reportadas: null, datos: [] }]);
     mundo.env.DPM_LLAVE_DATOS_MEXICO = LLAVE;
     const tarde = await cerrar("2026-12-18T06:07:00.000Z");
     assert.deepEqual(tarde.map((c) => c.fecha).includes("2026-12-09"), false);
@@ -280,5 +286,117 @@ describe("el cierre de cada día y su reporte al pulso", () => {
     assert.equal((await todas("SELECT COUNT(*) AS n FROM uso_personas WHERE fecha = '2026-12-08'"))[0].n, 1);
     await cerrar("2026-12-09T06:17:00.000Z");
     assert.deepEqual([(await todas("SELECT COUNT(*) AS n FROM uso_personas WHERE fecha = '2026-12-08'"))[0].n, (await dias()).find((d) => d.fecha === "2026-12-08").personas], [0, 1]);
+  });
+});
+
+describe("las personas que reciben un dato en vivo", () => {
+  const AHORA = new Date("2026-12-08T18:00:00.000Z");
+  const v = (ruta, estado, extra = {}) => ({ metodo: "GET", estado, url: `${API}${ruta}`, categoria: undefined, navegador: CHROME, direccion: "203.0.113.7", origen: "https://datosmexico.org", referente: null, ...extra });
+  const anota = async (visita, ahora = AHORA) => { const tarea = usoDe(mundo.env.DB_PLATAFORMA, visita, ahora); if (tarea) await tarea; return tarea !== null; };
+  /** Un pulso de mentira para el cierre: dice el historial de clase que se le dé a cada dato (sin historial: no lo conoce) y
+   *  guarda lo que se le reporta. */
+  const pulsoDe = (historiales, reportes) => async (url, init) => {
+    const dato = String(url).match(/\/datos\/datos-mexico\/([a-z-]+)\/historial$/)?.[1];
+    if (dato) return historiales[dato] === undefined ? new Response("{}", { status: 404 }) : historiales[dato] === "falla" ? new Response("no", { status: 500 }) : Response.json({ clases: historiales[dato] });
+    if (String(url).endsWith("/usuarios")) { reportes.push(JSON.parse(init.body)); return new Response("{}", { status: 201 }); }
+    throw new Error(`pedido inesperado: ${url}`);
+  };
+  const cerrar = (iso, pulso) => { mundo.poner(Date.parse(iso)); return cerrarDias(mundo.env, new Date(iso), pulso); };
+
+  test("una conexión en vivo aceptada cuenta a la persona; cada persona es un renglón con la marca de lo que recibió", async () => {
+    mundo = await montar("2026-12-08T15:00:00.000Z");
+    assert.equal(await anota(v("/api/v1/clima/en-vivo", 101)), true);
+    assert.deepEqual(await todas("SELECT fecha, datos FROM uso_personas"), [{ fecha: "2026-12-08", datos: 2 }]);
+    // La misma persona recibe después ECOBICI y el tablero de vuelos, y vuelve a conectarse al clima: sigue siendo un renglón.
+    for (const visita of [v("/api/v1/ecobici/ahora", 200), v("/api/v1/vuelos/en-vivo", 101), v("/api/v1/clima/en-vivo", 101), v("/api/v1/ecobici/serie", 200)]) assert.equal(await anota(visita), true);
+    assert.deepEqual(await todas("SELECT fecha, datos FROM uso_personas"), [{ fecha: "2026-12-08", datos: 7 }]);
+    olvidarMemoria();                                                    // otro proceso, sin memoria de lo anotado: la base no duplica ni pierde marcas
+    await anota(v("/api/v1/clima/en-vivo", 101));
+    assert.deepEqual(await todas("SELECT fecha, datos FROM uso_personas"), [{ fecha: "2026-12-08", datos: 7 }]);
+    // Lo que no es una persona recibiendo un dato en vivo.
+    for (const [que, visita] of [
+      ["una conexión rechazada", v("/api/v1/aeronaves/en-vivo", 403)], ["un pedido sin conexión", v("/api/v1/aeronaves/en-vivo", 426)], ["un 200 en una ruta en vivo", v("/api/v1/aeronaves/en-vivo", 200)],
+      ["un 101 en una ruta que no es en vivo", v("/api/v1/sismos/recientes", 101)], ["lo que cuelga de una ruta en vivo", v("/api/v1/aeronaves/en-vivo/minutos", 101)],
+      ["una página que no es del observatorio", v("/api/v1/aeronaves/en-vivo", 101, { origen: "https://vista-previa.ejemplo.workers.dev" })], ["sin origen", v("/api/v1/aeronaves/en-vivo", 101, { origen: null })],
+      ["un robot verificado", v("/api/v1/aeronaves/en-vivo", 101, { categoria: "Search Engine Crawler" })], ["un asistente", v("/api/v1/aeronaves/en-vivo", 101, { categoria: CATEGORIA_ASISTENTE, navegador: CHATGPT })],
+      ["sin dirección", v("/api/v1/aeronaves/en-vivo", 101, { direccion: null })], ["sin navegador", v("/api/v1/aeronaves/en-vivo", 101, { navegador: null })], ["un envío", v("/api/v1/aeronaves/en-vivo", 101, { metodo: "POST" })],
+    ]) assert.equal(await anota(visita), false, que);
+    assert.deepEqual([await todas("SELECT datos FROM uso_personas"), (await todas("SELECT COUNT(*) AS n FROM uso_asistentes"))[0].n], [[{ datos: 7 }], 0]);
+    // Otra persona, solo aeronaves.
+    await anota(v("/api/v1/aeronaves/en-vivo", 101, { direccion: "198.51.100.20", navegador: SAFARI }));
+    assert.deepEqual((await todas("SELECT datos FROM uso_personas ORDER BY datos")).map((f) => f.datos), [7, 8]);
+    const todo = JSON.stringify([await todas("SELECT * FROM uso_personas"), await todas("SELECT * FROM uso_sales")]);
+    for (const secreto of ["203.0.113.7", "198.51.100.20", "Chrome", "Safari", "Macintosh", "iPhone"]) assert.equal(todo.includes(secreto), false, secreto);
+  });
+
+  test("si un dato tuvo clase ese día: del historial del pulso, cada renglón vale hasta el siguiente", () => {
+    const dia = [new Date("2026-12-08T06:00:00.000Z"), new Date("2026-12-09T06:00:00.000Z")];
+    const tuvo = (...h) => tuvoClase(h.map(([desde, clase]) => ({ desde, clase })), ...dia);
+    assert.equal(tuvo(), false);
+    assert.equal(tuvo(["2026-11-09T00:00:00.000Z", "DPS"]), true);                                              // en clase desde antes y sigue
+    assert.equal(tuvo(["2026-11-09T00:00:00.000Z", "DPM"], ["2026-12-08T05:59:00.000Z", "fuera-de-clase"]), false);   // la perdió un minuto antes de que empezara el día
+    assert.equal(tuvo(["2026-11-09T00:00:00.000Z", "DPM"], ["2026-12-08T06:01:00.000Z", "fuera-de-clase"]), true);    // la tuvo el primer minuto
+    assert.equal(tuvo(["2026-12-01T00:00:00.000Z", "fuera-de-clase"], ["2026-12-09T05:59:00.000Z", "DPMS"]), true);   // la ganó en el último minuto
+    assert.equal(tuvo(["2026-12-01T00:00:00.000Z", "fuera-de-clase"], ["2026-12-09T06:00:00.000Z", "DPM"]), false);   // la ganó al empezar el día siguiente
+    assert.equal(tuvo(["2026-12-01T00:00:00.000Z", "sin-ventana"], ["2026-12-08T12:00:00.000Z", "fuera-de-clase"]), false);
+    assert.equal(tuvo(["2026-12-08T13:00:00.000Z", "fuera-de-clase"], ["2026-12-08T12:00:00.000Z", "DPS"], ["2026-12-01T00:00:00.000Z", "sin-ventana"]), true);   // el orden en que lleguen no importa
+    // Quién cuenta, dadas las combinaciones del día: 12 solo ECOBICI, 2 ECOBICI y clima, 5 solo clima, 1 solo aeronaves.
+    const combinaciones = { 1: 12, 3: 2, 2: 5, 8: 1 };
+    assert.deepEqual([personasCon(combinaciones, 1), personasCon(combinaciones, 2), personasCon(combinaciones, 3), personasCon(combinaciones, 8), personasCon(combinaciones, 4), personasCon(combinaciones, 15), personasCon({}, 15)], [14, 7, 19, 1, 0, 20, 0]);
+  });
+
+  test("al pulso se le reporta a quien recibió un dato que tuvo clase ese día; las huellas se borran al cerrar, antes de preguntar", async () => {
+    mundo = await montar("2026-12-08T03:00:00.000Z");            // 21:00 del 7 de diciembre: el 8 se cuenta entero
+    const reportes = [];
+    await cerrar("2026-12-08T03:07:00.000Z", pulsoDe({}, reportes));
+    // El 8: Ana solo ECOBICI; Beto solo el clima en vivo; Carla los dos; Dani solo las aeronaves en vivo.
+    for (const [direccion, visitas] of [["203.0.113.1", [v("/api/v1/ecobici/ahora", 200)]], ["203.0.113.2", [v("/api/v1/clima/en-vivo", 101)]], ["203.0.113.3", [v("/api/v1/ecobici/ahora", 200), v("/api/v1/clima/en-vivo", 101)]], ["203.0.113.4", [v("/api/v1/aeronaves/en-vivo", 101)]]])
+      for (const visita of visitas) await anota({ ...visita, direccion });
+    assert.equal((await todas("SELECT COUNT(*) AS n FROM uso_personas"))[0].n, 4);
+    // El clima tuvo clase ese día; ECOBICI la había perdido la víspera; a las aeronaves el pulso nunca les ha dado clase.
+    const historiales = { "ecobici-estaciones": [{ desde: "2026-12-01T00:00:00.000Z", clase: "DPM" }, { desde: "2026-12-08T02:00:00.000Z", clase: "fuera-de-clase" }], "clima-entrega": [{ desde: "2026-11-09T00:00:00.000Z", clase: "DPS" }], "aeronaves-entrega": [{ desde: "2026-12-01T00:00:00.000Z", clase: "sin-ventana" }] };
+    // A las 00:03 el día se cierra (las huellas y la sal se borran), pero todavía no se pregunta por la clase ni se reporta.
+    assert.deepEqual(await cerrar("2026-12-09T06:03:00.000Z", pulsoDe(historiales, reportes)), []);
+    assert.deepEqual([(await todas("SELECT COUNT(*) AS n FROM uso_personas"))[0].n, (await todas("SELECT COUNT(*) AS n FROM uso_sales"))[0].n, reportes.length], [0, 0, 0]);
+    assert.deepEqual((await todas("SELECT personas, combinaciones, reportadas, datos FROM uso_dias WHERE fecha = '2026-12-08'")).map((d) => [d.personas, JSON.parse(d.combinaciones), d.reportadas, d.datos]), [[4, { 1: 1, 2: 1, 3: 1, 8: 1 }, null, null]]);
+    // Si el pulso no da un historial, no se reporta a ciegas: el día queda pendiente.
+    const [fallo] = await cerrar("2026-12-09T06:07:00.000Z", pulsoDe({ ...historiales, "clima-entrega": "falla" }, reportes));
+    assert.deepEqual([fallo.fecha, fallo.reportadas, reportes.length], ["2026-12-08", null, 0]);
+    assert.match(fallo.pulso, /^error: el pulso no dio el historial de clima-entrega: 500/);
+    // Con el historial: cuentan Beto y Carla, por el clima. El total del día sigue siendo cuatro.
+    assert.deepEqual(await cerrar("2026-12-09T07:07:00.000Z", pulsoDe(historiales, reportes)), [{ fecha: "2026-12-08", personas: 4, completo: true, pulso: "201", reportadas: 2, datos: ["clima-entrega"] }]);
+    assert.deepEqual(reportes, [{ sistema: "datos-mexico", fecha: "2026-12-08", usuarios_distintos: 2, metodo: METODO, datos: ["clima-entrega"] }]);
+    assert.deepEqual((await todas("SELECT personas, reportadas, datos, respuesta FROM uso_dias WHERE fecha = '2026-12-08'"))[0], { personas: 4, reportadas: 2, datos: '["clima-entrega"]', respuesta: "201" });
+    assert.deepEqual(await cerrar("2026-12-09T08:07:00.000Z", pulsoDe(historiales, reportes)), []);        // ya reportado
+  });
+
+  test("con dos datos en clase cuenta a quien recibió cualquiera de los dos, una vez; sin ninguno en clase, a todos, y lo dice", async () => {
+    for (const [historiales, esperado] of [
+      [{ "ecobici-estaciones": [{ desde: "2026-12-01T00:00:00.000Z", clase: "DPM" }], "clima-entrega": [{ desde: "2026-11-09T00:00:00.000Z", clase: "DPS" }], "aeronaves-entrega": [{ desde: "2026-12-01T00:00:00.000Z", clase: "sin-ventana" }] }, [3, ["ecobici-estaciones", "clima-entrega"]]],
+      [{ "ecobici-estaciones": [{ desde: "2026-12-01T00:00:00.000Z", clase: "fuera-de-clase" }], "clima-entrega": [], "aeronaves-entrega": [{ desde: "2026-12-01T00:00:00.000Z", clase: "sin-ventana" }] }, [4, ["ecobici-estaciones", "clima-entrega", "aeronaves-entrega"]]],
+    ]) {
+      mundo = await montar("2026-12-08T03:00:00.000Z"); olvidarMemoria();
+      const reportes = [];
+      await cerrar("2026-12-08T03:07:00.000Z", pulsoDe({}, reportes));
+      for (const [direccion, visitas] of [["203.0.113.1", [v("/api/v1/ecobici/ahora", 200)]], ["203.0.113.2", [v("/api/v1/clima/en-vivo", 101)]], ["203.0.113.3", [v("/api/v1/ecobici/ahora", 200), v("/api/v1/clima/en-vivo", 101)]], ["203.0.113.4", [v("/api/v1/aeronaves/en-vivo", 101)]]])
+        for (const visita of visitas) await anota({ ...visita, direccion });
+      const [c] = await cerrar("2026-12-09T06:07:00.000Z", pulsoDe(historiales, reportes));
+      assert.deepEqual([c.personas, c.reportadas, c.datos, reportes[0].usuarios_distintos, reportes[0].datos], [4, ...esperado, ...esperado]);
+      mundo.desmontar(); mundo = undefined;
+    }
+  });
+
+  test("un día que cerró o reportó la versión anterior se lee como lo que era: solo ECOBICI", async () => {
+    mundo = await montar("2026-12-10T03:00:00.000Z");
+    const db = mundo.env.DB_PLATAFORMA, reportes = [];
+    await db.prepare("INSERT INTO uso_estado (clave, valor) VALUES ('contando_desde', '2026-12-01T00:00:00.000Z')").run();
+    await db.prepare("INSERT INTO uso_dias (fecha, personas, completo, reportado_en, respuesta) VALUES ('2026-12-07', 6, 1, '2026-12-08T06:07:00.000Z', '201'), ('2026-12-08', 5, 1, NULL, NULL)").run();
+    // Una huella que anotó la versión anterior no dice de qué dato es: queda marcada como ECOBICI, que era lo único que contaba.
+    await db.prepare("INSERT INTO uso_personas (fecha, huella) VALUES ('2026-12-09', 'a')").run();
+    assert.deepEqual(await todas("SELECT datos FROM uso_personas"), [{ datos: 1 }]);
+    const hechos = await cerrar("2026-12-10T06:07:00.000Z", pulsoDe({ "ecobici-estaciones": [{ desde: "2026-12-01T00:00:00.000Z", clase: "DPM" }] }, reportes));
+    assert.deepEqual(hechos.map((c) => [c.fecha, c.personas, c.reportadas, c.datos]), [["2026-12-08", 5, 5, ["ecobici-estaciones"]], ["2026-12-09", 1, 1, ["ecobici-estaciones"]]]);
+    const p = await mundo.api("/api/v1/uso/personas");
+    assert.deepEqual(p.dias.map((d) => [d.fecha, d.personas, d.reportadas, d.datos]), [["2026-12-09", 1, 1, ["ecobici-estaciones"]], ["2026-12-08", 5, 5, ["ecobici-estaciones"]], ["2026-12-07", 6, 6, ["ecobici-estaciones"]]]);
   });
 });

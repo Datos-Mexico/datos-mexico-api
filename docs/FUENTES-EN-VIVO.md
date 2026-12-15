@@ -252,16 +252,16 @@ operador lo documenta y le pone nombre propio a ese agente (`ChatGPT-User`, `Cla
 | Dónde entra | En la API, `contarUso` (`src/uso/medio.ts`) anota después de responder, con la respuesta ya entregada. En el sitio, su propio Worker anota en la misma tabla. |
 | Rutas | `/api/v1/uso/asistentes` (cuántas, por asistente, por sitio y las rutas más leídas) y `/api/v1/uso/asistentes/serie` (hora por hora). Solo publican lo que la cuenta ya incluyó: lo mismo que se reportó al pulso. |
 
-**Personas** (los «usuarios DPM diarios» del protocolo, §7). Personas distintas que, en un día, recibieron un dato en clase.
+**Personas** (los «usuarios DPM diarios» del protocolo, §7). Personas distintas que, en un día, recibieron un dato en clase: por consulta (ECOBICI) o por entrega en vivo (el clima, el tablero de vuelos, las aeronaves).
 
 | | |
 |---|---|
-| A quién cuenta | A quien recibió un dato en clase (hoy, ECOBICI) con respuesta correcta, desde una página del observatorio abierta en un navegador, y que no es un robot verificado. |
+| A quién cuenta | A quien recibió un dato que puede estar en clase, desde una página del observatorio abierta en un navegador, y que no es un robot verificado. ECOBICI cuenta con una respuesta correcta (200). Una entrega en vivo (`/api/v1/clima/en-vivo`, `/api/v1/vuelos/en-vivo`, `/api/v1/aeronaves/en-vivo`) cuenta al aceptar la conexión (101): en ese momento la página recibe lo último que hay. La lista es `DATOS_CONTADOS` (`src/uso/personas.ts`). |
 | Cómo sabe que son distintas | De cada pedido guarda solo una huella que sirve ese día: SHA-256 de la dirección y el navegador con una sal al azar de 32 bytes. La dirección y el navegador no se guardan nunca. En el navegador no se guarda nada. |
-| Qué pasa al cerrar el día | Se cuentan las huellas, y las huellas y la sal se borran. Queda el número. Con la sal borrada, una huella no se puede rehacer; la del día siguiente es otra, así que nadie se puede seguir de un día a otro. |
-| Qué reporta | El número del día al pulso (`POST /dpm/v1/usuarios`), con el método escrito. El día en que se enciende queda a medias y no se reporta. Si el pulso no acepta, el número se guarda y se reintenta hasta siete días. Se revisa una vez por hora, con una sola consulta que casi siempre dice que no hay nada que hacer. |
-| Qué deja fuera | A quien consulta la API con un programa propio y a quien solo recibió el clima en vivo. Una persona con dos navegadores, o que cambia de red, cuenta dos veces; dos personas con la misma red y el mismo navegador pueden contar una. Es un conteo corto, no largo. |
-| Ruta | `/api/v1/uso/personas`: el método y los días contados. La cifra pública la enuncia el pulso, en `/dpm/v1/estado`. |
+| Qué pasa al cerrar el día | Se cuentan las huellas, y las huellas y la sal se borran. Queda el número, y cuántas personas hubo con cada combinación de datos recibidos (`uso_dias.combinaciones`: conteos, no huellas). Con la sal borrada, una huella no se puede rehacer; la del día siguiente es otra, así que nadie se puede seguir de un día a otro. |
+| Qué reporta | Al pulso (`POST /dpm/v1/usuarios`), con el método escrito, a quienes recibieron algún dato que tuvo clase ese día, y por cuáles datos: la clase de cada dato se le pregunta al propio pulso (`/dpm/v1/datos/datos-mexico/<dato>/historial`) seis minutos después de terminar el día, cuando ya quedó escrita. Si ningún dato recibido tuvo clase, reporta a todos los que recibieron algo y el pulso, con su regla, no los suma. Si el pulso no da un historial, no reporta a ciegas: reintenta. El día en que se enciende queda a medias y no se reporta. Si el pulso no acepta, el número se guarda y se reintenta hasta siete días. Se revisa una vez por hora, con una sola consulta que casi siempre dice que no hay nada que hacer. |
+| Qué deja fuera | A quien consulta la API con un programa propio. Una persona con dos navegadores, o que cambia de red, cuenta dos veces; dos personas con la misma red y el mismo navegador pueden contar una. Es un conteo corto, no largo. |
+| Ruta | `/api/v1/uso/personas`: el método y los días contados, cada uno con su total (`personas`), lo que se le dijo al pulso (`reportadas`) y por cuáles datos. La cifra pública la enuncia el pulso, en `/dpm/v1/estado`. |
 
 Probarla: `pruebas/uso.test.mjs`, contra el Worker completo y el pulso de producción en memoria.
 
