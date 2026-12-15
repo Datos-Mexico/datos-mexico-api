@@ -181,6 +181,7 @@ describe("las notas del DOF, leídas cada minuto: guardado, turno, rutas y facto
       [5775534, "2025-12-09", "COMISION NACIONAL DE LOS SALARIOS MINIMOS", TITULO_SM_2026, "resolucion del h consejo de representantes de la comision nacional de los salarios minimos que fija los salarios minimos generales y profesionales que habran de regir a partir del 1 de enero de 2026"],
       [5510379, "2018-01-10", "INSTITUTO NACIONAL DE ESTADISTICA Y GEOGRAFIA", "Índice nacional de precios al consumidor.", "indice nacional de precios al consumidor"],
       [1, "2026-12-10", "SECRETARIA DE HACIENDA Y CREDITO PUBLICO", "Tipo de cambio para solventar obligaciones.", "tipo de cambio para solventar obligaciones"],
+      [5804516, "2016-11-20", "INSTITUTO NACIONAL DE ESTADISTICA Y GEOGRAFIA", "Índice nacional de precios al consumidor.", "indice nacional de precios al consumidor"],
     ]);
     // La consulta encuentra las notas por su índice parcial, sin recorrer el índice del DOF.
     const plan = (await db.prepare(`EXPLAIN QUERY PLAN SELECT codigo FROM dof_notas WHERE ${NOTAS_CON_VALORES} ORDER BY fecha DESC`).all()).results.map((r) => r.detail).join(" | ");
@@ -192,6 +193,7 @@ describe("las notas del DOF, leídas cada minuto: guardado, turno, rutas y facto
       if (c === 5778072) return nota("Unidad de medida y actualización.", p(UMA_2026));
       if (c === 5775534) return nota(TITULO_SM_2026, SM_2026.map(p).join(""));
       if (c === 5510379) return new Response("error", { status: 500 });
+      if (c === 5804516) return Response.json({ messageCode: 200, response: "OK", Nota: { codNota: 5804516, titulo: "Índice nacional de precios al consumidor.", tamanioContenido: 9, existeImagen: "S" } });
       return new Response("no", { status: 404 });
     });
     const r1 = await leerNotasDeValores(mundo.env, new Date(T), { fetchImpl: mundo.interno });
@@ -200,9 +202,9 @@ describe("las notas del DOF, leídas cada minuto: guardado, turno, rutas y facto
     assert.match(r1, /5775534 \(salario-minimo, 2025-12-09\): salario-minimo-general 2026-01-01 315\.04, salario-minimo-zlfn 2026-01-01 440\.87/);
     // El segundo turno sigue con la que falta; la que falla queda para más tarde.
     const r2 = await leerNotasDeValores(mundo.env, new Date(T), { fetchImpl: mundo.interno });
-    assert.match(r2, /^5510379 \(inpc\): SIDOF respondió 500/);
+    assert.match(r2, /^5510379 \(inpc\): SIDOF respondió 500 al pedir la nota 5510379; 5804516 \(inpc, 2016-11-20\): sin valores reconocidos$/);
     assert.equal(await leerNotasDeValores(mundo.env, new Date(T), { fetchImpl: mundo.interno }), "nada");
-    assert.deepEqual(pedidas, [5807262, 5778072, 5775534, 5510379]);
+    assert.deepEqual(pedidas, [5807262, 5778072, 5775534, 5510379, 5804516]);
     // Un turno a la vez.
     await db.prepare("UPDATE indicadores_turno SET hasta = '2026-12-15T15:04:00Z'").run();
     assert.equal(await leerNotasDeValores(mundo.env, new Date(T), { fetchImpl: mundo.interno }), "ocupado");
@@ -217,7 +219,7 @@ describe("las notas del DOF, leídas cada minuto: guardado, turno, rutas y facto
     const hoy = await mundo.api("/api/v1/indicadores");
     assert.deepEqual(hoy.de_sus_notas.map((v) => [v.serie, v.valor]), [["inpc", 148.176], ["inpc-quincenal", 148.242], ["uma-diario", 117.31], ["uma-mensual", 3566.22], ["uma-anual", 42794.64], ["salario-minimo-general", 315.04], ["salario-minimo-zlfn", 440.87]]);
     const cob = await mundo.api("/api/v1/indicadores/cobertura");
-    assert.deepEqual(cob.notas.find((n) => n.clase === "inpc"), { clase: "inpc", leidas: 1, con_valores: 1, sin_valores: 0, con_error: 1 });
+    assert.deepEqual(cob.notas.find((n) => n.clase === "inpc"), { clase: "inpc", leidas: 2, con_valores: 1, sin_valores: 1, con_error: 1 });
   });
 
   test("el factor de actualización del CFF: INPC del mes anterior a cada extremo, el último publicado si falta, nunca menor que 1, al diezmilésimo, y no entre bases distintas", async () => {

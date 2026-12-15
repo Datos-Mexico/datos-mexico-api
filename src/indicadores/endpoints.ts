@@ -181,6 +181,8 @@ export class IndicadorEnFecha extends OpenAPIRoute {
   }
 }
 
+// D1 no acepta patrones de LIKE de más de 50 bytes («LIKE or GLOB pattern too complex»): las frases se buscan con instr().
+
 /** Las tasas de recargos del artículo de la Ley de Ingresos que las fija: «Al 1.38 por ciento mensual…». */
 export function leerTasasDeRecargos(texto: string) {
   const num = (s: string | undefined) => (s ? Number(s.replace(",", ".")) : null);
@@ -202,11 +204,11 @@ export class Recargos extends OpenAPIRoute {
     const db = c.env.DB_PLATAFORMA, b = base(c);
     const anio = Math.trunc(Number(c.req.query("anio") ?? fechaMx(Date.now()).slice(0, 4))) || Number(fechaMx(Date.now()).slice(0, 4));
     const clave = `lif_${anio}`;
-    const arts = await filas<{ articulo: string; etiqueta: string; texto: string; nombre: string }>(db, "SELECT a.articulo, a.etiqueta, a.texto, l.nombre FROM leyes_articulos a JOIN leyes l ON l.clave = a.clave WHERE a.clave = ? AND a.texto LIKE '%prórroga para el pago de créditos fiscales%' AND a.texto LIKE '%recargos%'", [clave]).catch(() => []);
+    const arts = await filas<{ articulo: string; etiqueta: string; texto: string; nombre: string }>(db, "SELECT a.articulo, a.etiqueta, a.texto, l.nombre FROM leyes_articulos a JOIN leyes l ON l.clave = a.clave WHERE a.clave = ? AND instr(a.texto, 'prórroga para el pago de créditos fiscales') > 0 AND instr(a.texto, 'recargos') > 0", [clave]).catch(() => []);
     const a = arts[0];
     if (!a) throw new ErrorHttp(404, `la biblioteca no tiene la Ley de Ingresos de la Federación de ${anio} dividida en artículos; ver /api/v1/leyes/${clave}`);
     const tasas = leerTasasDeRecargos(a.texto);
-    const mora = await fila<{ articulo: string; texto: string }>(db, "SELECT articulo, texto FROM leyes_articulos WHERE clave = 'cff' AND texto LIKE '%meses de mora será la que resulte de incrementar en 50%' LIMIT 1").catch(() => null);
+    const mora = await fila<{ articulo: string; texto: string }>(db, "SELECT articulo, texto FROM leyes_articulos WHERE clave = 'cff' AND instr(texto, 'meses de mora será la que resulte de incrementar en 50%') > 0 LIMIT 1").catch(() => null);
     const parrafo = mora?.texto.split("\n").find((p) => /incrementar en 50/.test(p)) ?? null;
     return {
       anio, ley: { clave, nombre: a.nombre, articulo: a.etiqueta, url: `${b}/api/v1/leyes/${clave}/articulos/${a.articulo}` }, texto: a.texto,

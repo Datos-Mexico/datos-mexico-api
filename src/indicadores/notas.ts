@@ -99,8 +99,10 @@ export async function pedirNota(f: typeof fetch, codigo: number, signal: AbortSi
   const t = await r.text();
   let j: { messageCode?: number; Nota?: { titulo?: string; cadenaContenido?: string } };
   try { j = JSON.parse(t); } catch { j = JSON.parse(t.replace(/[\u0000-\u001f]+/g, " ")); }
-  if (j?.messageCode !== 200 || typeof j.Nota?.cadenaContenido !== "string") throw new Error(`SIDOF no trajo el texto de la nota ${codigo}`);
-  return { titulo: j.Nota.titulo ?? "", html: j.Nota.cadenaContenido, bytes: t.length };
+  if (j?.messageCode !== 200 || !j.Nota) throw new Error(`SIDOF no trajo la nota ${codigo}`);
+  // Hay notas que el DOF publica solo como imagen (las del INPC del día 20, con sus tablas): no traen texto. Se anotan sin
+  // valores, no se reintentan.
+  return { titulo: j.Nota.titulo ?? "", html: typeof j.Nota.cadenaContenido === "string" ? j.Nota.cadenaContenido : "", bytes: t.length };
 }
 
 /** Un turno: hasta tres notas pendientes, de la más reciente a la más antigua. Nunca lanza. */
