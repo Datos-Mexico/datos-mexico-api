@@ -597,6 +597,24 @@ compila.
 **Rutas.** `/api/v1/avisos` (JSON; `ley=lft,cff`, `tipo`, `desde`, `limite`) y `/api/v1/avisos.xml` (canal Atom para cualquier
 lector de RSS). Y `/api/v1/dof/notas.xml`: cualquier búsqueda del DOF como canal Atom (`?q=norma oficial mexicana`).
 
+## Comparar versiones, artículo por artículo
+
+`src/leyes/schema_versiones.sql`, `src/leyes/versiones.ts`, `src/lib/diff.ts`. Cuando la Cámara publica un .doc nuevo de una
+ley y se divide otra vez (`reemplazarArticulos`), antes de borrar los artículos que había se comparan con los nuevos: cada uno
+que cambió (sin contar espacios), que es nuevo o que ya no está queda en `leyes_articulos_versiones` con su texto de antes y de
+después (hasta 400 mil caracteres cada uno), y el paso en `leyes_cambios` con la última reforma de cada versión. Todo en la
+misma transacción que el reemplazo.
+
+La comparación es por párrafos (los iguales se reconocen enteros) y, dentro de cada párrafo cambiado, por palabras
+(subsecuencia común más larga; si es demasiado grande, el párrafo va como reemplazo completo).
+
+Desde el 15 de diciembre de 2026, que es cuando el observatorio guardó la primera versión de cada ley: no hay versiones
+anteriores a esa fecha. Al publicar, ninguna ley había cambiado todavía.
+
+Rutas: `/api/v1/leyes/cambios` (las más recientes de todas), `/api/v1/leyes/{clave}/cambios` y
+`/api/v1/leyes/{clave}/articulos/{articulo}/versiones` (antes, después y lo que cambió). La ficha de un artículo trae
+`versiones`.
+
 ## Producción
 
 Desplegado el 6 de diciembre de 2026 con autorización del CEO: las tablas de `src/fuentes/schema.sql`,
