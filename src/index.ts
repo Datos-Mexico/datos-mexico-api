@@ -71,6 +71,7 @@ import { FocosAhora, FocosSerie } from "./focos/endpoints";
 import { DofCobertura, DofDia, DofEjemplar, DofHoy, DofNotas, DofSerie } from "./dof/endpoints";
 import { rellenarDof } from "./dof/relleno";
 import { custodiarPendientes } from "./dof/custodio";
+import { completarTitulosPlanos } from "./dof/fuente";
 import { LeyDocumento, LeyFicha, LeyTexto, LeyesCobertura, LeyesLista, LeyesReformas } from "./leyes/endpoints";
 import { custodiarLeyes } from "./leyes/custodio";
 import { EcobiciAhora, EcobiciEstacion, EcobiciSerie } from "./ecobici/endpoints";
@@ -658,6 +659,8 @@ export default {
     ctx.waitUntil(rellenarDof(env, ahora).then((r) => { if (r !== "nada") console.log("dof relleno", r); }).catch((e) => console.error("dof relleno", e)));
     // Los ejemplares del día que la lectura del DOF anunció: se bajan aquí, fuera del minuto de la lectura (src/dof/custodio.ts).
     ctx.waitUntil(custodiarPendientes(env, ahora).then((r) => { if (r !== "nada") console.log("dof custodio", r); }).catch((e) => console.error("dof custodio", e)));
+    // Las notas del DOF guardadas antes de la búsqueda sin acentos: su título en plano, de dos mil en dos mil.
+    ctx.waitUntil(completarTitulosPlanos(env.DB_PLATAFORMA).then((n) => { if (n) console.log("dof títulos en plano", n); }));
     // Los textos, las páginas de reformas y los documentos de las leyes que la lectura anotó: de uno en uno, a lo más cuatro
     // por minuto (src/leyes/custodio.ts).
     ctx.waitUntil(custodiarLeyes(env, ahora).then((r) => { if (r !== "nada") console.log("leyes custodio", r); }).catch((e) => console.error("leyes custodio", e)));

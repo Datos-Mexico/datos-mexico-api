@@ -5,7 +5,7 @@
 import assert from "node:assert/strict";
 import { afterEach, describe, test } from "node:test";
 import { montar, API } from "./pulso.mjs";
-import { DOF_BASE, DOF_DIARIO, SIDOF_BASE, archivoEjemplar, fechaMx, interpretarIndice, urlEjemplar, urlNota } from "../src/dof/fuente.ts";
+import { DOF_BASE, DOF_DIARIO, SIDOF_BASE, archivoEjemplar, completarTitulosPlanos, fechaMx, interpretarIndice, urlEjemplar, urlNota } from "../src/dof/fuente.ts";
 import { analizarPdf } from "../src/dof/pdf.ts";
 import { rellenarDof } from "../src/dof/relleno.ts";
 import { custodiarPendientes } from "../src/dof/custodio.ts";
@@ -278,7 +278,17 @@ describe("la fuente completa: índice, ejemplares, latencia, pulso y rutas", () 
     const busqueda = await mundo.api("/api/v1/dof/notas?q=nuevo%20laredo");
     assert.deepEqual([busqueda.total, busqueda.notas.map((n) => n.codigo)], [1, [5807520]]);
     assert.deepEqual((await mundo.api("/api/v1/dof/notas?organo=gobernacion")).notas.map((n) => n.codigo), [5807517]);
-    assert.equal((await mundo.api("/api/v1/dof/notas?q=50%25")).total, 0, "los comodines de LIKE se buscan como texto");
+    assert.equal((await mundo.api("/api/v1/dof/notas?q=%25%25")).total, 0, "una búsqueda hecha solo de signos no encuentra nada");
+    // Sin acentos, sin mayúsculas y palabra por palabra, en cualquier orden.
+    for (const q of ["resolucion", "RESOLUCIÓN", "laredo nuevo", "participación estatal"]) assert.deepEqual((await mundo.api(`/api/v1/dof/notas?q=${encodeURIComponent(q)}`)).notas.map((n) => n.codigo), [5807520], q);
+    assert.equal((await mundo.api("/api/v1/dof/notas?q=laredo%20tijuana")).total, 0, "cada palabra debe aparecer");
+    assert.deepEqual((await mundo.api("/api/v1/dof/notas?organo=Secretar%C3%ADa%20de%20Gobernaci%C3%B3n")).notas.map((n) => n.codigo), [5807517]);
+    // Una nota guardada antes de la columna en plano: se encuentra con su título original y, ya completada, también sin acentos.
+    await mundo.env.DB_PLATAFORMA.prepare("INSERT INTO dof_notas (codigo, fecha, edicion, titulo, visto_en) VALUES (5700001, '2026-08-01', 'MAT', 'Resolución Miscelánea Fiscal para 2026', '2026-08-01T12:00:00Z')").run();
+    assert.equal((await mundo.api("/api/v1/dof/notas?q=miscelanea")).total, 0);
+    assert.deepEqual((await mundo.api("/api/v1/dof/notas?q=2026")).notas.map((n) => n.codigo), [5700001], "mientras, se compara con el título original");
+    assert.deepEqual([await completarTitulosPlanos(mundo.env.DB_PLATAFORMA), await completarTitulosPlanos(mundo.env.DB_PLATAFORMA)], [1, 0]);
+    assert.deepEqual((await mundo.api("/api/v1/dof/notas?q=miscelanea%20fiscal")).notas.map((n) => n.codigo), [5700001]);
 
     const dia = await mundo.api("/api/v1/dof/dia/2026-12-13");
     assert.deepEqual([dia.total, dia.ediciones, dia.leido.primera_lectura], [0, [], null]);

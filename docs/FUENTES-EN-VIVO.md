@@ -446,7 +446,8 @@ ejemplar completo de cada edición, con su firma electrónica.
 | Custodia | Nada se borra: notas y ejemplares son la biblioteca del observatorio. Costo: unas cien notas al día en D1 y de 3 a 20 MB de PDF al día en R2. |
 
 Rutas: `/api/v1/dof/hoy` (la toma), `/api/v1/dof/dia/{fecha}`, `/api/v1/dof/ejemplar/{fecha}/{edicion}` (el PDF tal cual, con
-su huella en la cabecera `x-sha256`), `/api/v1/dof/notas` (búsqueda en títulos, dependencias y fechas, sin cuenta),
+su huella en la cabecera `x-sha256`), `/api/v1/dof/notas` (búsqueda en títulos, dependencias y fechas, sin cuenta; desde el 15 de diciembre de 2026, sin
+distinguir acentos ni mayúsculas y palabra por palabra, con el título guardado también en plano: `src/lib/plano.ts`),
 `/api/v1/dof/serie` y `/api/v1/dof/cobertura` (desde y hasta qué día, cuánto pesa lo guardado, el relleno y lo que falta).
 
 Lectura por partes dentro de workerd, el 15 de diciembre de 2026 (mismo arnés aislado): el matutino del 28 de diciembre de

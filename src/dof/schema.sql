@@ -12,6 +12,7 @@ CREATE TABLE IF NOT EXISTS dof_notas (
   poder TEXT,                        -- primer nivel del índice: PODER EJECUTIVO, PODER JUDICIAL, ORGANISMOS AUTONOMOS, AVISOS…
   organo TEXT,                       -- segundo nivel: la dependencia o el organismo que publica; vacío en avisos
   titulo TEXT NOT NULL,
+  titulo_plano TEXT,                 -- el título sin acentos, sin mayúsculas y sin signos, para buscar (src/lib/plano.ts)
   tipo TEXT,                         -- tipo de nota cuando la fuente lo da (por ejemplo AVISO)
   estado INTEGER,                    -- estado de la nota en la fuente, sin interpretar
   pagina INTEGER,                    -- página del ejemplar completo donde empieza la nota
@@ -20,6 +21,8 @@ CREATE TABLE IF NOT EXISTS dof_notas (
 );
 CREATE INDEX IF NOT EXISTS dof_notas_fecha ON dof_notas (fecha, edicion, orden);
 CREATE INDEX IF NOT EXISTS dof_notas_visto ON dof_notas (visto_en);
+-- Las notas que todavía no tienen su título en plano (las guardadas antes de esa columna): las completa el disparador.
+CREATE INDEX IF NOT EXISTS dof_notas_sin_plano ON dof_notas (codigo) WHERE titulo_plano IS NULL;
 
 -- Cada ejemplar completo que el observatorio tiene en custodia.
 CREATE TABLE IF NOT EXISTS dof_ejemplares (
