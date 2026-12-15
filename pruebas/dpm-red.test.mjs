@@ -70,14 +70,22 @@ describe("la red de cada sistema", () => {
     const { deCsv, deToma, registrosDe } = globalThis.redDeUnSistema;
     // JSON: el arreglo de registros más largo, con su nombre y lo que vale.
     const json = JSON.stringify({ generado: "x", estaciones: [{ nombre: "CE-001 Río Sena", bicis: 7 }, { nombre: "CE-002 Río Guadalquivir", bicis: 0 }], otros: [{ a: 1 }] });
-    assert.deepEqual(deToma(json), [{ nombre: "CE-001 Río Sena", valor: 7, que: "bicis" }, { nombre: "CE-002 Río Guadalquivir", valor: 0, que: "bicis" }]);
+    const sinCampos = (lista) => lista.map(({ campos, ...resto }) => resto);
+    assert.deepEqual(sinCampos(deToma(json)), [{ nombre: "CE-001 Río Sena", valor: 7, que: "bicis" }, { nombre: "CE-002 Río Guadalquivir", valor: 0, que: "bicis" }]);
+    assert.deepEqual(deToma(json)[0].campos, [["nombre", "CE-001 Río Sena"], ["bicis", 7]], "cada registro guarda sus campos sencillos, para decirlos al tocarlo");
     // CSV como el de INDEPAR: fin de línea de Windows, celdas vacías y un texto entre comillas con coma.
     const csv = 'fecha,afore,comision_sobre_saldo_pct,total_cuentas,nota\r\n1997-12-01,banamex,,1368487.0,"uno, dos"\r\n1997-12-01,inbursa,,294633.0,\r\n';
     const filas = deCsv(csv);
     assert.equal(filas.length, 2);
     assert.deepEqual(filas[0], { fecha: "1997-12-01", afore: "banamex", comision_sobre_saldo_pct: "", total_cuentas: 1368487, nota: "uno, dos" });
     const reg = deToma(csv);
-    assert.deepEqual(reg[0], { nombre: "banamex · 1997-12", valor: 1368487, que: "total_cuentas" }, "el registro se nombra por su afore y su mes, y vale su primera cifra");
+    assert.deepEqual(sinCampos(reg)[0], { nombre: "banamex · 1997-12", valor: 1368487, que: "total_cuentas" }, "el registro se nombra por su afore y su mes, y vale su primera cifra");
+    assert.deepEqual(reg[0].campos, [["fecha", "1997-12-01"], ["afore", "banamex"], ["total_cuentas", 1368487], ["nota", "uno, dos"]], "las celdas vacías no se dicen");
+    // Una reparación se nombra con su aparato y su marca, y no enseña su identificador ni sus listas.
+    const rep = deToma(JSON.stringify({ registros: [{ id: "2c65f8b5d5", mes: "2026-09", aparato: "lavadora", marca: "Samsung", sintoma_nombre: "Prende pero no lava / no gira", causas: ["tarjeta"], precio_reparacion: 2200, alcaldia: "Miguel Hidalgo" }] }));
+    assert.equal(rep[0].nombre, "lavadora Samsung · 2026-09");
+    assert.equal(rep[0].valor, 2200);
+    assert.deepEqual(rep[0].campos.map(([k]) => k), ["mes", "aparato", "marca", "sintoma_nombre", "precio_reparacion", "alcaldia"]);
     assert.equal(reg[1].nombre, "inbursa · 1997-12");
     // Lo que no es ni lo uno ni lo otro no inventa registros.
     assert.deepEqual(deToma("<html>no</html>"), []);

@@ -38,7 +38,10 @@
       const kr = ROTULOS.find((k) => typeof r[k] === 'string' && r[k]) ?? Object.keys(r).find((k) => typeof r[k] === 'string' && r[k].length > 1 && r[k].length < 60 && !esFecha(r[k])) ?? Object.keys(r).find((k) => esFecha(r[k]));
       const kf = Object.keys(r).find((k) => k !== kr && esFecha(r[k])); // un registro con fecha la lleva en su nombre: «banamex · 1997-12»
       const kv = VALORES.find((k) => Number.isFinite(r[k])) ?? Object.keys(r).find((k) => Number.isFinite(r[k]) && r[k] > 0 && !/lat|lon|lng|id|_ms|año|anio/i.test(k));
-      return { nombre: kr ? `${String(r[kr])}${kf ? ` · ${String(r[kf]).slice(0, 7)}` : ''}` : '', valor: kv ? Number(r[kv]) : 1, que: kv ?? '' };
+      // Lo que el registro dice de sí mismo, tal como se publica: sus campos sencillos (texto corto o número), hasta doce.
+      const campos = Object.entries(r).filter(([k, v]) => k !== 'id' && ((typeof v === 'string' && v !== '' && v.length <= 80) || Number.isFinite(v))).slice(0, 12);
+      const marca = kr !== 'marca' && typeof r.marca === 'string' && r.marca ? ` ${r.marca}` : ''; // «lavadora Samsung»
+      return { nombre: kr ? `${String(r[kr])}${marca}${kf ? ` · ${String(r[kf]).slice(0, 7)}` : ''}` : '', valor: kv ? Number(r[kv]) : 1, que: kv ?? '', campos };
     });
   }
 
@@ -371,7 +374,7 @@
     if (!h) { ficha.hidden = true; return; }
     const d = h.d;
     ficha.innerHTML = h.p
-      ? `<small>${limpio(d.dato)}</small><b>${h.p.reg ? limpio(h.p.reg.nombre || 'un registro') : `${miles(d.porPunto)} ${d.porPunto === 1 ? 'observación' : 'observaciones'}`}</b><p>${h.p.reg ? (h.p.reg.que ? `${limpio(h.p.reg.que)}: ${miles(h.p.reg.valor)}` : 'registro que la toma publica ahora') : h.p.grupo !== null && d.rotulos[h.p.grupo] ? `del minuto de las ${hora(d.rotulos[h.p.grupo].minuto)}: el pulso le contó ${miles(d.rotulos[h.p.grupo].datos)} en ese minuto` : 'de las que el pulso le contó en la última hora'}</p>`
+      ? `<small>${limpio(d.dato)}</small><b>${h.p.reg ? limpio(h.p.reg.nombre || 'un registro') : `${miles(d.porPunto)} ${d.porPunto === 1 ? 'observación' : 'observaciones'}`}</b><p>${h.p.reg ? (h.p.reg.campos?.length ? 'registro que su toma publica ahora' : h.p.reg.que ? `${limpio(h.p.reg.que)}: ${miles(h.p.reg.valor)}` : 'registro que la toma publica ahora') : h.p.grupo !== null && d.rotulos[h.p.grupo] ? `del minuto de las ${hora(d.rotulos[h.p.grupo].minuto)}: el pulso le contó ${miles(d.rotulos[h.p.grupo].datos)} en ese minuto` : 'de las que el pulso le contó en la última hora'}</p>${h.p.reg?.campos?.length ? `<dl>${h.p.reg.campos.map(([k, v]) => `<dt>${limpio(k.replace(/_/g, ' '))}</dt><dd>${typeof v === 'number' ? (Number.isInteger(v) ? miles(v) : v.toLocaleString('es-MX', { maximumFractionDigits: 2 })) : limpio(v)}</dd>`).join('')}</dl>` : ''}`
       : `<small>${limpio(CLASE[d.clase] ?? d.clase)}</small><b>${limpio(d.nombre)}</b><p>${limpio(d.fuente)}</p><dl><dt>Reloj de la fuente</dt><dd>${d.relojes_txt[0]}</dd><dt>Peor espera en la hora medida</dt><dd>${d.relojes_txt[1]}</dd><dt>Su cara pública</dt><dd>${limpio(d.relojes_txt[2])}</dd><dt>Hora medida</dt><dd>${sostenida(d) ? `hasta ${cuando(d.ventana.hasta)}; después nadie lo recibió` : d.ventana ? 'la última' : 'ninguna'}</dd><dt>En la última hora</dt><dd>${d.enLaHora ? `${miles(d.enLaHora)} datos` : 'sin datos'}</dd><dt>Sus puntos</dt><dd>${!d.puntos?.length ? 'ninguno' : d.conToma ? (d.porPunto === 1 ? 'un registro de su toma' : `${d.porPunto} registros de su toma`) : d.porMinuto ? `${d.porPunto === 1 ? 'una observación' : `${d.porPunto} observaciones`}, por minuto` : (d.porPunto === 1 ? 'una observación de la hora' : `${d.porPunto} observaciones de la hora`)}</dd><dt>En el último minuto contado</dt><dd>${miles(d.enElMinuto)}${d.porLuz > 1 ? ` (una luz por cada ${d.porLuz})` : ''}</dd></dl>`;
     ficha.hidden = false;
     const fw = ficha.offsetWidth, fh = ficha.offsetHeight;
