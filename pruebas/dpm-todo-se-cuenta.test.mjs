@@ -61,7 +61,7 @@ describe("la cadencia en palabras (0.12.0 §1)", () => {
     assert.deepEqual([dice(1), dice(500), dice(1000), dice(1165), dice(23_419), dice(60_000), dice(61_000), dice(90_000), dice(119_000)], ["cada milisegundo", "cada 500 milisegundos", "cada segundo", "cada 1.2 segundos", "cada 23 segundos", "cada 60 segundos", "cada 61 segundos", "cada 90 segundos", "cada 119 segundos"]);
     assert.deepEqual([dice(120_000), dice(300_593), dice(898_920), dice(3_600_000), dice(41_714_722), dice(86_400_000), dice(7 * 86_400_000)], ["cada 2 minutos", "cada 5 minutos", "cada 15 minutos", "cada hora", "cada 12 horas", "cada día", "cada 7 días"]);
     assert.deepEqual([dice(368, "entrega"), dice(7_166, "entrega"), dice(82_998_000, "entrega")], ["llega en 368 milisegundos", "llega en 7.2 segundos", "llega en 23 horas"]);
-    assert.equal(dice(15_000, "consulta", true), "cada 15 segundos, mientras alguien lo consulta");
+    assert.equal(dice(15_000, "consulta", true), "cada 15 segundos, mientras está en uso");
   });
 });
 
@@ -159,7 +159,7 @@ describe("la consulta a demanda (0.12.0 §6): lo que funciona cuenta, lo mire al
     assert.equal(d.a_demanda, true);
     assert.equal(d.clase, "DPM");
     assert.equal(d.motivo, null);
-    assert.equal(d.cadencia.texto, "cada 15 segundos, mientras alguien lo consulta");
+    assert.equal(d.cadencia.texto, "cada 15 segundos, mientras está en uso");
     assert.equal(d.al_dia, null, "una fuente por evento no tiene periodo con el cual medirse: de ella no se dice «al día»");
     assert.equal(d.ventana.vigente, false, "la clase viene de su hora más reciente con una racha medida");
     assert.equal(d.ventana.hasta, t(inicio + 10 * MINUTO));
@@ -182,7 +182,7 @@ describe("la consulta a demanda (0.12.0 §6): lo que funciona cuenta, lo mire al
     const lenta = Math.floor(mundo.ahora() / MINUTO) * MINUTO;
     await correr(10, (m) => [m === lenta ? una("ofertas", m, 5) : m === lenta + MINUTO ? una("ofertas", m, 35) : null]);
     const d = await leerDato("ofertas");
-    assert.deepEqual([d.clase, d.motivo, d.cadencia.texto], ["fuera-de-clase", "refresco", "cada 90 segundos, mientras alguien lo consulta"]);
+    assert.deepEqual([d.clase, d.motivo, d.cadencia.texto], ["fuera-de-clase", "refresco", "cada 90 segundos, mientras está en uso"]);
     // Pasa la hora de esa racha y vuelve una buena: recupera la clase.
     await correr(70);
     const buena = Math.floor(mundo.ahora() / MINUTO) * MINUTO;
