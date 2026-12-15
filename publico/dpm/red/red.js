@@ -55,8 +55,44 @@
     return lineas.slice(1).map((l) => { const v = celdas(l), o = {}; cab.forEach((c, i) => { const x = (v[i] ?? '').trim(); o[c] = x !== '' && /^-?\d+(\.\d+)?$/.test(x) ? Number(x) : x; }); return o; });
   }
   const deToma = (texto) => { if (!texto) return []; const t = texto.trimStart(); if (t[0] === '{' || t[0] === '[') { try { return registrosDe(JSON.parse(t)); } catch { return []; } } const filas = deCsv(texto); return filas ? registrosDe(filas) : []; };
+  // ——— lo que el sistema enseña en vivo: una cifra de su toma pública, aquí mismo, y el enlace para verla completa.
+  // Cada sistema dice cómo se lee su toma (`lee`) y cómo se enseña en un instante (`pinta`). Entre una lectura y otra
+  // solo avanza lo que la misma toma permite calcular: un saldo con su ritmo por segundo, la posición de un set con su
+  // reloj común, la edad de una lectura. Sin página (en las pruebas) estas cuentas se entregan tal cual.
+  const enMiles = (n) => Math.round(n).toLocaleString('es-MX');
+  const pesos = (n, d) => '$' + n.toLocaleString('es-MX', { minimumFractionDigits: d, maximumFractionDigits: d });
+  const hace = (ms) => { const seg = Math.max(0, Math.round(ms / 1000)); return seg < 90 ? `hace ${seg} s` : `hace ${Math.round(seg / 60)} min`; };
+  const dosCifras = (n) => String(n).padStart(2, '0');
+  const dinero = (decimales, de) => ({
+    lee: (j) => { const v = de(j); return Number.isFinite(v.valor) && Number.isFinite(v.porSegundo) && v.instante ? { ...v, ms: Date.parse(v.instante) } : null; },
+    pinta: (v, ahora) => {
+      const [ent, dec] = (v.valor + v.porSegundo * (ahora - v.ms) / 1000).toLocaleString('es-MX', { minimumFractionDigits: decimales, maximumFractionDigits: decimales }).split('.');
+      return { cifra: `$${ent}`, resto: `.${dec}`, nota: `crece ${pesos(v.porSegundo, decimales)} cada segundo` };
+    },
+  });
+  const EN_VIVO = {
+    indepar: { toma: 'https://retiro-en-vivo.indeparmx.org/v1/toma/retiro-en-vivo', pagina: 'https://indeparmx.org/retiro-en-vivo', rotulo: 'En vivo · saldo de la cuenta individual de un trabajador tipo', ir: 'Ver el retiro en vivo',
+      ...dinero(4, (j) => ({ valor: j.saldo, porSegundo: j.por_segundo?.total, instante: j.instante })) },
+    'flujo-actuarial': { toma: 'https://flujo.valuacionactuarial.mx/v1/toma/pasivo-en-vivo', pagina: 'https://flujo.valuacionactuarial.mx/', rotulo: 'En vivo · pasivo laboral de una plantilla anónima', ir: 'Ver el flujo actuarial',
+      ...dinero(2, (j) => ({ valor: j.pasivo?.obd, porSegundo: j.pasivo?.por_segundo, instante: j.s })) },
+    // El set se repite sin parar con un reloj común: su posición es (ahora − inicio) módulo su duración, con la hora
+    // del receptor (por eso se guarda el desfase entre su hora y la de quien mira).
+    'bpm-stream': { toma: 'https://latidos.bpm-stream.com/v1/toma/emision', pagina: 'https://bpm-stream.com', rotulo: 'En vivo · lo que suena ahora', ir: 'Abrir BPM Stream',
+      lee: (j, leido) => { const c = j.canales?.[0]; return c && Number.isFinite(c.inicio_ms) && c.duracion_ms > 0 && Number.isFinite(j.ahora_ms) ? { titulo: c.titulo, frase: c.frase, inicio: c.inicio_ms, largo: c.duracion_ms, desfase: j.ahora_ms - leido } : null; },
+      pinta: (v, ahora) => {
+        const seg = Math.floor(((((ahora + v.desfase - v.inicio) % v.largo) + v.largo) % v.largo) / 1000);
+        return { cifra: `${Math.floor(seg / 3600)}:${dosCifras(Math.floor(seg / 60) % 60)}`, resto: `:${dosCifras(seg % 60)}`, nota: [v.titulo, v.frase].filter(Boolean).join(' · ') };
+      } },
+    'datos-mexico': { toma: 'https://api.datosmexico.org/api/v1/ecobici/ahora', pagina: 'https://datosmexico.org/ecobici', rotulo: 'En vivo · bicicletas de ECOBICI disponibles ahora', ir: 'Ver ECOBICI en vivo',
+      lee: (j) => (Number.isFinite(j.totales?.bicis) ? { bicis: j.totales.bicis, estaciones: j.totales.en_servicio, abierto: j.servicio?.abierto !== false, ms: Date.parse(j.lectura?.actualizado_en) } : null),
+      pinta: (v, ahora) => ({ cifra: enMiles(v.bicis), nota: (v.abierto && Number.isFinite(v.estaciones) ? `en ${enMiles(v.estaciones)} cicloestaciones` : 'cicloestaciones cerradas a esta hora') + (Number.isFinite(v.ms) ? ` · leído ${hace(ahora - v.ms)}` : '') }) },
+    networkalert: { toma: 'https://networkalert.dev/api/v1/platforms', pagina: 'https://networkalert.dev', rotulo: 'En vivo · plataformas de internet que vigila', ir: 'Abrir Network Alert',
+      lee: (j) => (Array.isArray(j.platforms) && j.platforms.length ? { total: j.platforms.length, bien: j.platforms.filter((x) => x.indicator === 'none').length, ms: Date.parse(j.generated_at) } : null),
+      pinta: (v, ahora) => ({ cifra: String(v.bien), resto: ` de ${v.total}`, nota: 'operan con normalidad' + (Number.isFinite(v.ms) ? ` · revisado ${hace(ahora - v.ms)}` : '') }) },
+  };
+
   // Sin página (en las pruebas) solo se entregan estas cuentas: cómo se entiende lo que publica una toma.
-  if (typeof document === 'undefined') { globalThis.redDeUnSistema = { deCsv, registrosDe, deToma }; return; }
+  if (typeof document === 'undefined') { globalThis.redDeUnSistema = { deCsv, registrosDe, deToma, EN_VIVO }; return; }
 
   const q = new URLSearchParams(location.search), enRuta = location.pathname.match(/\/dpm\/red\/([a-z0-9-]+)\/?$/)?.[1] ?? null;
   const id = q.get('sistema') || enRuta || 'bpm-stream', tinta = TINTA[id] || '#0f766e';
@@ -325,15 +361,7 @@
   // ——— los dibujos de la leyenda, los mismos en la hoja y en las fichas
   const DIBUJO = {"firme": "<svg class=\"g\" viewBox=\"0 0 22 12\" aria-hidden=\"true\"><circle cx=\"11\" cy=\"6\" r=\"4.2\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.6\"/></svg>", "doble": "<svg class=\"g\" viewBox=\"0 0 22 12\" aria-hidden=\"true\"><circle cx=\"11\" cy=\"6\" r=\"5\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.2\"/><circle cx=\"11\" cy=\"6\" r=\"2.6\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.2\"/></svg>", "fuera": "<svg class=\"g\" viewBox=\"0 0 22 12\" aria-hidden=\"true\"><circle cx=\"11\" cy=\"6\" r=\"4.2\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.6\" stroke-dasharray=\"1.2 2.4\" stroke-linecap=\"round\"/></svg>", "partido": "<svg class=\"g\" viewBox=\"0 0 22 12\" aria-hidden=\"true\"><circle cx=\"11\" cy=\"6\" r=\"4.2\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.6\" stroke-dasharray=\"5 3.8\"/></svg>"};
 
-  // ——— lo que el sistema muestra en vivo en su propia página: la cifra, aquí mismo, y el enlace para verla completa.
-  // La cifra sale de la toma pública del dato y avanza entre una lectura y otra con el ritmo por segundo que la misma toma declara.
-  const pesos = (n, d) => '$' + n.toLocaleString('es-MX', { minimumFractionDigits: d, maximumFractionDigits: d });
-  const EN_VIVO = {
-    indepar: { toma: 'https://retiro-en-vivo.indeparmx.org/v1/toma/retiro-en-vivo', pagina: 'https://indeparmx.org/retiro-en-vivo', rotulo: 'En vivo · saldo de la cuenta individual de un trabajador tipo', ir: 'Ver el retiro en vivo', decimales: 4,
-      lee: (j) => ({ valor: j.saldo, porSegundo: j.por_segundo?.total, instante: j.instante }) },
-    'flujo-actuarial': { toma: 'https://flujo.valuacionactuarial.mx/v1/toma/pasivo-en-vivo', pagina: 'https://flujo.valuacionactuarial.mx/', rotulo: 'En vivo · pasivo laboral de una plantilla anónima', ir: 'Ver el flujo actuarial', decimales: 2,
-      lee: (j) => ({ valor: j.pasivo?.obd, porSegundo: j.pasivo?.por_segundo, instante: j.s }) },
-  };
+  // ——— la tarjeta en vivo: lee la toma una vez por minuto y se vuelve a pintar cuatro veces por segundo.
   let vivo = null, vivoArmado = false;
   function enVivo() {
     const cfg = EN_VIVO[id], caja = document.getElementById('envivo');
@@ -342,17 +370,20 @@
     caja.href = cfg.pagina;
     document.getElementById('ev-rotulo').textContent = cfg.rotulo;
     document.getElementById('ev-ir').textContent = `${cfg.ir} →`;
+    const cifra = document.getElementById('ev-cifra'), nota = document.getElementById('ev-nota');
     const leer = async () => {
       try {
-        const v = cfg.lee(await (await fetch(cfg.toma, { cache: 'no-store' })).json());
-        if (Number.isFinite(v.valor) && Number.isFinite(v.porSegundo) && v.instante) { vivo = { ...v, ms: Date.parse(v.instante) }; caja.hidden = false; }
+        const v = cfg.lee(await (await fetch(cfg.toma, { cache: 'no-store' })).json(), Date.now());
+        if (v) { vivo = v; caja.hidden = false; }
       } catch { /* sin toma, la tarjeta no se enseña */ }
     };
     const pintar = () => {
       if (!vivo) return;
-      const ahora = vivo.valor + vivo.porSegundo * (Date.now() - vivo.ms) / 1000, [ent, dec] = ahora.toLocaleString('es-MX', { minimumFractionDigits: cfg.decimales, maximumFractionDigits: cfg.decimales }).split('.');
-      document.getElementById('ev-cifra').innerHTML = `$${ent}<u>.${dec}</u>`;
-      document.getElementById('ev-nota').textContent = `crece ${pesos(vivo.porSegundo, cfg.decimales)} cada segundo`;
+      const p = cfg.pinta(vivo, Date.now());
+      // Como texto, nunca como HTML: el título de un set llega de fuera.
+      cifra.textContent = p.cifra;
+      if (p.resto) { const u = document.createElement('u'); u.textContent = p.resto; cifra.appendChild(u); }
+      nota.textContent = p.nota;
     };
     leer().then(pintar);
     setInterval(leer, 60_000);

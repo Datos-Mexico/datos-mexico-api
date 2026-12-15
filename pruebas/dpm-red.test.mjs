@@ -98,4 +98,43 @@ describe("la red de cada sistema", () => {
     assert.match(programa, /api\.datosmexico\.org\/dpm\/v1/);
     for (const ruta of ["/sistemas/", "/serie", "/estado"]) assert.ok(programa.includes(`\${PULSO}${ruta}`), `falta ${ruta}`);
   });
+
+  test("la tarjeta en vivo de cada sistema sale de su toma pública, y entre lecturas solo avanza lo que la toma permite", async () => {
+    await import("../publico/dpm/red/red.js");
+    const { EN_VIVO } = globalThis.redDeUnSistema;
+    assert.deepEqual(Object.keys(EN_VIVO).sort(), ["bpm-stream", "datos-mexico", "flujo-actuarial", "indepar", "networkalert"]);
+    for (const c of Object.values(EN_VIVO)) { assert.match(c.toma, /^https:\/\//); assert.match(c.pagina, /^https:\/\//); assert.ok(c.rotulo.startsWith("En vivo · ") && c.ir); }
+    const T = Date.parse("2026-12-15T22:30:00.000Z");
+
+    // Un saldo con su ritmo por segundo: diez segundos después vale lo leído más diez veces su ritmo.
+    const saldo = EN_VIVO.indepar.lee({ saldo: 171225.5, por_segundo: { total: 0.0007 }, instante: "2026-12-15T22:30:00.000Z" });
+    assert.deepEqual(EN_VIVO.indepar.pinta(saldo, T + 10_000), { cifra: "$171,225", resto: ".5070", nota: "crece $0.0007 cada segundo" });
+    assert.equal(EN_VIVO.indepar.lee({ saldo: 1 }), null, "sin ritmo o sin instante no hay tarjeta");
+    const pasivo = EN_VIVO["flujo-actuarial"].lee({ pasivo: { obd: 563106594.97, por_segundo: 2.05 }, s: "2026-12-15T22:30:00.000Z" });
+    assert.deepEqual(EN_VIVO["flujo-actuarial"].pinta(pasivo, T + 1000), { cifra: "$563,106,597", resto: ".02", nota: "crece $2.05 cada segundo" });
+
+    // Un set que se repite con un reloj común: su posición es (ahora − inicio) módulo su duración, con la hora del receptor.
+    const toma = { ahora_ms: T + 4000, canales: [{ titulo: "Un set <b>de prueba</b>", frase: "Once pulsos latiendo en vivo al mismo ritmo", inicio_ms: T - 3 * 7_279_830 - 1_018_000, duracion_ms: 7_279_830 }, { titulo: "otro" }] };
+    const set = EN_VIVO["bpm-stream"].lee(toma, T); // el reloj de quien mira va cuatro segundos atrás
+    assert.equal(set.desfase, 4000);
+    assert.deepEqual(EN_VIVO["bpm-stream"].pinta(set, T), { cifra: "0:17", resto: ":02", nota: "Un set <b>de prueba</b> · Once pulsos latiendo en vivo al mismo ritmo" });
+    assert.equal(EN_VIVO["bpm-stream"].pinta(set, T + 1000).resto, ":03");
+    assert.deepEqual([EN_VIVO["bpm-stream"].pinta(set, T + (7_279_830 - 1_022_000)).cifra, EN_VIVO["bpm-stream"].pinta(set, T + (7_279_830 - 1_022_000)).resto], ["0:00", ":00"], "al terminar el set vuelve a empezar");
+    assert.equal(EN_VIVO["bpm-stream"].lee({ ahora_ms: T, canales: [] }, T), null);
+
+    // Una lectura con su hora: la cifra no se mueve entre lecturas; solo se dice hace cuánto se leyó.
+    const bicis = EN_VIVO["datos-mexico"].lee({ totales: { bicis: 5124, en_servicio: 661 }, servicio: { abierto: true }, lectura: { actualizado_en: "2026-12-15T22:29:51.000Z" } });
+    assert.deepEqual(EN_VIVO["datos-mexico"].pinta(bicis, T), { cifra: "5,124", nota: "en 661 cicloestaciones · leído hace 9 s" });
+    const denoche = EN_VIVO["datos-mexico"].lee({ totales: { bicis: 6900, en_servicio: 0 }, servicio: { abierto: false }, lectura: { actualizado_en: "2026-12-15T22:25:00.000Z" } });
+    assert.equal(EN_VIVO["datos-mexico"].pinta(denoche, T).nota, "cicloestaciones cerradas a esta hora · leído hace 5 min");
+    assert.equal(EN_VIVO["datos-mexico"].lee({ totales: {} }), null);
+
+    const plataformas = EN_VIVO.networkalert.lee({ generated_at: "2026-12-15T22:20:00.000Z", platforms: [{ indicator: "none" }, { indicator: "none" }, { indicator: "minor" }] });
+    assert.deepEqual(EN_VIVO.networkalert.pinta(plataformas, T), { cifra: "2", resto: " de 3", nota: "operan con normalidad · revisado hace 10 min" });
+    assert.equal(EN_VIVO.networkalert.lee({ platforms: [] }), null);
+
+    // Lo que llega de fuera se escribe como texto, nunca como HTML.
+    const programa = readFileSync(new URL("../publico/dpm/red/red.js", import.meta.url), "utf8");
+    assert.equal(/ev-cifra'\)\.innerHTML|cifra\.innerHTML|nota\.innerHTML/.test(programa), false);
+  });
 });
