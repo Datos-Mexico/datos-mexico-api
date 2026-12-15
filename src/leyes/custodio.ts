@@ -5,9 +5,9 @@
 //   1. articulos: el .doc del texto vigente, que se divide en artículos (src/leyes/textos.ts);
 //   2. documento: cada PDF de la historia (un decreto, una fe de erratas, una sentencia), que se guarda tal cual.
 //
-// El ritmo. Corre cada minuto desde el disparador y hace a lo más cuatro cosas por turno: el servidor de la Cámara recibe,
-// cuando mucho, cuatro pedidos por minuto del custodio. La primera carga (321 textos, 324 páginas y unos 5,000 documentos)
-// toma así cerca de un día. Si algo falla se reintenta con pausa (2, 4, 8… hasta 60 minutos); tras seis intentos pasa a
+// El ritmo. Corre cada minuto desde el disparador y hace a lo más diez cosas por turno, una a la vez y ninguna nueva pasados
+// 40 segundos: el servidor de la Cámara recibe, cuando mucho, diez pedidos por minuto del custodio. (Hasta el 15 de diciembre
+// de 2026 eran cuatro; la Cámara entrega rápido: 4 MB en un segundo.) Si algo falla se reintenta con pausa (2, 4, 8… hasta 60 minutos); tras seis intentos pasa a
 // `leyes_faltantes` y se sigue con lo demás.
 import type { Env } from "../index";
 import { fila, filas } from "../lib/db";
@@ -19,7 +19,7 @@ import { guardarArticulos } from "./textos";
 
 const PLAZO_MS = 5 * 60_000;     // un pendiente tomado queda apartado este tiempo
 const TURNO_MS = 40_000;         // no se empieza otro pendiente pasado este tiempo del turno
-const POR_TURNO = 4;
+const POR_TURNO = 10;
 const INTENTOS = 6;
 const mensaje = (x: unknown) => String(x instanceof Error ? x.message : x).slice(0, 200);
 
