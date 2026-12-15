@@ -15,7 +15,7 @@ async function abrir() {
   mundo.externo(CARA, async (url) => {
     const dato = url.slice(CARA.length), ahora = Date.now(), lista = reportado.get(dato) ?? [];
     const ultimo = lista.reduce((m, r) => Math.max(m, Date.parse(r.ultimo)), 0);
-    const enLaHora = lista.filter((r) => Date.parse(r.minuto) >= ahora - 60 * MINUTO).reduce((s, r) => s + (r.entregas ?? 0), 0);
+    const enLaHora = lista.filter((r) => Date.parse(r.minuto) >= ahora - 60 * MINUTO).reduce((s, r) => s + (r.entregas ? r.entregas : r.refrescos ?? 0), 0);
     return new Response(JSON.stringify({ ultimo_refresco: ultimo ? new Date(ultimo).toISOString() : null, refrescos_ultima_hora: enLaHora }), { headers: { "content-type": "application/json" } });
   });
 }
@@ -50,7 +50,7 @@ describe("el cálculo como fuente (0.9.0 §4)", () => {
     assert.equal(d.ritmo.por_segundo, 1);
     assert.equal(d.comprobacion.ultima?.resultado, "coincide");
     const e = await mundo.leer("/estado");
-    assert.equal(e.protocolo.version, "0.9.0");
+    assert.equal(e.protocolo.version, "0.10.0");
     assert.equal(e.caudal.refresco.observaciones, antes, "calcular no es medir: el caudal no se mueve");
   });
 
@@ -62,6 +62,23 @@ describe("el cálculo como fuente (0.9.0 §4)", () => {
     const d = await mundo.leer(`/datos/${SISTEMA}/pasivo`);
     assert.equal(d.clase, "DPS");
     assert.equal(d.ventana.vigente, false);
+  });
+});
+
+// 0.10.0: un cálculo que el sistema hace por su cuenta va por la vía de consulta; su clase sale del peor intervalo entre
+// cálculos y no de que alguien lo mire.
+describe("un cálculo por su cuenta (0.10.0 §4)", () => {
+  const porConsulta = () => mundo.interno(`${PULSO}/datos/${SISTEMA}/pasivo-reloj`, { method: "PUT", headers: cab, body: JSON.stringify({ nombre: "Pasivo calculado cada medio segundo", fuente: "el propio sistema: un cálculo", fuente_tipo: "evento", latencia_fuente_ms: 0, via: "consulta", modo: "custodiado", ultima_verificacion: INICIO, url_comprobacion: `${CARA}pasivo-reloj` }) });
+  const minutoPropio = (m) => ({ dato: "pasivo-reloj", minuto: new Date(m).toISOString(), refrescos: 120, primero: new Date(m + 3).toISOString(), ultimo: new Date(m + 59_504).toISOString(), intervalo_max_ms: 509, observaciones: 0, eventos: 120, latencia_fuente_max_ms: 4 });
+  test("sin nadie mirando, cada medio segundo es DPS y no mueve el caudal", async () => {
+    await abrir();
+    assert.equal((await porConsulta()).status, 200);
+    const antes = (await mundo.leer("/estado")).caudal.refresco.observaciones;
+    await correr(70, (m) => [minutoPropio(m)]);
+    const d = await mundo.leer(`/datos/${SISTEMA}/pasivo-reloj`);
+    assert.equal(d.clase, "DPS");
+    assert.equal(d.ritmo.por_segundo, 2);
+    assert.equal((await mundo.leer("/estado")).caudal.refresco.observaciones, antes);
   });
 });
 
