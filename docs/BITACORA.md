@@ -3691,3 +3691,21 @@ los primeros tres minutos, sin reintentos). El texto de la Ley de Uniones de Cr�
 SHA-256 que el PDF de la Cámara (`3db723c0…`). Si el 522 se repite, se verá aquí: `/api/v1/leyes/cobertura` y el registro
 de lecturas.
 
+
+## 2026-12-15 — Las leyes, artículo por artículo (construido, sin publicar)
+
+Pedido de David: «dale, arranca con la 1 y luego la 2» (la 2: buscar dentro de las leyes, artículo por artículo).
+
+**Qué es.** Del .doc que la Cámara publica junto al PDF de cada ley, el texto vigente dividido en artículos, con las notas de
+reforma de la Cámara leídas: qué reformó, adicionó o derogó cada decreto, por fecha del DOF. Rutas nuevas: los artículos de una
+ley, cada artículo con sus reformas y su DOF, y el buscador en todas las leyes (FTS5, sin acentos). La ficha de cada ley dice,
+de cada entrada de su historia, qué artículos tocó. Detalle en `docs/FUENTES-EN-VIVO.md`, «Artículo por artículo».
+
+**Comprobado** con los .doc reales de las 321 leyes: ninguna falla de lectura, ninguna ley sin artículos, ningún número
+repetido; 42,935 artículos y 49,553 notas de reforma; un solo hueco, que es de la propia ley (LFDA, artículo 135).
+Pruebas: `pruebas/leyes-articulos.test.mjs` (11, con un .doc de mentira hecho en la prueba y la Ley Federal del Mar real) y una
+de punta a punta en `pruebas/leyes.test.mjs`. Juego completo: 395 de 395.
+
+**Para publicar** (solo con el sí de David): `src/leyes/schema_articulos.sql` en `datosmexico-api-plataforma`, fusionar y
+`npm run deploy`. Las leyes ya guardadas se dividen solas, veinte anotadas por lectura y a lo más cuatro cosas por minuto.
+
