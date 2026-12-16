@@ -6,7 +6,7 @@ import { montar } from "./pulso.mjs";
 import { docxDeMentira } from "./docx.mjs";
 import { textoDeDocx, textoDeDocumentXml } from "../src/leyes/docx.ts";
 import { FIN_DE_CELDA } from "../src/leyes/word.ts";
-import { claveDeLey, leerListaCdmx, leerListaNuevoLeon } from "../src/estatales/estados.ts";
+import { claveDeLey, leerListaCdmx, leerListaJalisco, leerListaNuevoLeon } from "../src/estatales/estados.ts";
 import { textoDePdf } from "../src/rmf/textos.ts";
 import { pdfDeMentira, pagina } from "./pdf.mjs";
 import { dividirEnArticulos } from "../src/leyes/articulos.ts";
@@ -57,6 +57,25 @@ describe("la Ciudad de México: lista del Congreso y PDF con encabezados repetid
     assert.deepEqual(parrafos, [1, 2, 3, 4].map((n) => `Artículo ${n}.- Texto del artículo ${n}, que sigue en el renglón de abajo hasta cerrar.`));
     assert.ok(!parrafos.some((p) => /I N S T I T U T O|L E Y D E C U L|^\d$/.test(p)));
     assert.deepEqual(dividirEnArticulos(parrafos.join("\n")).articulos.map((a) => a.clave), ["1", "2", "3", "4"]);
+  });
+});
+
+describe("Jalisco y las claves de nombres largos", () => {
+  test("la lista de Jalisco: secciones, Word y PDF con acentos en la ruta, fecha dd/mm/aaaa", () => {
+    const B = "https://congresoweb.congresojal.gob.mx/BibliotecaVirtual/busquedasleyes/Listado'2.cfm";
+    const html = `<thead><tr><td colspan="6"><a name="C\u00f3digos" id="C\u00f3digos"></a><strong>C\u00f3digos</strong></td></tr></thead><tbody><tr> <td class="leyreg" align="left">C\u00f3digo Civil del Estado de Jalisco</td> <td> <a href="../legislacion/C\u00f3digos/C\u00f3digo Civil del Estado de Jalisco-101226.doc" target="_blank">W</a> </td> <td> <a href="../legislacion/C\u00f3digos/Documentos_PDF-C\u00f3digos/C\u00f3digo Civil del Estado de Jalisco-101226.pdf">P</a> </td> <td>H</td> <td></td> <td>29/10/2026</td> <td>D</td> </tr>
+      <tr> <td class="leyreg" align="left">***</td> <td></td></tr></tbody>
+      <thead><tr><td><a name="Constituci\u00f3n" id="Constituci\u00f3n"></a><strong>Constituci\u00f3n</strong></td></tr></thead><tbody><tr> <td class="leyreg">Constituci\u00f3n Pol\u00edtica del Estado de Jalisco</td> <td><a href="../legislacion/Constituci\u00f3n/Constituci\u00f3n-041226.doc">W</a></td> <td></td> <td></td> <td></td> <td>04/12/2026</td> <td></td> </tr></tbody>`;
+    const l = leerListaJalisco(html, B);
+    assert.deepEqual(l.map((x) => [x.nombre, x.tipo, x.ultima_reforma]), [["Código Civil del Estado de Jalisco", "codigo", "2026-10-29"], ["Constitución Política del Estado de Jalisco", "constitucion", "2026-12-04"]]);
+    assert.equal(l[0].url_doc, "https://congresoweb.congresojal.gob.mx/BibliotecaVirtual/legislacion/C%C3%B3digos/C%C3%B3digo%20Civil%20del%20Estado%20de%20Jalisco-101226.doc");
+  });
+  test("dos leyes de ingresos de un municipio que solo difieren en el año tienen claves distintas", () => {
+    const a = claveDeLey("Ley de Ingresos del Municipio de San Pedro Tlaquepaque, Jalisco, para el Ejercicio Fiscal del año 2025");
+    const b = claveDeLey("Ley de Ingresos del Municipio de San Pedro Tlaquepaque, Jalisco, para el Ejercicio Fiscal del año 2026");
+    assert.notEqual(a, b);
+    assert.ok(a.length <= 90 && b.length <= 90);
+    assert.equal(claveDeLey("LEY DE HACIENDA DEL ESTADO DE NUEVO LEÓN"), "ley_de_hacienda_del_estado_de_nuevo_leon");
   });
 });
 
