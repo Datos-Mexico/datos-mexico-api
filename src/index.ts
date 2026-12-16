@@ -86,6 +86,7 @@ import { custodiarSentencias } from "./sentencias/custodio";
 import { EstadoArchivo, EstadoArticulo, EstadoLey, EstadoLeyes, Estados, EstadosBuscar } from "./estatales/endpoints";
 import { custodiarEstatales } from "./estatales/custodio";
 import { avisarReformas } from "./avisos/avisos";
+import { AvisosCorreoBaja, AvisosCorreoConfirmar, AvisosCorreoSuscribir, enviarAvisosPorCorreo } from "./avisos/correo";
 import { EcobiciAhora, EcobiciEstacion, EcobiciSerie } from "./ecobici/endpoints";
 import { BarcosVeracruzAhora, BarcosVeracruzEscalas, BarcosVeracruzMuelles, BarcosVeracruzProgramados, BarcosVeracruzResumen } from "./barcos/endpoints";
 import { BarcosRadarImagen, BarcosRadarPasada, BarcosRadarPasadas } from "./barcos/radar-endpoints";
@@ -144,6 +145,9 @@ export type Env = {
   DATOS: R2Bucket;
   /** Avisos del pulso por correo (src/dpm/avisos.ts): el enlace de envío y, en un secreto, a quién. Sin alguno de los dos no se avisa. */
   AVISOS?: { send(mensaje: unknown): Promise<unknown> };
+  /** Avisos de reforma por correo (src/avisos/correo.ts): el envío a quien se suscribió y su base aparte (datosmexico-newsletter). */
+  CORREO?: { send(mensaje: { to: string; from: { email: string; name: string }; replyTo?: string; subject: string; text: string; html: string; headers?: Record<string, string> }): Promise<unknown> };
+  DB_CORREOS?: D1Database;
   AVISOS_PARA?: string;
   /** Archivos de la página «la red de cada sistema» (publico/dpm/red/): solo salen por la ruta /dpm/red de src/dpm/red.ts. */
   ARCHIVOS?: Fetcher;
@@ -161,6 +165,10 @@ export type AppContext = Context<{ Bindings: Env }>;
 const app = new Hono<{ Bindings: Env }>();
 // El conector para asistentes se usa con POST: su permiso va antes que el general, que solo deja leer.
 app.use("/mcp", cors({ origin: "*", allowMethods: ["POST", "OPTIONS"], exposeHeaders: ["*"], maxAge: 86400 }));
+// Los avisos por correo: el sitio manda el alta, la confirmación y la baja desde el navegador.
+const DESDE_EL_SITIO = cors({ origin: ["https://datosmexico.org", "https://www.datosmexico.org", "http://localhost:3001"], allowMethods: ["POST", "OPTIONS"], allowHeaders: ["content-type"], maxAge: 86400 });
+app.use("/api/v1/avisos/correo", DESDE_EL_SITIO);
+app.use("/api/v1/avisos/correo/*", DESDE_EL_SITIO);
 app.use("*", cors({ origin: "*", allowMethods: ["GET", "OPTIONS"], exposeHeaders: ["*"] }));
 // Quién usa el observatorio: se anota con la respuesta ya entregada (asistentes que leen a nombre de una persona y personas que
 // reciben un dato en clase). Va antes que lo demás para ver el estado final de cada respuesta.
@@ -528,6 +536,9 @@ openapi.get("/api/v1/rmf/:anio/criterios", RmfCriterios);
 openapi.get("/api/v1/rmf/:anio/criterios/:clave", RmfCriterio);
 openapi.get("/api/v1/avisos.xml", AvisosAtom);
 openapi.get("/api/v1/avisos", Avisos);
+openapi.post("/api/v1/avisos/correo", AvisosCorreoSuscribir);
+openapi.post("/api/v1/avisos/correo/confirmar", AvisosCorreoConfirmar);
+openapi.post("/api/v1/avisos/correo/baja", AvisosCorreoBaja);
 openapi.get("/api/v1/dof/serie", DofSerie);
 openapi.get("/api/v1/dof/cobertura", DofCobertura);
 openapi.get("/api/v1/indicadores", IndicadoresHoy);
@@ -726,7 +737,9 @@ export default {
     // La Resolución Miscelánea Fiscal: una publicación del DOF por minuto (src/rmf/custodio.ts).
     ctx.waitUntil(custodiarRmf(env, ahora).then((r) => { if (r !== "nada" && r !== "ocupado") console.log("rmf", r); }).catch((e) => console.error("rmf", e)));
     // Avisos de reforma: las notas del DOF que llegaron, comparadas con las leyes y los reglamentos (src/avisos/avisos.ts).
-    ctx.waitUntil(avisarReformas(env, ahora).then((r) => { if (r !== "nada") console.log("avisos", r); }).catch((e) => console.error("avisos", e)));
+    // Y, en seguida, el correo a quien se suscribió a los avisos de esa ley (src/avisos/correo.ts).
+    ctx.waitUntil(avisarReformas(env, ahora).then((r) => { if (r !== "nada") console.log("avisos", r); }).catch((e) => console.error("avisos", e))
+      .then(() => enviarAvisosPorCorreo(env, ahora)).then((r) => { if (r !== "nada") console.log("avisos por correo", r); }));
     ctx.waitUntil(custodiarLeyes(env, ahora).then((r) => { if (r !== "nada") console.log("leyes custodio", r); }).catch((e) => console.error("leyes custodio", e)));
     // Avisos de vuelos: los minutos con entregas que su objeto durable ya cerró. Sin nadie mirando no hay nada que reportar.
     ctx.waitUntil(reportarVuelosEntrega(env, ahora).then((p) => { if (p !== "nada que reportar") console.log("vuelos en vivo pulso", p); }).catch((e) => console.error("vuelos en vivo pulso", e)));
