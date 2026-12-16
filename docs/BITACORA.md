@@ -3876,3 +3876,12 @@ Lo que faltaba del quinto punto: los criterios normativos (Anexo 7) y no vincula
 de la compilación de enero y de cada modificación posterior. 2026: 257 criterios, exactos contra el contenido de cada anexo.
 Detalle en `docs/FUENTES-EN-VIVO.md`, «La Resolución Miscelánea Fiscal». Para publicar: `src/rmf/schema_criterios.sql` en remoto
 y después el Worker.
+
+## 2026-12-16 — Notas demasiado grandes para el SIDOF: su Word
+
+Los anexos 3, 7, 14, 22 y 29 de la Miscelánea para 2025 (nota 5746628) quedaban «sin texto»: el SIDOF responde
+`tamanioExcesivo: true` y no manda su contenido, y la nota no liga PDF. Su Word (14.6 MB) está en
+`https://sidof.segob.gob.mx/dof/sidof/documentos/doc/<código>` (el que ofrece su página; robots.txt no lo cierra). El custodio
+de la Miscelánea lo baja, lo guarda en R2 con su huella (`formato: doc` en sus archivos; `/api/v1/rmf/archivos/{nota}/{n}` lo
+sirve como Word) y lo lee con el lector de .doc. De ahí, los criterios de 2025: Anexo 7, 149 vigentes y 23 derogados; Anexo 3,
+73 y 7. Las publicaciones «sin texto» se vuelven a leer.

@@ -9,7 +9,9 @@
 import type { Env } from "../index";
 import { fila, filas } from "../lib/db";
 import { plano } from "../lib/plano";
-import { pedirNota, textoDeNota } from "../indicadores/notas";
+import { pedirDocDeNota, pedirNota, textoDeNota, urlDocDeNota } from "../indicadores/notas";
+import { FIN_DE_CELDA, textoDeWord } from "../leyes/word";
+import { textoDeDocx } from "../leyes/docx";
 import { clasificar } from "./documentos";
 import { dividirEnReglas, esCompleto, leerModificacion, textoDePdf, type Regla } from "./textos";
 import { armarCriterios, traeCriterios } from "./criterios";
@@ -49,8 +51,8 @@ export async function leerDocumento(env: Env, d: Doc, f: typeof fetch, signal: A
   const db = env.DB_PLATAFORMA, ahora = new Date(Date.now()).toISOString();
   const nota = await pedirNota(f, d.nota, signal);
   const pdfs = pdfsDe(nota.html);
-  const archivos: { url: string; r2: string; sha256: string; bytes: number; paginas: number | null }[] = [];
-  let parrafos: string[] = [], fuente: "pdf" | "html" | null = null, sinLeer = 0;
+  const archivos: { url: string; r2: string; sha256: string; bytes: number; paginas: number | null; formato?: "pdf" | "doc" | "docx" }[] = [];
+  let parrafos: string[] = [], fuente: "pdf" | "html" | "doc" | null = null, sinLeer = 0;
   for (const url of pdfs) {
     const r = await f(url, { signal, headers: CABECERAS, cache: "no-store" });
     if (!r.ok) { await r.body?.cancel(); throw new Error(`dof.gob.mx respondió ${r.status} al pedir ${url.slice(url.lastIndexOf("/") + 1)}`); }
@@ -69,6 +71,22 @@ export async function leerDocumento(env: Env, d: Doc, f: typeof fetch, signal: A
     archivos.push({ url, r2: clave, sha256: sha, bytes, paginas });
   }
   if (!pdfs.length) { const p = textoDeNota(nota.html); if (p.length > 2) { parrafos = p; fuente = "html"; } }
+  // Una nota sin PDF y sin texto porque es muy grande (los anexos 3 y 7 de 2025, 14 MB): su Word, del SIDOF.
+  if (!pdfs.length && !fuente && nota.excesivo) {
+    const crudo = await pedirDocDeNota(f, d.nota, signal);
+    const b = new Uint8Array(crudo);
+    const esDoc = b[0] === 0xd0 && b[1] === 0xcf && b[2] === 0x11 && b[3] === 0xe0, esDocx = b[0] === 0x50 && b[1] === 0x4b;
+    if (esDoc || esDocx) {
+      const sha = hex(await crypto.subtle.digest("SHA-256", crudo));
+      const formato = esDoc ? "doc" as const : "docx" as const;
+      const clave = `rmf/dof/${d.ejercicio ?? "sin-ejercicio"}/${d.nota}/${sha.slice(0, 16)}-${d.nota}.${formato}`;
+      await env.DATOS.put(clave, crudo, { httpMetadata: { contentType: esDoc ? "application/msword" : "application/vnd.openxmlformats-officedocument.wordprocessingml.document" }, customMetadata: { origen: urlDocDeNota(d.nota), sha256: sha } });
+      const texto = esDoc ? textoDeWord(b) : await textoDeDocx(b);
+      parrafos = texto.split("\n").map((p) => p.split(FIN_DE_CELDA).join("").replace(/\u0007/g, "").trim()).filter(Boolean);
+      archivos.push({ url: urlDocDeNota(d.nota), r2: clave, sha256: sha, bytes: crudo.byteLength, paginas: null, formato });
+      if (parrafos.length > 2) fuente = "doc";
+    }
+  }
   const s: D1PreparedStatement[] = [];
   let reglas = 0;
   if (fuente) {
@@ -110,7 +128,7 @@ export async function leerDocumento(env: Env, d: Doc, f: typeof fetch, signal: A
     s.push(db.prepare("UPDATE rmf_documentos SET estado = ?, archivos = ?, leido_en = ?, error = NULL, reintentar_en = NULL WHERE nota = ?").bind(archivos.length ? "listo" : "sin_texto", JSON.stringify(archivos), ahora, d.nota));
   }
   await db.batch(s);
-  return `${d.nota} (${d.tipo}${d.numero ? ` ${d.numero}` : ""} ${d.ejercicio ?? ""}): ${fuente ?? "sin texto"}${archivos.length ? `, ${archivos.length} PDF` : ""}${reglas ? `, ${reglas} reglas` : ""}`;
+  return `${d.nota} (${d.tipo}${d.numero ? ` ${d.numero}` : ""} ${d.ejercicio ?? ""}): ${fuente ?? "sin texto"}${archivos.length ? `, ${archivos.length} ${fuente === "doc" ? "Word" : "PDF"}` : ""}${reglas ? `, ${reglas} reglas` : ""}`;
 }
 
 /** Arma los criterios del SAT (anexos 3 y 7) de un año cuyas publicaciones cambiaron desde la última vez; uno por turno.
