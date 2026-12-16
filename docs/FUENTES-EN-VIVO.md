@@ -679,7 +679,12 @@ Constitución de la Ciudad no está en esa lista. Los PDF del Congreso repiten e
 de Investigaciones Legislativas: el lector de PDF quita lo que se repite arriba o abajo en la mitad de las páginas o más (sin
 punto final y sin ser un artículo) y los números de página. Ley de Cultura Cívica: 138 artículos, sin encabezados.
 
-**Lo que falta.** Estado de México y Jalisco: por revisar su lista.
+**Jalisco** (Biblioteca Virtual del H. Congreso; sin robots.txt): su «Listado Completo» en una página ISO-8859-1 (se lee como
+Windows-1252), por secciones: Constitución, 10 códigos, 179 leyes, 133 leyes de ingresos municipales y 123 reglamentos (446),
+cada uno con Word, PDF y fecha de última modificación (dd/mm/aaaa). La Constitución: 125 artículos. Las claves de nombres de
+más de 90 letras llevan una huella del nombre completo (las leyes de ingresos de un municipio solo difieren en el año).
+
+**Lo que falta.** Estado de México: su sitio de legislación no responde desde aquí; por buscar otra fuente oficial.
 
 Rutas: `/api/v1/estados`, `/api/v1/estados/{estado}`, `/api/v1/estados/{estado}/leyes/{clave}`, `…/archivo`,
 `…/articulos/{articulo}` y `/api/v1/estados/buscar`.

@@ -104,7 +104,7 @@ export class Compuesto {
 // Windows-1252 a mano: Node no lo decodifica como el estándar (deja 0x80 a 0x9F como controles, y las comillas tipográficas
 // se pierden). Del 0x80 al 0x9F, la tabla de la codificación; el resto es igual a ISO-8859-1.
 const ALTOS = "\u20ac\u0081\u201a\u0192\u201e\u2026\u2020\u2021\u02c6\u2030\u0160\u2039\u0152\u008d\u017d\u008f\u0090\u2018\u2019\u201c\u201d\u2022\u2013\u2014\u02dc\u2122\u0161\u203a\u0153\u009d\u017e\u0178";
-const cp1252 = { decode: (b: Uint8Array) => { let s = ""; for (const x of b) s += x >= 0x80 && x <= 0x9f ? ALTOS[x - 0x80] : String.fromCharCode(x); return s; } };
+export const cp1252 = { decode: (b: Uint8Array) => { let s = ""; for (const x of b) s += x >= 0x80 && x <= 0x9f ? ALTOS[x - 0x80] : String.fromCharCode(x); return s; } };
 
 /** El texto principal de un .doc, con un párrafo por renglón. Lanza si el archivo no es un Word 97-2003 que se entienda. */
 export function textoDeWord(bytes: Uint8Array): string {
