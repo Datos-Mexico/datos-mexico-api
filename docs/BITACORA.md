@@ -3855,3 +3855,5 @@ porque el minuto reparte su CPU entre todos los custodios y leer PDF pesa.
 
 Su Constitución (reforma del 27 de noviembre de 2026) y sus 4 códigos salen al elegirlos en el selector de su página de leyes
 (ASP.NET; se manda la página con su estado, sin galleta de sesión). Ya están con sus 166 leyes.
+Medido: con ocho por turno, una tras otra, salían unas cinco por minuto (cada ley tarda unos 10 s en bajar y leerse). Ahora hasta
+16 por turno, cuatro a la vez.

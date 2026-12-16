@@ -160,7 +160,7 @@ describe("un congreso con el lector común en el observatorio", () => {
     mundo.externo("https://congresodurango.gob.mx/", async (url) => url === DGO ? new Response(pagina) : url.endsWith(".docx") ? new Response(docxDeMentira(["LEY", "Artículo 1.- Texto."])) : new Response("no", { status: 404 }));
     const db = mundo.env.DB_PLATAFORMA;
     for (const e of ESTADOS.filter((x) => x.clave !== "dgo")) await db.prepare("INSERT INTO est_listas (estado, leida_en, leyes, error) VALUES (?, ?, 0, NULL)").bind(e.clave, "2026-12-16T00:00:00.000Z").run();
-    const turno = () => custodiarEstatales(mundo.env, new Date(mundo.ahora()), { fetchImpl: mundo.interno, porTurno: 2 });
+    const turno = () => custodiarEstatales(mundo.env, new Date(mundo.ahora()), { fetchImpl: mundo.interno, porTurno: 2, aLaVez: 1 });
     assert.match(await turno(), /^lista dgo: 25 leyes, 25 nuevas, 0 cambiadas, 0 retiradas; dgo\/\w+: docx, 1 artículos; dgo\/\w+: docx, 1 artículos$/);
     const uno = await db.prepare("SELECT ultima_reforma, url_doc FROM est_leyes WHERE estado = 'dgo' AND clave = 'ley_numero_1_del_estado_de_durango'").first();
     assert.deepEqual(uno, { ultima_reforma: "2026-11-30", url_doc: "https://congresodurango.gob.mx/Archivos/legislacion/L1-NUEVA.docx" });

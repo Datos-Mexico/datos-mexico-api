@@ -663,8 +663,8 @@ Rutas: `/api/v1/sentencias` (`q`, `tipo`, `ley`, `invalida`, `desde`, `hasta`), 
 
 `src/estatales/`, `src/leyes/docx.ts`. De cada congreso estatal, su lista de leyes vigentes, el archivo de cada ley tal como lo
 publica (Word o PDF, guardado en R2 con su SHA-256) y su texto artículo por artículo, con el mismo divisor de las leyes federales
-(`src/leyes/articulos.ts`). Cada minuto: la lista de un estado si tiene más de 6 horas, y hasta ocho leyes pendientes de estados distintos, sin empezar una
-nueva pasados 45 segundos (nuevas o con
+(`src/leyes/articulos.ts`). Cada minuto: la lista de un estado si tiene más de 6 horas, y hasta 16 leyes pendientes de estados distintos, cuatro a la vez, sin
+empezar una nueva pasados 45 segundos (nuevas o con
 otra fecha de reforma o con otro archivo). El tipo de archivo se reconoce por sus primeros bytes (Word 97, .docx o PDF), no por
 su extensión. Lector de .docx propio: ZIP a mano y `DecompressionStream("deflate-raw")`; del XML, párrafos, tablas con su marca,
 sin el código de los campos ni el texto borrado.
