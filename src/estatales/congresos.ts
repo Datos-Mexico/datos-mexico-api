@@ -1,13 +1,14 @@
 // Las fuentes de las leyes de cada estado, con el lector común (src/estatales/tablas.ts). Cada una: las páginas de su lista y,
 // si hace falta, cómo sacar el nombre o qué filas dejar fuera. Revisadas el 16 de diciembre de 2026 (robots.txt de cada sitio
 // incluido). No están: San Luis Potosí (protección contra robots), Colima (su sitio no responde), Coahuila (su lista se arma con
-// formularios), Guanajuato (su robots.txt cierra la carpeta de archivos), Sinaloa (su lista solo llega por un servicio POST) y Estado de México (su sitio no responde desde la red del observatorio).
+// formularios) y Guanajuato (su robots.txt cierra la carpeta de archivos).
 import { textoVisible } from "../leyes/diputados";
-import { leerBloques, leerTabla, type Fila, type Opciones } from "./tablas";
+import { fechaMasReciente, leerBloques, leerTabla, type Fila, type Opciones } from "./tablas";
 import type { FilaDeLista } from "./estados";
 
 type Tipo = FilaDeLista["tipo"];
-export type Pagina = { url: string; tipo?: Tipo; latin1?: boolean; leer: (html: string, url: string) => Fila[] };
+/** `cuerpo`: la página es un servicio que se consulta con POST y ese JSON (el mismo que manda la página del congreso). */
+export type Pagina = { url: string; tipo?: Tipo; latin1?: boolean; cuerpo?: string; leer: (html: string, url: string) => Fila[] };
 export type Congreso = { clave: string; nombre: string; congreso: string; fuente_url: string; paginas: () => Pagina[]; limpiar?: (nombre: string) => string; json?: (texto: string) => FilaDeLista[] };
 
 const tipoDe = (nombre: string, porPagina?: Tipo): Tipo => /^constituci[oó]n/i.test(nombre) ? "constitucion" : /^c[oó]digo/i.test(nombre) ? "codigo" : /^reglamento/i.test(nombre) ? "reglamento" : porPagina === "constitucion" ? "ley" : porPagina ?? "ley";
@@ -16,10 +17,10 @@ export const aLista = (filas: Fila[], tipo?: Tipo, url?: string, limpiar?: (n: s
 
 /** Lee todas las páginas de la lista de un congreso, una tras otra (sin cargar su sitio). Si una página falla, falla toda la
  *  lectura: una lista a medias haría parecer retiradas las leyes que faltan. */
-export async function listarCongreso(c: Congreso, leer: (url: string, latin1?: boolean) => Promise<string>): Promise<FilaDeLista[]> {
+export async function listarCongreso(c: Congreso, leer: (url: string, latin1?: boolean, cuerpo?: string) => Promise<string>): Promise<FilaDeLista[]> {
   const out: FilaDeLista[] = [];
   for (const p of c.paginas()) {
-    const t = await leer(p.url, p.latin1);
+    const t = await leer(p.url, p.latin1, p.cuerpo);
     out.push(...(c.json ? c.json(t) : aLista(p.leer(t, p.url), p.tipo, p.url, c.limpiar)));
   }
   return out;
@@ -41,6 +42,17 @@ const unaLiga = (re: RegExp, nombre: string) => (html: string, url: string): Fil
 const LISTA_VERACRUZ = /<li class="collection-item"><a [^>]*href="javascript:PDF\('[^']+'\);?"[^>]*>([\s\S]*?)<\/a>/;
 /** Morelos: el título de cada documento (se repite en la tarjeta; los bloques sin archivo se saltan). */
 const MORELOS = /<h3[^>]*data-flux-heading[^>]*>([\s\S]*?)<\/h3>/;
+/** Estado de México: el nombre va en el botón de cada acordeón. */
+const EDOMEX = /<button class="accordion-button"[^>]*>([\s\S]*?)<\/button>/;
+/** «<p>14</p><p>-07-2025</p>» → «14-07-2025». */
+export const fechasJuntas = (html: string) => html.replace(/\b(\d{1,2})(?:\s|&nbsp;|<[^>]+>)*(-\d{1,2}-\d{4})\b/g, "$1$2");
+/** La Constitución mexiquense: su página trae el PDF, el Word y «Última actualización: 17 de diciembre de 2025». */
+function constitucionMexiquense(html: string, url: string): Fila[] {
+  const liga = (re: RegExp) => { const h = re.exec(html)?.[1]; return h ? new URL(h, url).toString() : null; };
+  const doc = liga(/href="([^"]+\.docx?)"/i), pdf = liga(/href="([^"]+\.pdf)"/i);
+  if (!doc && !pdf) return [];
+  return [{ nombre: "Constitución Política del Estado Libre y Soberano de México", doc, pdf, fecha: fechaMasReciente(textoVisible(/[ÚU]ltima actualizaci[oó]n[\s\S]{0,120}/i.exec(html)?.[0] ?? "")) }];
+}
 const rango = (n: number) => Array.from({ length: n }, (_, i) => i);
 
 export const CONGRESOS: Congreso[] = [
@@ -70,6 +82,14 @@ export const CONGRESOS: Congreso[] = [
     ] },
   { clave: "hgo", nombre: "Hidalgo", congreso: "H. Congreso del Estado de Hidalgo", fuente_url: "https://congresohidalgo.gob.mx/acervo/public/leyes",
     paginas: () => [{ url: "https://congresohidalgo.gob.mx/acervo/public/leyes", leer: tabla() }] },
+  // Estado de México: Legistel, el portal de legislación del Gobierno del Estado (Drupal; su robots.txt solo cierra lo de Drupal).
+  // Cada ley es un acordeón con su PDF, su Word y «Fecha de última modificación: 14-07-2025» (el día va en otra etiqueta).
+  { clave: "mex", nombre: "Estado de México", congreso: "Legistel (Gobierno del Estado de México)", fuente_url: "https://legislacion.edomex.gob.mx/leyes/vigentes",
+    paginas: () => [
+      { url: "https://legislacion.edomex.gob.mx/constitucion_local", tipo: "constitucion", leer: constitucionMexiquense },
+      { url: "https://legislacion.edomex.gob.mx/leyes/vigentes", leer: (h, u) => leerBloques(fechasJuntas(h), u, EDOMEX) },
+      { url: "https://legislacion.edomex.gob.mx/codigos/vigentes", tipo: "codigo", leer: (h, u) => leerBloques(fechasJuntas(h), u, EDOMEX) },
+    ] },
   { clave: "mich", nombre: "Michoacán", congreso: "H. Congreso del Estado de Michoacán", fuente_url: "http://congresomich.gob.mx/leyes/",
     paginas: () => [1, 2, 3].map((n) => ({ url: n === 1 ? "http://congresomich.gob.mx/leyes/" : `http://congresomich.gob.mx/leyes/page/${n}/`, leer: bloques(/<h3 class="ptb_post_title[^"]*"[^>]*>([\s\S]*?)<\/h3>/) })) },
   // Morelos: el Marco Jurídico de la Consejería Jurídica del Gobierno del Estado (el sitio del Congreso no liga sus leyes). Su
@@ -102,6 +122,11 @@ export const CONGRESOS: Congreso[] = [
       { url: "https://www.congresoqroo.gob.mx/leyes/exportar/csv", leer: (t, u) => csvQroo(t, u) },
       { url: "https://www.congresoqroo.gob.mx/codigos/exportar/csv/", tipo: "codigo", leer: (t, u) => csvQroo(t, u) },
     ] },
+  // Sinaloa: la Gaceta Parlamentaria del H. Congreso da su lista con un servicio (POST /api/obtenerLeyes, el mismo que usa su
+  // página) y guarda los archivos en el puerto 3001 (Cloudflare lo permite desde la fecha de compatibilidad 2024-09-02).
+  { clave: "sin", nombre: "Sinaloa", congreso: "H. Congreso del Estado de Sinaloa", fuente_url: "https://www.congresosinaloa.gob.mx/leyes-estatales/",
+    paginas: () => [1, 2].map((n) => ({ url: "https://gaceta.congresosinaloa.gob.mx/api/obtenerLeyes", cuerpo: JSON.stringify({ id_tipoley: n }), leer: () => [] })),
+    json: (t) => jsonSinaloa(t) },
   { clave: "son", nombre: "Sonora", congreso: "H. Congreso del Estado de Sonora", fuente_url: "https://congresoson.gob.mx/leyes",
     paginas: () => [{ url: "https://gestion.api.congresoson.gob.mx/publico/ley?limite=1000&pagina=1&buscar=&ordenar=nombre-asc&expand=vigente,totalVersiones,archivos", leer: () => [] }],
     json: (t) => jsonSonora(t) },
@@ -161,6 +186,19 @@ export function jsonSonora(texto: string): FilaDeLista[] {
     if (!l?.nombre || l.abrogado) continue;
     const ligas = (l.vigente?.archivos?.archivos ?? l.archivos?.archivos ?? []).filter((x): x is string => typeof x === "string");
     out.push({ nombre: l.nombre.trim(), tipo: tipoDe(l.nombre), ultima_reforma: l.vigente?.fecha?.slice(0, 10) ?? null, url_doc: ligas.find((x) => /\.docx?$/i.test(x)) ?? null, url_pdf: ligas.find((x) => /\.pdf$/i.test(x)) ?? null, url_detalle: "https://congresoson.gob.mx/leyes" });
+  }
+  return out;
+}
+
+/** Sinaloa: [{ id, ley, fecha: "dd/mm/aaaa", nb_extword, pdf, word }]; los archivos son Ley_<id>.pdf y Leyword_<id>.<ext>. */
+export function jsonSinaloa(texto: string): FilaDeLista[] {
+  const ARCHIVOS = "https://gaceta.congresosinaloa.gob.mx:3001/pdfs/leyes/";
+  const lista = JSON.parse(texto) as { id?: number; ley?: string; fecha?: string; nb_extword?: string | null; pdf?: boolean; word?: boolean }[];
+  const out: FilaDeLista[] = [];
+  for (const l of Array.isArray(lista) ? lista : []) {
+    if (!l?.ley || !Number.isInteger(l.id)) continue;
+    const ext = /^(?:docx?|DOCX?)$/.test(l.nb_extword ?? "") ? l.nb_extword : null;
+    out.push({ nombre: l.ley.trim(), tipo: tipoDe(l.ley.trim()), ultima_reforma: fechaMasReciente(l.fecha ?? ""), url_doc: l.word && ext ? `${ARCHIVOS}Leyword_${l.id}.${ext}` : null, url_pdf: l.pdf ? `${ARCHIVOS}Ley_${l.id}.pdf` : null, url_detalle: "https://www.congresosinaloa.gob.mx/leyes-estatales/" });
   }
   return out;
 }

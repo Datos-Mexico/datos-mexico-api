@@ -3830,3 +3830,10 @@ Yucatán y Zacatecas, unas 4,700 leyes. Probado contra las listas reales guardad
 Del Marco Jurídico de la Consejería Jurídica del Gobierno del Estado (el sitio del Congreso no liga sus leyes): la Constitución,
 los códigos (sin los de conducta o ética de cada dependencia) y las leyes. Su lista se pagina de 10 en 10 y repite unas leyes entre
 páginas y esconde otras: se lee lo que muestra, 136 de sus 142 leyes. Las listas fallidas ya se reintentan en una hora (#106).
+
+## 2026-12-16 — Estado de México y Sinaloa: 28 de 32
+
+Estado de México: Legistel, el portal de legislación del Gobierno del Estado (Constitución, 246 leyes y 9 códigos en su copia
+archivada de diciembre de 2025; el sitio no responde desde la red del Mac). Sinaloa: el servicio de leyes de la Gaceta
+Parlamentaria del Congreso (152 leyes estatales y 21 de ingresos), con sus archivos en el puerto 3001. Revisado y descartado: el
+Orden Jurídico Nacional tiene a todos los estados, pero al día solo hasta 2024.

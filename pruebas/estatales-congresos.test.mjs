@@ -5,7 +5,7 @@ import { afterEach, describe, test } from "node:test";
 import { montar } from "./pulso.mjs";
 import { docxDeMentira } from "./docx.mjs";
 import { fechasDe, leerBloques, leerTabla } from "../src/estatales/tablas.ts";
-import { CONGRESOS, aLista, csvQroo, jsonSonora, limpiarNayarit, listarCongreso } from "../src/estatales/congresos.ts";
+import { CONGRESOS, aLista, csvQroo, jsonSinaloa, jsonSonora, limpiarNayarit, listarCongreso } from "../src/estatales/congresos.ts";
 import { ESTADOS } from "../src/estatales/estados.ts";
 import { custodiarEstatales } from "../src/estatales/custodio.ts";
 
@@ -70,6 +70,19 @@ describe("el lector común de las listas de los congresos", () => {
     assert.deepEqual(c3.leer(tarjeta(9, "CÓDIGO DE CONDUCTA DEL FIDEICOMISO TURISMO MORELOS.", "01/01/2024") + tarjeta(8, "CÓDIGO PENAL PARA EL ESTADO DE MORELOS", "09/12/2026") + tarjeta(7, "CÓDIGO DE ÉTICA DEL INSTITUTO MORELENSE", "01/01/2024"), c3.url).map((x) => x.nombre), ["CÓDIGO PENAL PARA EL ESTADO DE MORELOS"]);
   });
 
+  test("Estado de México: acordeones con la fecha partida en etiquetas y la Constitución con su última actualización", () => {
+    const B = "https://legislacion.edomex.gob.mx";
+    const ley = (id, n, pub, mod) => `<h2 class="accordion-header"><button class="accordion-button" style="x" type="button">${n}<br> </button></h2><div class="accordion-body"><p><a class="pdf" href="/sites/legislacion.edomex.gob.mx/files/files/pdf/ley/vig/leyvig${id}.pdf">PDF</a> <a class="doc" href="/sites/legislacion.edomex.gob.mx/files/files/pdf/ley/doc/leyvig${id}.DOC">WORD</a></p><p><strong>Fecha de publicación:</strong> <span>${pub.slice(0, 2)}</span><span>${pub.slice(2)}</span></p><p><strong>Fecha de última modificación:</strong> ${mod}</p></div>`;
+    const [c, l] = congreso("mex").paginas();
+    const leyes = aLista(l.leer(ley("139", "Ley de Acceso de las Mujeres a una Vida Libre de Violencia del Estado de México", "20-11-2008", "<span>14</span><span>-07-2025</span>") + ley("268", "Ley de Amnistía del Estado de México", "05-01-2021", "Sin reforma."), l.url), l.tipo, l.url);
+    assert.deepEqual(leyes.map((x) => [x.nombre, x.ultima_reforma, x.url_doc]), [
+      ["Ley de Acceso de las Mujeres a una Vida Libre de Violencia del Estado de México", "2025-07-14", `${B}/sites/legislacion.edomex.gob.mx/files/files/pdf/ley/doc/leyvig139.DOC`],
+      ["Ley de Amnistía del Estado de México", "2021-01-05", `${B}/sites/legislacion.edomex.gob.mx/files/files/pdf/ley/doc/leyvig268.DOC`],
+    ]);
+    const constitucion = c.leer(`<p><a class="pdf" href="/sites/legislacion.edomex.gob.mx/files/files/pdf/ley/vig/leyvig001.pdf">PDF</a> <a class="doc" href="/sites/legislacion.edomex.gob.mx/files/files/pdf/ley/doc/leyvig001.DOC">WORD</a></p><p><strong>Última actualización: 17 de diciembre de 2025.</strong></p>`, c.url);
+    assert.deepEqual(constitucion.map((x) => [x.fecha, x.pdf]), [["2025-12-17", `${B}/sites/legislacion.edomex.gob.mx/files/files/pdf/ley/vig/leyvig001.pdf`]]);
+  });
+
   test("los nombres al derecho: Nayarit y Tamaulipas", () => {
     assert.equal(limpiarNayarit("9. Asentamientos Humanos, Ordenamiento Territorial y Desarrollo Urbano para el Estado de Nayarit (Ley de). Vigente"), "Ley de Asentamientos Humanos, Ordenamiento Territorial y Desarrollo Urbano para el Estado de Nayarit");
     assert.equal(limpiarNayarit("Vigente. Código Penal para el Estado de Nayarit"), "Código Penal para el Estado de Nayarit");
@@ -90,11 +103,22 @@ describe("el lector común de las listas de los congresos", () => {
     assert.deepEqual(jsonSonora(json), [{ nombre: "Código Civil para el Estado de Sonora", tipo: "codigo", ultima_reforma: "2026-03-23", url_doc: "https://gestion.api.congresoson.gob.mx/assets/a.doc", url_pdf: "https://gestion.api.congresoson.gob.mx/assets/a.pdf", url_detalle: "https://congresoson.gob.mx/leyes" }]);
   });
 
+  test("Sinaloa: su servicio con POST, la fecha dd/mm/aaaa y los archivos en el puerto 3001", async () => {
+    const pedidos = [];
+    const l = await listarCongreso(congreso("sin"), async (url, latin1, cuerpo) => { pedidos.push([url, cuerpo]); return JSON.stringify(JSON.parse(cuerpo).id_tipoley === 1 ? [{ id: 1, ley: "Código Civil", fecha: "11/03/2022", id_tipoley: 1, nb_extword: "docx", pdf: true, word: true }, { id: 9, ley: "Constitución Política del Estado de Sinaloa", fecha: "27/09/2026", id_tipoley: 1, nb_extword: null, pdf: true, word: false }] : []); });
+    assert.deepEqual(pedidos, [["https://gaceta.congresosinaloa.gob.mx/api/obtenerLeyes", '{"id_tipoley":1}'], ["https://gaceta.congresosinaloa.gob.mx/api/obtenerLeyes", '{"id_tipoley":2}']]);
+    assert.deepEqual(l.map((x) => [x.nombre, x.tipo, x.ultima_reforma, x.url_doc, x.url_pdf]), [
+      ["Código Civil", "codigo", "2022-03-11", "https://gaceta.congresosinaloa.gob.mx:3001/pdfs/leyes/Leyword_1.docx", "https://gaceta.congresosinaloa.gob.mx:3001/pdfs/leyes/Ley_1.pdf"],
+      ["Constitución Política del Estado de Sinaloa", "constitucion", "2026-09-27", null, "https://gaceta.congresosinaloa.gob.mx:3001/pdfs/leyes/Ley_9.pdf"],
+    ]);
+    assert.deepEqual(jsonSinaloa('{"error":401}'), []);
+  });
+
   test("una página que falla tumba la lista completa (no se lee a medias)", async () => {
     const c = congreso("gro");
     await assert.rejects(listarCongreso(c, async (url) => { if (url.includes("codigos")) throw new Error("congresogro.gob.mx respondió 500"); return "<table></table>"; }), /respondió 500/);
-    assert.equal(ESTADOS.length, 26);
-    assert.equal(new Set(ESTADOS.map((e) => e.clave)).size, 26);
+    assert.equal(ESTADOS.length, 28);
+    assert.equal(new Set(ESTADOS.map((e) => e.clave)).size, 28);
   });
 });
 
