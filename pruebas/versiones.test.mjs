@@ -36,11 +36,17 @@ describe("las versiones de cada artículo, al dividir una ley otra vez", () => {
     const db = mundo.env.DB_PLATAFORMA;
     await db.prepare("INSERT INTO leyes (clave, nombre, archivo, vista_en, cambiada_en) VALUES ('lft', 'LEY Federal del Trabajo', 'LFT.pdf', '2026-12-15T00:00:00Z', '2026-12-15T00:00:00Z')").run();
     const v1 = ley([art("61", 1, "La duración máxima de la jornada será: ocho horas la diurna, siete la nocturna y siete horas y media la mixta."), art("62", 2, "Sin cambios."), art("63", 3, "Durante la jornada continua de trabajo se concederá al trabajador un descanso de media hora, por lo menos.")]);
+    // Borrar de un buscador lo recorre entero: se cuenta cuántas veces se prepara ese borrado.
+    let borrados = 0;
+    { const base = mundo.env.DB_PLATAFORMA, preparar = base.prepare.bind(base); base.prepare = (sql) => { if (/DELETE FROM leyes_articulos_fts\b/.test(sql)) borrados++; return preparar(sql); }; }
     assert.equal(await reemplazarArticulos(db, "lft", "a".repeat(64), v1, { anterior: null, nueva: "2026-05-14", ahora: "2026-12-15T15:00:00Z" }), null);
+    assert.equal(borrados, 0, "una ley que se guarda por primera vez no recorre el buscador para borrar");
     const v2 = ley([art("61", 1, "La duración máxima de la jornada será: siete horas la diurna, seis la nocturna y seis horas y media la mixta."), art("62", 2, "Sin  cambios."), art("61-bis", 3, "Las horas de la jornada se registrarán por medios electrónicos.")]);
     assert.deepEqual(await reemplazarArticulos(db, "lft", "b".repeat(64), v2, { anterior: "2026-05-14", nueva: "2027-01-10", ahora: "2027-01-11T10:00:00Z" }), { modificados: 1, nuevos: 1, eliminados: 1 });
     // Si el .doc es el mismo, no hay cambio que registrar.
+    assert.equal(borrados, 1, "la ley que cambió sí borra lo suyo del buscador");
     assert.equal(await reemplazarArticulos(db, "lft", "b".repeat(64), v2, { anterior: "2027-01-10", nueva: "2027-01-10", ahora: "2027-01-11T11:00:00Z" }), null);
+    assert.equal((await db.prepare("SELECT COUNT(*) AS n FROM leyes_articulos_fts WHERE clave = 'lft'").first()).n, v2.articulos.length, "sin duplicados en el buscador");
 
     const c = await mundo.api("/api/v1/leyes/lft/cambios");
     assert.equal(c.cambios.length, 1);

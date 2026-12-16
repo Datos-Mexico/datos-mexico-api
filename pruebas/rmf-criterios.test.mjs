@@ -117,8 +117,13 @@ describe("los criterios en el observatorio", () => {
     mundo.externo(NOTA_BASE, async () => Response.json({ messageCode: 200, response: "OK", Nota: { codNota: 5746628, titulo, existeDoc: "S" }, tamanioExcesivo: true }));
     mundo.externo("https://sidof.segob.gob.mx/dof/sidof/documentos/doc/", async () => new Response(WORD, { headers: { "content-type": "application/msword" } }));
     const turno = () => custodiarRmf(mundo.env, new Date(mundo.ahora()), { fetchImpl: mundo.interno });
+    // Borrar de un buscador lo recorre entero: se cuenta cuántas veces se prepara ese borrado.
+    let borrados = 0;
+    { const base = mundo.env.DB_PLATAFORMA, preparar = base.prepare.bind(base); base.prepare = (sql) => { if (/DELETE FROM rmf_criterios_fts\b/.test(sql)) borrados++; return preparar(sql); }; }
     assert.equal(await turno(), "5746628 (anexo 2025): doc, 1 Word");
     assert.equal(await turno(), "criterios 2025: 6 (0 cambios) de 1 publicaciones");
+    assert.equal(borrados, 0, "un año que se arma por primera vez no recorre el buscador para borrar");
+    assert.equal((await mundo.env.DB_PLATAFORMA.prepare("SELECT COUNT(*) AS n FROM rmf_criterios_fts WHERE ejercicio = 2025").first()).n, 6);
     const a = await mundo.api("/api/v1/rmf/2025");
     assert.deepEqual(a.documentos[0].archivos.map((x) => [x.formato, x.url_oficial]), [["doc", "https://sidof.segob.gob.mx/dof/sidof/documentos/doc/5746628"]]);
     const w = await mundo.interno(a.documentos[0].archivos[0].url);

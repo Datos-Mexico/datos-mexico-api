@@ -8,7 +8,7 @@
 // junto a la del PDF para que se vea si alguna vez no coinciden.
 import type { Env } from "../index";
 import type { Contexto } from "../fuentes/molde";
-import { fila } from "../lib/db";
+import { fila, hay } from "../lib/db";
 import { LEYES_BASE, fechaDof } from "./diputados";
 import { textoDeWord } from "./word";
 import { dividirEnArticulos, type TextoLey } from "./articulos";
@@ -108,7 +108,11 @@ export async function reemplazarArticulos(db: D1Database, clave: string, sha: st
       for (const f of filas) s.push(db.prepare("INSERT OR IGNORE INTO leyes_articulos_versiones (clave, doc_nuevo, articulo, etiqueta, cambio, texto_anterior, texto_nuevo, truncado, detectado_en) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)").bind(clave, sha, ...f, o.ahora));
     }
   }
-  s.push(db.prepare("DELETE FROM leyes_articulos WHERE clave = ?").bind(clave), db.prepare("DELETE FROM leyes_articulos_fts WHERE clave = ?").bind(clave));
+  // Borrar del buscador recorre el buscador entero (ver `hay` en lib/db.ts): solo si la ley ya tenía artículos guardados, que
+  // se escriben en el mismo lote que su parte del buscador.
+  const yaGuardada = await hay(db, "SELECT 1 FROM leyes_articulos WHERE clave = ? LIMIT 1", [clave]);
+  s.push(db.prepare("DELETE FROM leyes_articulos WHERE clave = ?").bind(clave));
+  if (yaGuardada) s.push(db.prepare("DELETE FROM leyes_articulos_fts WHERE clave = ?").bind(clave));
   // Por lotes de JSON de menos de un millón de caracteres: un valor de D1 no pasa de 2 MB.
   const enLotesJson = <T,>(filas: T[], tamDe: (f: T) => number, sentencia: (json: string) => D1PreparedStatement) => {
     let lote: T[] = [], tam = 0;

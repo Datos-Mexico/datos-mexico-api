@@ -4,7 +4,7 @@
 // guarda en R2 tal cual, en párrafos, y se leen su encabezado, sus puntos resolutivos, la votación y las leyes federales que
 // nombran sus resolutivos.
 import type { Env } from "../index";
-import { fila, filas } from "../lib/db";
+import { fila, filas, hay } from "../lib/db";
 import { plano } from "../lib/plano";
 import { pedirNota, textoDeNota } from "../indicadores/notas";
 import { prepararNombres } from "../avisos/avisos";
@@ -47,8 +47,11 @@ export async function leerUna(env: Env, s: Pendiente, f: typeof fetch, signal: A
   const r2 = `scjn/sentencias/${s.nota}.json`;
   await env.DATOS.put(r2, JSON.stringify({ nota: s.nota, fecha: s.fecha, titulo: s.titulo, parrafos }), { httpMetadata: { contentType: "application/json" } });
   const leyes = leyesQueNombra(plano(lectura.resolutivos.join(" ")), nombres);
+  // Borrar del buscador recorre el buscador entero (ver `hay` en lib/db.ts): solo si esta sentencia ya se había leído. Su
+  // texto en el almacén (`texto_r2`) se anota en el mismo lote que su parte del buscador.
+  const yaLeida = await hay(db, "SELECT 1 FROM scjn_sentencias WHERE nota = ? AND texto_r2 IS NOT NULL", [s.nota]);
   const st: D1PreparedStatement[] = [
-    db.prepare("DELETE FROM scjn_fts WHERE nota = ?").bind(s.nota),
+    ...(yaLeida ? [db.prepare("DELETE FROM scjn_fts WHERE nota = ?").bind(s.nota)] : []),
     db.prepare("DELETE FROM scjn_sentencias_leyes WHERE nota = ?").bind(s.nota),
     ...leyes.map((c) => db.prepare("INSERT OR IGNORE INTO scjn_sentencias_leyes (nota, clave) VALUES (?, ?)").bind(s.nota, c)),
   ];
