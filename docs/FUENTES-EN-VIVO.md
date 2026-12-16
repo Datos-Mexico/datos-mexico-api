@@ -659,6 +659,25 @@ sus jurisprudencias en el DOF.
 Rutas: `/api/v1/sentencias` (`q`, `tipo`, `ley`, `invalida`, `desde`, `hasta`), `/api/v1/sentencias/{nota}` y
 `/api/v1/sentencias/{nota}/texto`.
 
+## Las leyes de los estados
+
+`src/estatales/`, `src/leyes/docx.ts`. De cada congreso estatal, su lista de leyes vigentes, el archivo de cada ley tal como lo
+publica (Word o PDF, guardado en R2 con su SHA-256) y su texto artículo por artículo, con el mismo divisor de las leyes federales
+(`src/leyes/articulos.ts`). Cada minuto: la lista de un estado si tiene más de 6 horas, y hasta dos leyes pendientes (nuevas o con
+otra fecha de reforma o con otro archivo). El tipo de archivo se reconoce por sus primeros bytes (Word 97, .docx o PDF), no por
+su extensión. Lector de .docx propio: ZIP a mano y `DecompressionStream("deflate-raw")`; del XML, párrafos, tablas con su marca,
+sin el código de los campos ni el texto borrado.
+
+**Nuevo León** (H. Congreso; robots.txt «Allow: /»): leyes, códigos y reglamentos, 180 entre ellos la Constitución. Probado con
+la Constitución (215 artículos), la Ley de Educación (215) y el Código Civil (3,087). Las notas de reforma de Nuevo León
+(«REFORMADO, P.O. …») quedan en el texto, como las publica el Congreso.
+
+**Lo que falta.** La Ciudad de México guarda sus leyes en `/images/`, que su robots.txt cierra: se buscará en el Congreso de la
+Ciudad. Estado de México y Jalisco: por revisar su lista.
+
+Rutas: `/api/v1/estados`, `/api/v1/estados/{estado}`, `/api/v1/estados/{estado}/leyes/{clave}`, `…/archivo`,
+`…/articulos/{articulo}` y `/api/v1/estados/buscar`.
+
 ## Producción
 
 Desplegado el 6 de diciembre de 2026 con autorización del CEO: las tablas de `src/fuentes/schema.sql`,
