@@ -22,12 +22,16 @@ const esEncabezadoDof = (l: string) => /DIARIO OFICIAL/.test(l) && /\b(lunes|mar
  *  juntan en párrafos: dentro de un párrafo los renglones van a la distancia de su letra (unos 11 puntos con letra de 9) y
  *  entre párrafos, títulos y encabezados hay más espacio. Entre páginas, un párrafo sigue si su último renglón no cerraba en
  *  punto, dos puntos o punto y coma. Sin el encabezado del DOF de cada página. */
-export async function textoDePdf(bytes: Uint8Array): Promise<{ paginas: number; parrafos: string[] }> {
+export async function textoDePdf(bytes: Uint8Array, o: { hastaTransitorios?: boolean } = {}): Promise<{ paginas: number; parrafos: string[]; leidas: number }> {
   // pdf.js se queda con el búfer que recibe (lo transfiere): se le da una copia, para que quien llama conserve el suyo.
   const pdf = await getDocumentProxy(bytes.slice());
   const out: string[] = [];
-  let abierto = false;
+  let abierto = false, leidas = 0, vistaRegla = false, fin = false;
   for (let n = 1; n <= pdf.numPages; n++) {
+    // Con `hastaTransitorios`, se deja de leer en la página donde terminan las reglas (las resoluciones de algunos años traen sus
+    // anexos en el mismo PDF, de cientos de páginas más).
+    if (o.hastaTransitorios && fin) break;
+    leidas = n;
     const pagina = await pdf.getPage(n);
     const contenido = await pagina.getTextContent();
     const renglones: Renglon[] = [];
@@ -52,14 +56,18 @@ export async function textoDePdf(bytes: Uint8Array): Promise<{ paginas: number; 
       const sig = renglones[k + 1];
       const esTitulo = !previo && !!sig && hueco(r, sig) && INICIO_DE_REGLA.test(sig.t.trim());
       const nuevo = previo ? hueco(previo, r) : !abierto || esTitulo;
-      if (nuevo || !out.length) out.push(t); else out[out.length - 1] += ` ${t}`;
+      if (nuevo || !out.length) {
+        out.push(t);
+        if (!vistaRegla && INICIO_DE_REGLA.test(t)) vistaRegla = true;
+        else if (vistaRegla && /^(?:Transitorios?|TRANSITORIOS?)$/.test(t)) fin = true; // el «Transitorios» del índice va antes de la primera regla
+      } else out[out.length - 1] += ` ${t}`;
       previo = r;
     }
     abierto = !!out.length && !/[.:;]$/.test(out[out.length - 1]) && !esFundamento(out[out.length - 1]);
   }
   const paginas = pdf.numPages;
   await (pdf as unknown as { cleanup?: () => Promise<void> }).cleanup?.();
-  return { paginas, parrafos: out };
+  return { paginas, parrafos: out, leidas };
 }
 
 /** El párrafo de fundamento con que cierra cada regla: «CFF 28, 30, RMF 2.8.1.4.», «LISR 27, RLISR 3, Decreto 30/09/2026». */

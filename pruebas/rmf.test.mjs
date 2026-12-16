@@ -61,6 +61,18 @@ describe("el texto de la Miscelánea, regla por regla", () => {
     assert.equal(reglas[0].texto, "Para los efectos de los artículos 28, fracción I, apartado A y 30 del CFF, los contribuyentes que expidan y reciban CFDI, deberán almacenarlos en su formato XML.\nLo establecido en la presente regla no será aplicable a quienes usen el sistema de la regla 2.8.1.4.\nCFF 28, 30, RMF 2.8.1.4.");
     assert.match(transitorios, /^Transitorios\nPrimero\. La presente Resolución/);
   });
+  test("una resolución que trae sus anexos en el mismo PDF: se lee hasta los transitorios", async () => {
+    const conAnexos = pdfDeMentira([
+      pagina([["Título 1. Disposiciones generales"], ["Lugar y forma para presentar documentación"], ["1.1. Para los efectos del artículo 32 del RISAT, los documentos se presentan en la ADSC."], ["RISAT 32"]]),
+      pagina([["Transitorios"], ["Primero. La presente Resolución entrará en vigor el 1 de enero de 2024."]]),
+      pagina([["ANEXO 19"], ["Cantidades actualizadas"], ["1.2. Esta página es del anexo y no se lee."]]),
+    ]);
+    const t = await textoDePdf(conAnexos, { hastaTransitorios: true });
+    assert.deepEqual([t.paginas, t.leidas], [3, 2]);
+    assert.ok(!t.parrafos.some((p) => /anexo y no se lee/.test(p)));
+    assert.deepEqual(dividirEnReglas(t.parrafos).reglas.map((r) => [r.regla, r.titulo]), [["1.1", "Lugar y forma para presentar documentación"]]);
+    assert.equal((await textoDePdf(conAnexos)).leidas, 3);
+  });
   test("una modificación: qué reglas reforma, adiciona (con rangos) y deroga, y el texto que publica de cada una", () => {
     assert.deepEqual(instrucciones(MODIFICACION[1]), { reformadas: ["2.7.1.1", "2.7.1.2"], adicionadas: ["2.7.1.49", "2.7.1.50", "2.7.1.51"], derogadas: ["2.1.9"] });
     assert.deepEqual(instrucciones("PRIMERO. Se reforma el Capítulo 11.4. que comprende las reglas 11.4.1. a 11.4.3., para quedar de la siguiente manera: 2.1.1."), { reformadas: ["11.4.1", "11.4.2", "11.4.3"], adicionadas: [], derogadas: [] });
