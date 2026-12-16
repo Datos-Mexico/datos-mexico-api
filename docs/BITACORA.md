@@ -3857,3 +3857,15 @@ Su Constitución (reforma del 27 de noviembre de 2026) y sus 4 códigos salen al
 (ASP.NET; se manda la página con su estado, sin galleta de sesión). Ya están con sus 166 leyes.
 Medido: con ocho por turno, una tras otra, salían unas cinco por minuto (cada ley tarda unos 10 s en bajar y leerse). Ahora hasta
 16 por turno, cuatro a la vez.
+
+## 2026-12-16 — Leyes estatales mal divididas: cuatro formatos nuevos
+
+Revisión de calidad de las primeras leyes de los estados nuevos: el Código Civil de Puebla salía con 2 artículos, el de Chiapas
+con 65, el Código de Procedimientos Contenciosos de Guerrero con 19 y el Administrativo de Chihuahua con 8. Causas y arreglos en
+el divisor (`src/leyes/articulos.ts`, el mismo de las leyes federales): Puebla escribe «Artículo 1» solo en su renglón; Chiapas
+abrevia «ART. 12.-» y su PDF pega artículos a la nota de reforma anterior («(F. DE E., P.O. …) ART. 29.-»); Chihuahua agrupa
+«ARTICULO 1 al 72. Derogados.»; Guerrero antepone el decreto de su última reforma, que cita artículos sueltos (la ley empieza
+ahora en el «artículo 1» con la serie 1, 2, 3… más larga, con huecos cortos). Un sufijo de una letra ya no se come una palabra en
+mayúsculas («ART. 2o.- DOS.»). Resultado: 3,566, 3,060, 188 y 445 artículos. Comparado con el divisor anterior en 10 leyes
+federales (CFF, LISR, LFT, CPEUM, CCF, LIVA, LGS, Ley de Amparo, CNPP, LGSM): idénticas. Las leyes estatales ya leídas se
+vuelven a dividir. Nayarit: «Electoral del Estado de Nayarit (Ley).» → «Ley Electoral del Estado de Nayarit».
