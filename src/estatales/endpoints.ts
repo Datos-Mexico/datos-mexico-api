@@ -28,15 +28,15 @@ export class Estados extends OpenAPIRoute {
   schema = {
     tags: TAG, operationId: "estados", summary: "Las leyes de los estados: los estados que tiene el observatorio",
     description: `Cada estado cuyas leyes guarda el observatorio, con su congreso, su fuente, cuántas leyes y cuántas ya divididas en artículos. ${aviso}`,
-    responses: { "200": { description: "Estados.", ...contentJson(z.object({ aviso: z.string(), estados: z.array(z.object({ estado: z.string(), nombre: z.string(), congreso: z.string(), fuente_url: z.string(), leyes: z.number().int(), con_articulos: z.number().int(), lista_leida_en: z.string().nullable() })) })) }, ...RESP_429 },
+    responses: { "200": { description: "Estados.", ...contentJson(z.object({ aviso: z.string(), estados: z.array(z.object({ estado: z.string(), nombre: z.string(), congreso: z.string(), fuente_url: z.string(), leyes: z.number().int(), con_articulos: z.number().int(), lista_leida_en: z.string().nullable(), lista_error: z.string().nullable().describe("Si la última lectura de la lista falló, por qué (se reintenta en una hora).") })) })) }, ...RESP_429 },
   };
   async handle(c: AppContext) {
     const db = c.env.DB_PLATAFORMA;
     const [cuentas, listas] = await Promise.all([
       filas<{ estado: string; leyes: number; con_articulos: number }>(db, "SELECT estado, COUNT(*) AS leyes, SUM(articulos_n > 0) AS con_articulos FROM est_leyes WHERE retirada_en IS NULL GROUP BY estado").catch(() => []),
-      filas<{ estado: string; leida_en: string }>(db, "SELECT estado, leida_en FROM est_listas").catch(() => []),
+      filas<{ estado: string; leida_en: string; error: string | null }>(db, "SELECT estado, leida_en, error FROM est_listas").catch(() => []),
     ]);
-    return { aviso, estados: ESTADOS.map((e) => ({ estado: e.clave, nombre: e.nombre, congreso: e.congreso, fuente_url: e.fuente_url, leyes: cuentas.find((x) => x.estado === e.clave)?.leyes ?? 0, con_articulos: cuentas.find((x) => x.estado === e.clave)?.con_articulos ?? 0, lista_leida_en: listas.find((x) => x.estado === e.clave)?.leida_en ?? null })) };
+    return { aviso, estados: ESTADOS.map((e) => ({ estado: e.clave, nombre: e.nombre, congreso: e.congreso, fuente_url: e.fuente_url, leyes: cuentas.find((x) => x.estado === e.clave)?.leyes ?? 0, con_articulos: cuentas.find((x) => x.estado === e.clave)?.con_articulos ?? 0, lista_leida_en: listas.find((x) => x.estado === e.clave)?.leida_en ?? null, lista_error: listas.find((x) => x.estado === e.clave)?.error ?? null })) };
   }
 }
 

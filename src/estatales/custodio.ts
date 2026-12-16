@@ -9,7 +9,7 @@ import { dividirEnArticulos } from "../leyes/articulos";
 import { textoDePdf } from "../rmf/textos";
 import { ESTADOS, claveDeLey, estadoPorClave, type FilaDeLista } from "./estados";
 
-const LISTA_CADA_MS = 6 * 3_600_000, REVISAR_CADA_MS = 30 * 86_400_000, POR_TURNO = 2, TURNO_MS = 200_000, PRESTAMO_MS = 300_000, INTENTOS = 6;
+const LISTA_CADA_MS = 6 * 3_600_000, REINTENTO_LISTA_MS = 3_600_000, REVISAR_CADA_MS = 30 * 86_400_000, POR_TURNO = 2, TURNO_MS = 200_000, PRESTAMO_MS = 300_000, INTENTOS = 6;
 const MAXIMO = 80 * 1024 * 1024, MAXIMO_TEXTO = 800_000, LOTE_JSON = 900_000;
 const CABECERAS = { "user-agent": "observatorio datosmexico.org (leyes estatales vigentes)" };
 const hex = (b: ArrayBuffer) => Array.from(new Uint8Array(b), (x) => x.toString(16).padStart(2, "0")).join("");
@@ -105,8 +105,9 @@ export async function custodiarEstatales(env: Env, ahora: Date, o: { fetchImpl?:
   const signal = AbortSignal.timeout(TURNO_MS), hechas: string[] = [];
   try {
     // La lista de un estado vencida.
-    const leidas = new Map((await filas<{ estado: string; leida_en: string }>(db, "SELECT estado, leida_en FROM est_listas")).map((x) => [x.estado, x.leida_en]));
-    const vencido = ESTADOS.find((e) => !leidas.has(e.clave) || Date.parse(leidas.get(e.clave)!) < ahora.getTime() - LISTA_CADA_MS);
+    // Una lista que falló (el sitio no respondió, por ejemplo) se reintenta en una hora; una leída bien, cada 6 horas.
+    const leidas = new Map((await filas<{ estado: string; leida_en: string; error: string | null }>(db, "SELECT estado, leida_en, error FROM est_listas")).map((x) => [x.estado, x]));
+    const vencido = ESTADOS.find((e) => { const l = leidas.get(e.clave); return !l || Date.parse(l.leida_en) < ahora.getTime() - (l.error ? REINTENTO_LISTA_MS : LISTA_CADA_MS); });
     if (vencido) {
       try { hechas.push(await leerLista(env, vencido.clave, f, signal, T)); }
       catch (x) {
