@@ -119,7 +119,7 @@ export class EstadosBuscar extends OpenAPIRoute {
     if (!consulta) throw new ErrorHttp(422, "la búsqueda no trae palabras");
     const estado = c.req.query("estado");
     const limite = Math.min(100, Math.max(1, Math.trunc(Number(c.req.query("limite") ?? 20)) || 20));
-    const rs = await filas<{ estado: string; clave: string; articulo: string; fragmento: string }>(db, `SELECT estado, clave, articulo, snippet(est_fts, 0, '«', '»', '…', 24) AS fragmento FROM est_fts WHERE est_fts MATCH ? ${estado ? "AND estado = ?" : ""} ORDER BY bm25(est_fts) LIMIT ${limite}`, estado ? [consulta, estado] : [consulta]);
+    const rs = await filas<{ estado: string; clave: string; articulo: string; fragmento: string }>(db, `SELECT estado, clave, articulo, snippet(est_fts, 0, '«', '»', '…', 24) AS fragmento FROM est_fts WHERE est_fts MATCH ? ${estado ? "AND estado = ?" : ""} ORDER BY rank LIMIT ${limite}`, estado ? [consulta, estado] : [consulta]);   // `rank` es el mismo orden que bm25(), hecho por el buscador sin leer cada fila: con filtro de estado, 0.14 s en vez de 1.2 s (medido el 16-dic-2026)
     const nombres = rs.length ? await filas<{ estado: string; clave: string; nombre: string }>(db, `SELECT estado, clave, nombre FROM est_leyes WHERE (estado, clave) IN ${EN_PARES}`, [listaJson(rs.map((r) => [r.estado, r.clave]))]) : [];   // hasta 100 pares (ver `EN_LISTA` en lib/db.ts)
     return { consulta, resultados: rs.map((r) => ({ estado: r.estado, ley: r.clave, nombre: nombres.find((x) => x.estado === r.estado && x.clave === r.clave)?.nombre ?? r.clave, articulo: r.articulo, fragmento: r.fragmento, url: `${b}/api/v1/estados/${r.estado}/leyes/${r.clave}/articulos/${r.articulo}` })) };
   }

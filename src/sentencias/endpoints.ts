@@ -49,16 +49,23 @@ export class Sentencias extends OpenAPIRoute {
     const consulta = c.req.query("q") ? consultaFts(c.req.query("q")!.slice(0, 300)) : null;
     if (c.req.query("q") && !consulta) throw new ErrorHttp(422, "la búsqueda no trae palabras");
     if (consulta) {
-      const hallados = await filas<{ nota: number; fragmento: string }>(db, `SELECT nota, snippet(scjn_fts, 0, '«', '»', '…', 28) AS fragmento FROM scjn_fts WHERE scjn_fts MATCH ? ORDER BY bm25(scjn_fts) LIMIT 300`, [consulta]);
-      const vistos = new Map<number, string>();
-      for (const h of hallados) if (!vistos.has(Number(h.nota))) vistos.set(Number(h.nota), h.fragmento);
-      if (!vistos.size) return { procedencia, total: 0, sentencias: [] };
-      const notas = [...vistos.keys()];
+      // Primero el orden, sin fragmentos. Armar un fragmento recorre el texto entero de su sentencia (cientos de miles de
+      // letras): con los 300 de una vez cada búsqueda le costaba a la base 2.5 s (ordenar, 0.08 s), y tres búsquedas seguidas
+      // la saturaban («D1 DB is overloaded») y tumbaban por unos segundos toda lectura de la API. Medido el 16-dic-2026.
+      // `ORDER BY rank` es el mismo orden que `bm25()`, pero lo hace el buscador sin leer cada fila.
+      const hallados = await filas<{ fila: number; nota: number }>(db, "SELECT rowid AS fila, nota FROM scjn_fts WHERE scjn_fts MATCH ? ORDER BY rank LIMIT 300", [consulta]);
+      const mejor = new Map<number, number>();   // de cada sentencia, su mejor trozo
+      for (const h of hallados) if (!mejor.has(Number(h.nota))) mejor.set(Number(h.nota), Number(h.fila));
+      if (!mejor.size) return { procedencia, total: 0, sentencias: [] };
+      const notas = [...mejor.keys()];
       // Hasta 300 sentencias halladas: van en una sola variable (ver `EN_LISTA` en lib/db.ts).
       const halladas = await filas<Fila>(db, `${CONSULTA} WHERE s.nota IN ${EN_LISTA}${cond.length ? ` AND ${cond.join(" AND ")}` : ""}`, [listaJson(notas), ...args]);
       const orden = new Map(notas.map((n, i) => [n, i]));
       const out = halladas.sort((x, y) => orden.get(x.nota)! - orden.get(y.nota)!).slice(0, limite);
-      return { procedencia, total: halladas.length, sentencias: out.map((s) => ({ ...resumen(b, s), fragmento: vistos.get(s.nota) ?? null })) };
+      // Y los fragmentos, solo de las que se entregan.
+      const armados = out.length ? await filas<{ fila: number; fragmento: string }>(db, `SELECT rowid AS fila, snippet(scjn_fts, 0, '«', '»', '…', 28) AS fragmento FROM scjn_fts WHERE scjn_fts MATCH ? AND rowid IN ${EN_LISTA}`, [consulta, listaJson(out.map((s) => mejor.get(s.nota)!))]) : [];
+      const fragmentos = new Map(armados.map((f) => [Number(f.fila), f.fragmento]));
+      return { procedencia, total: halladas.length, sentencias: out.map((s) => ({ ...resumen(b, s), fragmento: fragmentos.get(mejor.get(s.nota)!) ?? null })) };
     }
     const donde = cond.length ? `WHERE ${cond.join(" AND ")}` : "";
     const [total, lista] = await Promise.all([
