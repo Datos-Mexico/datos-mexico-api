@@ -81,6 +81,8 @@ import { Avisos, AvisosAtom, DofNotasAtom } from "./avisos/endpoints";
 import { ArticuloVersiones, LeyCambios, LeyesCambiosRecientes } from "./leyes/versiones";
 import { RmfArchivo, RmfBuscar, RmfCriterio, RmfCriterios, RmfEjercicio, RmfEjercicios, RmfRegla, RmfReglas } from "./rmf/endpoints";
 import { custodiarRmf } from "./rmf/custodio";
+import { TfjaResumen, TfjaRevistas, TfjaTesis, TfjaTesisLista } from "./tfja/endpoints";
+import { custodiarTfja } from "./tfja/custodio";
 import { SentenciaFicha, SentenciaTexto, Sentencias } from "./sentencias/endpoints";
 import { custodiarSentencias } from "./sentencias/custodio";
 import { EstadoArchivo, EstadoArticulo, EstadoLey, EstadoLeyes, Estados, EstadosBuscar } from "./estatales/endpoints";
@@ -238,6 +240,7 @@ const openapi = fromHono(app, {
       { name: "indicadores", description: "Los indicadores que publica el Diario Oficial de la Federación (tipo de cambio para solventar obligaciones en dólares, UDI, TIIE a sus plazos, TIIE de fondeo, CPP y CCP), del servicio SIDOF de la Secretaría de Gobernación, tal como los publica el DOF, desde 2003. Los produce el Banco de México; el DOF es la publicación con la que valen para la ley. Escalón 2. Del texto de las notas del DOF, el INPC de cada mes y quincena, la UMA de cada año y los salarios mínimos generales, cada uno con la frase de la nota que lo dice; con ellos, el factor de actualización del artículo 17-A del Código Fiscal. Y la tasa de recargos del año, leída del texto de la Ley de Ingresos de la Federación que guarda la biblioteca." },
       { name: "estados", description: "Las leyes de los estados, de la compilación que publica cada congreso estatal: su lista, el Word o PDF de cada ley guardado tal cual con su huella, y su texto artículo por artículo, con buscador. Empieza por Nuevo León." },
       { name: "sentencias", description: "Las sentencias de la Suprema Corte de Justicia de la Nación publicadas en el Diario Oficial (acciones de inconstitucionalidad, controversias constitucionales y otras): encabezado, puntos resolutivos y votación tal cual, las leyes federales que nombran, texto completo y buscador." },
+      { name: "tfja", description: "Las tesis del Tribunal Federal de Justicia Administrativa de su Revista mensual: jurisprudencias y precedentes de la Sala Superior y criterios aislados de las salas regionales, con su materia, rubro, texto y datos, cotejadas con el índice de cada número. Con buscador." },
       { name: "rmf", description: "La Resolución Miscelánea Fiscal de cada año, del Diario Oficial: la resolución, sus modificaciones y sus anexos (cada PDF guardado tal cual, con su huella), y su texto regla por regla; cada regla con lo que le hizo cada modificación, como lo publicó el DOF. Con buscador." },
       { name: "avisos", description: "Avisos de reforma: cada nota del Diario Oficial que reforma, expide, abroga o corrige una ley o un reglamento federal de la biblioteca, el mismo día que el DOF la publica, en JSON y como canal Atom (RSS) por ley. Y el canal Atom de cualquier búsqueda en el DOF (/api/v1/dof/notas.xml)." },
       { name: "leyes", description: "Las leyes federales vigentes, de la compilación de la Cámara de Diputados (LeyesBiblio): la lista, el texto vigente de cada ley en PDF guardado sin cambios con su huella SHA-256 (y cada texto nuevo que la Cámara publique, sin borrar el anterior), y la historia de cada una: la publicación original, cada decreto de reforma, cada fe de erratas, cada sentencia de la Suprema Corte y cada actualización de cantidades, con sus documentos. Cada entrada de la historia se liga al Diario Oficial de la Federación de su fecha, que el observatorio guarda con su firma. Escalón 2 de la jerarquía de fuentes, con la advertencia de la propia Cámara: su compilación es de carácter informativo y la publicación oficial es el DOF. Fuente por evento: la lista se pregunta cada 5 minutos y se mide cuánto tarda el observatorio en tener cada texto nuevo. Segunda fuente de la biblioteca de documentos oficiales." },
@@ -533,6 +536,10 @@ openapi.get("/api/v1/rmf/:anio", RmfEjercicio);
 openapi.get("/api/v1/rmf/:anio/reglas", RmfReglas);
 openapi.get("/api/v1/rmf/:anio/reglas/:regla", RmfRegla);
 openapi.get("/api/v1/rmf/:anio/criterios", RmfCriterios);
+openapi.get("/api/v1/tfja", TfjaResumen);
+openapi.get("/api/v1/tfja/tesis", TfjaTesisLista);
+openapi.get("/api/v1/tfja/tesis/:clave", TfjaTesis);
+openapi.get("/api/v1/tfja/revistas", TfjaRevistas);
 openapi.get("/api/v1/rmf/:anio/criterios/:clave", RmfCriterio);
 openapi.get("/api/v1/avisos.xml", AvisosAtom);
 openapi.get("/api/v1/avisos", Avisos);
@@ -736,6 +743,8 @@ export default {
     ctx.waitUntil(custodiarSentencias(env, ahora).then((r) => { if (r !== "nada" && r !== "ocupado") console.log("sentencias", r); }).catch((e) => console.error("sentencias", e)));
     // La Resolución Miscelánea Fiscal: una publicación del DOF por minuto (src/rmf/custodio.ts).
     ctx.waitUntil(custodiarRmf(env, ahora).then((r) => { if (r !== "nada" && r !== "ocupado") console.log("rmf", r); }).catch((e) => console.error("rmf", e)));
+    // Las tesis del TFJA: la lista de su Revista una vez al día y un número por minuto (src/tfja/custodio.ts).
+    ctx.waitUntil(custodiarTfja(env, ahora).then((r) => { if (r !== "nada" && r !== "ocupado") console.log("tfja", r); }).catch((e) => console.error("tfja", e)));
     // Avisos de reforma: las notas del DOF que llegaron, comparadas con las leyes y los reglamentos (src/avisos/avisos.ts).
     // Y, en seguida, el correo a quien se suscribió a los avisos de esa ley (src/avisos/correo.ts).
     ctx.waitUntil(avisarReformas(env, ahora).then((r) => { if (r !== "nada") console.log("avisos", r); }).catch((e) => console.error("avisos", e))
