@@ -20,8 +20,8 @@ export const claveDeLey = (nombre: string) => {
 };
 const tipoDe = (nombre: string): FilaDeLista["tipo"] => /^constituci[oó]n/i.test(nombre) ? "constitucion" : /^c[oó]digo/i.test(nombre) ? "codigo" : /^reglamento/i.test(nombre) ? "reglamento" : "ley";
 
-async function pagina(f: typeof fetch, url: string, signal: AbortSignal, latin1 = false): Promise<string> {
-  const r = await f(url, { signal, headers: CABECERAS, cache: "no-store" });
+async function pagina(f: typeof fetch, url: string, signal: AbortSignal, latin1 = false, cuerpo?: string): Promise<string> {
+  const r = await f(url, cuerpo === undefined ? { signal, headers: CABECERAS, cache: "no-store" } : { method: "POST", body: cuerpo, signal, headers: { ...CABECERAS, "content-type": "application/json" }, cache: "no-store" });
   if (!r.ok) { await r.body?.cancel(); throw new Error(`${new URL(url).host} respondió ${r.status}`); }
   // Las páginas que se declaran ISO-8859-1 se leen como Windows-1252 (lo que hacen los navegadores).
   return latin1 ? cp1252.decode(new Uint8Array(await r.arrayBuffer())) : r.text();
@@ -107,6 +107,6 @@ export const ESTADOS: Estado[] = [
     listar: async (f, signal) => leerListaCdmx(await pagina(f, CDMX, signal), CDMX),
   },
   // Los demás congresos, con el lector común de tablas y bloques (src/estatales/congresos.ts).
-  ...CONGRESOS.map((c): Estado => ({ clave: c.clave, nombre: c.nombre, congreso: c.congreso, fuente_url: c.fuente_url, listar: (f, signal) => listarCongreso(c, (url, latin1) => pagina(f, url, signal, latin1)) })),
+  ...CONGRESOS.map((c): Estado => ({ clave: c.clave, nombre: c.nombre, congreso: c.congreso, fuente_url: c.fuente_url, listar: (f, signal) => listarCongreso(c, (url, latin1, cuerpo) => pagina(f, url, signal, latin1, cuerpo)) })),
 ];
 export const estadoPorClave = (c: string) => ESTADOS.find((e) => e.clave === c);
