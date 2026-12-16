@@ -118,3 +118,26 @@ describe("un renglón que no debe trabar al divisor", () => {
     assert.ok(performance.now() - t0 < 1000);
   });
 });
+
+describe("los formatos de las leyes estatales", () => {
+  const numeros = (t) => dividirEnArticulos(t.join("\n")).articulos.map((a) => a.numero);
+  test("Puebla: «Artículo 1» solo en su renglón y el texto en el siguiente", () => {
+    const l = dividirEnArticulos(["CÓDIGO CIVIL", "Artículo 1", "Este Código regirá en el territorio del Estado.", "Artículo 2", "Las disposiciones de este Código son supletorias."].join("\n"));
+    assert.deepEqual(l.articulos.map((a) => [a.numero, a.texto]), [["1", "Este Código regirá en el territorio del Estado."], ["2", "Las disposiciones de este Código son supletorias."]]);
+  });
+  test("Chiapas: «ART. 12.-» y un artículo pegado a la nota de reforma anterior", () => {
+    assert.deepEqual(numeros(["CODIGO CIVIL", "ART. 1o.- UNO.", "ART. 2o.- DOS.", "(F. DE E., P.O. 20 DE ABRIL DE 1938) ART. 3.- TRES.", "ART. 4 BIS.- CUATRO BIS."]), ["1o.", "2o.", "3", "4 BIS"]);
+  });
+  test("Chihuahua: «ARTICULO 1 al 72. Derogados.» abre la ley", () => {
+    assert.deepEqual(numeros(["CÓDIGO ADMINISTRATIVO", "ARTICULO 1 al 72. Derogados.", "ARTICULO 73.  Trabajador al servicio del Estado es toda persona…", "ARTICULO 74. La relación jurídica…", "ARTICULO 1091 AL 1118. Derogados.", "ARTICULO 1119. Texto."]), ["1 al 72", "73", "74", "1091 AL 1118", "1119"]);
+  });
+  test("Guerrero: el decreto de la última reforma va antes y cita artículos sueltos; la ley empieza en su serie 1, 2, 3…", () => {
+    const decreto = ["DECRETO NÚMERO 215 POR EL QUE SE REFORMAN LOS ARTÍCULOS 1, 29 Y 86", "ARTICULO 1.- (se reforma) Texto nuevo del uno.", "ARTICULO 29.- (se reforma) Texto nuevo.", "ARTICULO 86.- (se reforma) Texto nuevo."];
+    const codigo = Array.from({ length: 12 }, (_, i) => `ARTICULO ${i + 1}.- Texto del artículo ${i + 1}.`);
+    const l = dividirEnArticulos([...decreto, "CÓDIGO DE PROCEDIMIENTOS", ...codigo].join("\n"));
+    assert.deepEqual(l.articulos.map((a) => a.numero), codigo.map((_, i) => String(i + 1)));
+    assert.match(l.encabezado, /DECRETO NÚMERO 215[\s\S]*ARTICULO 86/);
+    // Una ley normal con un hueco corto (el 2o. pegado al 1o. en el PDF) no salta a sus transitorios.
+    assert.deepEqual(numeros(["LEY", "ART. 1o.- UNO.", "ART. 3o.- TRES.", "ART. 4o.- CUATRO.", "ARTICULOS TRANSITORIOS", "ART. 1.- ENTRA EN VIGOR.", "ART. 2.- SE ABROGA."]), ["1o.", "3o.", "4o."]);
+  });
+});

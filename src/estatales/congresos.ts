@@ -36,7 +36,7 @@ const sinNotaDeReforma = (n: string) => n.replace(/\s*\((?:reformad|[úu]ltima|r
 const alDerecho = (n: string) => { const m = /^(.+?),\s*((?:Ley|C[oó]digo|Reglamento|Estatuto)(?:\s+[A-Za-zÁÉÍÓÚáéíóú]+)*?(?:\s+(?:de|del|para|sobre|que|en)(?:\s+(?:la|el|los|las))?)?)\s*$/.exec(n.trim()); return m ? `${m[2]} ${m[1]}`.replace(/\s+/g, " ") : n; };
 /** Nayarit: «9. Asentamientos Humanos … para el Estado de Nayarit (Ley de). Vigente» → «Ley de Asentamientos Humanos …». */
 export const limpiarNayarit = (n: string) => n.replace(/^\d+\.\s*/, "").replace(/^vigente\.?\s*/i, "").replace(/\.?\s*vigente\.?\s*$/i, "").trim()
-  .replace(/^(.+?)\.?\s*\(((?:Ley|C[oó]digo|Reglamento|Estatuto)(?:\s+[A-Za-zÁÉÍÓÚáéíóú]+)*?\s+(?:de|del|para|sobre|que)(?:\s+(?:la|el|los|las))?)\)\.?$/i, "$2 $1");
+  .replace(/^(.+?)\.?\s*\(((?:Ley|C[oó]digo|Reglamento|Estatuto)(?:(?:\s+[A-Za-zÁÉÍÓÚáéíóú]+)*?\s+(?:de|del|para|sobre|que)(?:\s+(?:la|el|los|las))?)?)\)\.?$/i, "$2 $1");
 const tabla = (o: Opciones = {}) => (html: string, url: string) => leerTabla(html, url, o);
 const bloques = (re: RegExp, o: Omit<Opciones, "nombre"> = {}) => (html: string, url: string) => leerBloques(html, url, re, o);
 /** Una liga suelta en la página (fuera de la tabla), para la constitución. */

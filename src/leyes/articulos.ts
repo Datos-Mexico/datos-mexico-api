@@ -20,8 +20,12 @@ export type TextoLey = { encabezado: string; articulos: Articulo[]; transitorios
 const SUFIJO = "[Bb]is|BIS|[Tt]er|TER|[Qq]u[áa]ter|QU[ÁA]TER|[Qq]uintus|QUINTUS|[Qq]uinquies|QUINQUIES|[Ss]exies|SEXIES|[Ss]epties|SEPTIES|[Oo]cties|OCTIES|[Nn]onies|NONIES|[Dd]ecies|DECIES|[A-ZÑ]";
 /** «Artículo 3o. Bis.- Texto», «ARTICULO 2o.-A.- Texto», «Artículo 15 Bis 1.- Texto», «Artículo 1. Texto». Entre el número y
  *  cada sufijo va un guion (con o sin espacios), espacios o nada, sin ambigüedad, y a lo más tres sufijos: con «\s*[-–]?\s*»
- *  un renglón como «Artículo 39.BIS I N S T I T U T O…» hacía probar millones de combinaciones. */
-const ARTICULO = new RegExp(`^(?:Art[íi]culo|ART[ÍI]CULO|Art\\.)\\s+((?:\\d{1,3}(?:,\\d{3})+|\\d+)(?:\\s*[oºª°])?(?:\\s*[-–]\\s*\\d+(?=\\s*(?:\\.|[-–]|:|[Bb]is|BIS)))?(?:\\s*\\.)?(?:(?:\\s*[-–]\\s*|\\s+)?(?:${SUFIJO})(?:(?:\\s*[-–]\\s*|\\s+)?\\d+)?(?![a-záéíóúñ])\\.?){0,3})\\s*(?:\\.\\s*[-–]|[-–]|\\.|:)\\s*(.*)$`);
+ *  un renglón como «Artículo 39.BIS I N S T I T U T O…» hacía probar millones de combinaciones. Leyes estatales: «ART. 12.-»
+ *  (Chiapas), «ARTICULO 1 al 72. Derogados.» (Chihuahua) y «Artículo 1» solo en su renglón, con el texto en el siguiente
+ *  (Puebla). */
+const ARTICULO = new RegExp(`^(?:Art[íi]culo|ART[ÍI]CULO|Art\\.|ART\\.)\\s*((?:\\d{1,3}(?:,\\d{3})+|\\d+)(?:\\s*[oºª°])?(?:\\s+(?:al|AL|Al)\\s+\\d+(?:\\s*[oºª°])?)?(?:\\s*[-–]\\s*\\d+(?=\\s*(?:\\.|[-–]|:|[Bb]is|BIS)))?(?:\\s*\\.)?(?:(?:\\s*[-–]\\s*|\\s+)?(?:${SUFIJO})(?:(?:\\s*[-–]\\s*|\\s+)?\\d+)?(?![A-Za-zÁÉÍÓÚÑáéíóúñ])\\.?){0,3})(?:\\s*(?:\\.\\s*[-–]|[-–]|\\.|:)\\s*(.*)|\\s*)$`);
+/** Un encabezado de artículo con «.-» después de un punto o un paréntesis, a media línea. */
+const PEGADO = /(?<=[.)])[ \t]+(?=(?:ART\.|ART[ÍI]CULO|Art[íi]culo)\s*\d+[^\s]{0,4}(?:\s+(?:BIS|TER|Bis|Ter))?\s*\.\s*[-–])/;
 /** Las notas de la Cámara: «Artículo reformado DOF …», «Párrafo adicionado DOF …», «Reforma DOF 31-12-1974: …». */
 /** Las leyes viejas que numeran con palabras: «ARTICULO NOVENO.- …». Solo si la ley no tiene ningún artículo con número. */
 const ORDINAL = /^(?:ART[ÍI]CULOS?|Art[íi]culos?)\s+((?:(?:D[ÉE]CIMO|VIG[ÉE]SIMO|TRIG[ÉE]SIMO|CUADRAG[ÉE]SIMO)\s*)?(?:PRIMERO|SEGUNDO|TERCERO|CUARTO|QUINTO|SEXTO|S[ÉE]PTIMO|OCTAVO|NOVENO|D[ÉE]CIMO|UND[ÉE]CIMO|DUOD[ÉE]CIMO|VIG[ÉE]SIMO|TRIG[ÉE]SIMO|[ÚU]NICO)(?:\s+(?:A|Y)\s+[A-ZÉÚ ]+?)?)\s*(?:\.\s*[-–]|[-–]|\.|:)\s*(.*)$/i;
@@ -62,7 +66,8 @@ function fechaPublicado(p: string): string | null {
 
 export function dividirEnArticulos(texto: string): TextoLey {
   // Los renglones que terminan una celda de tabla vienen marcados (src/leyes/word.ts): nunca son encabezado de un artículo.
-  const crudos = texto.split("\n").map((p) => p.trim()).filter((p) => p && p !== FIN_DE_CELDA);
+  // Un artículo que el PDF pegó a la nota de reforma anterior («(F. DE E., P.O. 20 DE ABRIL DE 1938) ART. 29.- …») va aparte.
+  const crudos = texto.split("\n").flatMap((p) => (p.includes(FIN_DE_CELDA) ? [p] : p.split(PEGADO))).map((p) => p.trim()).filter((p) => p && p !== FIN_DE_CELDA);
   const celda = crudos.map((p) => p.endsWith(FIN_DE_CELDA));
   const parrafos = crudos.map((p) => p.split(FIN_DE_CELDA).join("").trim());
   // Con números («Artículo 1o.»), o con palabras si la ley no tiene ni uno con número.
@@ -73,6 +78,28 @@ export function dividirEnArticulos(texto: string): TextoLey {
     // «Artículo 2o., fracción I» cita un artículo, no lo empieza.
     return m && !/^[,;)]/.test(m[2]) ? m : null;
   };
+  const base = (numero: string) => parseInt(numero.replace(/(\d),(?=\d{3})/g, "$1"), 10); // «1,000» es mil
+  // Dónde empieza la ley: su primer «artículo 1». Si más adelante hay otro «artículo 1» que sigue una serie mucho más larga
+  // (1, 2, 3…), la ley empieza ahí: algunos archivos estatales traen antes el decreto de su última reforma, que cita artículos
+  // sueltos (Guerrero: 1, 29, 86, 137, 176 y luego el código completo).
+  let inicio = -1;
+  if (conNumero) {
+    let mejor = 0;
+    for (let i = 0; i < parrafos.length; i++) {
+      const m = encabezadoDe(parrafos[i], i);
+      if (!m || !/^1(?!\d)/.test(m[1])) continue;
+      let serie = 1, ultimo = 1;
+      for (let k = i + 1; k < parrafos.length && serie < 30; k++) {
+        if (TRANSITORIOS.test(parrafos[k])) break;
+        const a = encabezadoDe(parrafos[k], k);
+        if (!a) continue;
+        const b = base(a[1]);
+        // Se admiten huecos cortos (un artículo pegado al anterior en el PDF, uno derogado que no se escribe).
+        if (b >= ultimo && b <= ultimo + 5) { serie++; ultimo = b; } else break;
+      }
+      if (inicio < 0 || (mejor < 10 && serie >= 10 && serie > 2 * mejor)) { inicio = i; mejor = serie; }
+    }
+  }
   const encabezado: string[] = [], articulos: Articulo[] = [], transitorios: Bloque[] = [];
   const ubicacion: string[] = [];
   let actual: (Articulo & { partes: string[] }) | null = null;
@@ -85,14 +112,13 @@ export function dividirEnArticulos(texto: string): TextoLey {
   // Los encabezados de estructura que aparecen después de un artículo: si sigue otro artículo, eran suyos; si sigue texto, son
   // parte del artículo en curso (la Tarifa de la LIGIE, dentro de su artículo 1o., tiene sus propias secciones y capítulos).
   let entre: string[] = [];
-  const base = (numero: string) => parseInt(numero.replace(/(\d),(?=\d{3})/g, "$1"), 10); // «1,000» es mil
   const cerrarBloque = () => { if (bloque) { transitorios.push({ tipo: bloque.tipo, titulo: bloque.titulo, fecha: bloque.fecha, texto: bloque.partes.join("\n") }); bloque = null; } };
 
   for (let i = 0; i < parrafos.length; i++) {
     const p = parrafos[i];
     if (modo === "encabezado" || modo === "cuerpo") {
       const art = encabezadoDe(p, i);
-      if (modo === "encabezado" && !(art && (conNumero ? /^1(?!\d)/.test(art[1]) : true))) {
+      if (modo === "encabezado" && (conNumero ? i < inicio || !(art && /^1(?!\d)/.test(art[1])) : !art)) {
         // Lo que va antes del artículo 1, salvo los encabezados de estructura que ya son del cuerpo.
         const est = ESTRUCTURA.exec(p);
         if (est) { ponerUbicacion(ubicacion, est[1], p, parrafos[i + 1]); if (esNombre(parrafos[i + 1])) i++; }

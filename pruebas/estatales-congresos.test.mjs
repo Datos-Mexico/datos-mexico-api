@@ -113,6 +113,8 @@ describe("el lector común de las listas de los congresos", () => {
     assert.equal(limpiarNayarit("9. Asentamientos Humanos, Ordenamiento Territorial y Desarrollo Urbano para el Estado de Nayarit (Ley de). Vigente"), "Ley de Asentamientos Humanos, Ordenamiento Territorial y Desarrollo Urbano para el Estado de Nayarit");
     assert.equal(limpiarNayarit("Vigente. Código Penal para el Estado de Nayarit"), "Código Penal para el Estado de Nayarit");
     assert.equal(limpiarNayarit("12. Archivos del Estado de Nayarit. (Ley de)"), "Ley de Archivos del Estado de Nayarit");
+    assert.equal(limpiarNayarit("Electoral del Estado de Nayarit (Ley)."), "Ley Electoral del Estado de Nayarit");
+    assert.equal(limpiarNayarit("Arancelaria de los Abogados para el Estado de Nayarit. (Ley)."), "Ley Arancelaria de los Abogados para el Estado de Nayarit");
     const t = congreso("tamps");
     assert.equal(t.limpiar("Administración de Bienes Asegurados, Decomisados o Abandonados del Estado de Tamaulipas, Ley para la "), "Ley para la Administración de Bienes Asegurados, Decomisados o Abandonados del Estado de Tamaulipas");
     assert.equal(t.limpiar("Código Civil para el Estado de Tamaulipas"), "Código Civil para el Estado de Tamaulipas");
