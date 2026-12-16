@@ -404,7 +404,7 @@ export class LeyesBuscar extends OpenAPIRoute {
     const limite = Math.min(100, Math.max(1, Math.trunc(Number(c.req.query("limite") ?? 20)) || 20));
     const filtro = CLAVE.test(ley) ? "AND f.clave = ?" : "";
     // Un artículo muy largo está en varios trozos del buscador: se queda el mejor trozo de cada artículo.
-    const crudos = await filas<{ clave: string; articulo: string; fragmento: string }>(db, `SELECT f.clave, f.articulo, snippet(leyes_articulos_fts, 0, '«', '»', '…', 28) AS fragmento FROM leyes_articulos_fts f WHERE leyes_articulos_fts MATCH ? ${filtro} ORDER BY bm25(leyes_articulos_fts) LIMIT ${limite * 2}`, filtro ? [consulta, ley] : [consulta]);
+    const crudos = await filas<{ clave: string; articulo: string; fragmento: string }>(db, `SELECT f.clave, f.articulo, snippet(leyes_articulos_fts, 0, '«', '»', '…', 28) AS fragmento FROM leyes_articulos_fts f WHERE leyes_articulos_fts MATCH ? ${filtro} ORDER BY rank LIMIT ${limite * 2}`, filtro ? [consulta, ley] : [consulta]);   // `rank` es el mismo orden que bm25(), hecho por el buscador sin leer cada fila: 0.07 s en vez de 0.27 s, y 199 filas leídas en vez de 41 962 (medido el 16-dic-2026)
     const vistos = new Set<string>();
     const encontrados = crudos.filter((e) => { const k = `${e.clave}|${e.articulo}`; if (vistos.has(k)) return false; vistos.add(k); return true; }).slice(0, limite);
     if (!encontrados.length) return { procedencia, consulta, resultados: [] };

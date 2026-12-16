@@ -101,9 +101,15 @@ describe("las sentencias en el observatorio", () => {
       s.push(db.prepare("INSERT INTO scjn_fts (texto, nota) VALUES (?, ?)").bind(`El municipio actor reclama la invasión de su hacienda municipal. Asunto ${i + 1}.`, nota));
     }
     await db.batch(s);
+    // Armar un fragmento recorre el texto entero de su sentencia: el orden se pide sin fragmentos y se arman solo los de las
+    // sentencias que se entregan. Se cuenta de cuántas se piden.
+    const armados = [];
+    { const preparar = db.prepare.bind(db); db.prepare = (sql) => { const st = preparar(sql); if (!/snippet\(scjn_fts/.test(sql)) return st; assert.doesNotMatch(sql, /ORDER BY|LIMIT/, "los fragmentos no se piden junto con el orden"); const atar = st.bind.bind(st); st.bind = (...p) => { armados.push(JSON.parse(p[1]).length); return atar(...p); }; return st; }; }
     const b = await mundo.api("/api/v1/sentencias?q=hacienda%20municipal&limite=200");
     assert.equal(b.total, n); assert.equal(b.sentencias.length, n);
     assert.ok(b.sentencias.every((x) => /«hacienda»/i.test(x.fragmento)));
-    assert.equal((await mundo.api("/api/v1/sentencias?q=hacienda&tipo=controversia%20constitucional&limite=5")).total, n, "con otro filtro a la vez");
+    const c = await mundo.api("/api/v1/sentencias?q=hacienda&tipo=controversia%20constitucional&limite=5");
+    assert.equal(c.total, n, "con otro filtro a la vez"); assert.equal(c.sentencias.length, 5); assert.ok(c.sentencias.every((x) => /«hacienda»/i.test(x.fragmento)));
+    assert.deepEqual(armados, [n, 5], "fragmentos armados: los de las sentencias entregadas, no los de todas las halladas");
   });
 });

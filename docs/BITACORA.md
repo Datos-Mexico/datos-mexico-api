@@ -4010,3 +4010,33 @@ Lo que queda: los cubos dicen aceptar 500 valores por filtro y con más de cien 
 criterios un fallo de la consulta se sigue leyendo como «no hay» (por eso este salió callado).
 
 Pruebas: 508 de 508. Para publicar: solo el Worker.
+
+## 2026-12-16 — Tres búsquedas de sentencias seguidas saturaban la base
+
+Al verificar #128 en producción, una tanda de peticiones respondió 500 en rutas que funcionaban. Reproducido con el registro
+abierto: tres búsquedas de sentencias en ocho segundos y la base responde «D1 DB is overloaded. Too many resources consumed
+within a 10 second window» durante unos cinco segundos. En esa ventana falla toda lectura que no tenga copia en el borde
+(las que la tienen respondieron bien: la compuerta de la última respuesta buena hizo su trabajo). Ya pasaba antes de hoy.
+
+Medido en la base real, solo con lecturas, buscando «ley»:
+
+| Búsqueda | Antes | Ahora |
+|---|---|---|
+| Sentencias (50 resultados) | 2.5 s | 0.33 s: ordenar 0.08 s y 50 fragmentos 0.25 s |
+| Leyes estatales con filtro de estado («transparencia», cdmx) | 1.2 s, 7 608 filas leídas | 0.14 s, 1 575 |
+| Leyes estatales sin filtro | 0.41 s, 228 952 filas leídas | 0.48 s, 99 |
+| Leyes federales | 0.27 s, 41 962 filas leídas | 0.07 s, 199 |
+
+Dos causas:
+
+- En sentencias cada trozo del buscador es el texto entero de una sentencia (hasta 800 000 letras), y armar su fragmento lo
+  recorre completo. Se armaban 300 por búsqueda. Ahora primero se pide el orden, sin fragmentos, y los fragmentos se arman
+  solo de las sentencias que se entregan (50 si no se pide otra cosa, 200 a lo más).
+- `ORDER BY bm25(tabla)` hace leer cada fila hallada para ordenarla; `ORDER BY rank` es el mismo orden hecho por el buscador.
+  Mismo resultado en las cuatro mediciones (mismas filas, mismas letras).
+
+Lo que queda: una búsqueda de sentencias con `limite=200` sigue costando cerca de 1 s; para bajarla habría que partir cada
+sentencia en trozos chicos y rehacer su buscador. TFJA, reglas y criterios no se tocaron: son tablas chicas y no se midieron.
+
+Pruebas: 508 de 508; la de sentencias cuenta de cuántas se arma fragmento (130 y 5, las entregadas). Para publicar: solo el
+Worker.
