@@ -3922,3 +3922,13 @@ Con las leyes pesadas (PDF grandes de servidores lentos) un turno retenía el tu
 se saltaban: de 16 por minuto bajó a unas 2. Ahora el turno único es solo para leer listas; las leyes se reservan al elegirlas
 (intento anotado y su reintento en el futuro, en un solo lote), así cada minuto lee las suyas aunque el anterior siga; cada
 descarga tiene a lo más dos minutos, y las que no alcanzaron a empezar se liberan para el minuto siguiente.
+
+## 2026-12-16 — Avisos de reforma por correo
+
+Con el sí de David («los avisos de reforma por correo, está bien haz un aviso de privacidad, arranca»): `src/avisos/correo.ts`.
+Alta en el sitio (correo, ley o «todas», casilla del aviso de privacidad /privacidad#avisos) → correo de confirmación → desde la
+confirmación, un correo por cada aviso nuevo de esa ley (los anteriores no), con su baja de un clic (RFC 8058). Datos personales
+en la base aparte del boletín (`datosmexico-newsletter`, enlace `DB_CORREOS`; `src/avisos/schema_correo.sql`), tokens guardados
+como SHA-256; envío por el correo de Cloudflare (enlace `CORREO`) desde avisos@datosmexico.org. A lo más 3 correos de
+confirmación al día por correo y ley; alta limitada a 5 por minuto por dirección IP; la respuesta del alta es la misma esté o no
+suscrito el correo. Rutas: POST `/api/v1/avisos/correo`, `/confirmar`, `/baja`.

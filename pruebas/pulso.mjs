@@ -20,7 +20,7 @@ export async function montar(inicio) {
   const { sha256hex } = await import("../src/dpm/comun.ts");
   const { FUENTES } = await import("../src/fuentes/catalogo.ts");
   const molde = await import("../src/fuentes/molde.ts");
-  const env = { DB_DPM: d1(sql("dpm/schema.sql"), sql("dpm/schema_0_5.sql"), sql("dpm/schema_0_7.sql"), sql("dpm/schema_0_12.sql")), DB_PLATAFORMA: d1(sql("fuentes/schema.sql"), sql("catalogo/schema.sql"), sql("aeronaves/schema.sql"), sql("focos/schema.sql"), sql("ecobici/schema.sql"), sql("aeronaves/schema_dia.sql"), sql("barcos/schema.sql"), sql("barcos/schema_radar.sql"), sql("uso/schema.sql"), sql("uso/schema_2.sql"), sql("vuelos/schema.sql"), sql("vuelos/nacional.sql"), sql("dof/schema.sql"), sql("leyes/schema.sql"), sql("leyes/schema_versiones.sql"), sql("indicadores/schema.sql"), sql("avisos/schema.sql"), sql("rmf/schema.sql"), sql("rmf/schema_criterios.sql"), sql("sentencias/schema.sql"), sql("estatales/schema.sql")), DATOS: r2(), DPM_LLAVE_DATOS_MEXICO: LLAVE, DPM_PULSO_URL: PULSO, API_URL_PUBLICA: API };
+  const env = { DB_DPM: d1(sql("dpm/schema.sql"), sql("dpm/schema_0_5.sql"), sql("dpm/schema_0_7.sql"), sql("dpm/schema_0_12.sql")), DB_PLATAFORMA: d1(sql("fuentes/schema.sql"), sql("catalogo/schema.sql"), sql("aeronaves/schema.sql"), sql("focos/schema.sql"), sql("ecobici/schema.sql"), sql("aeronaves/schema_dia.sql"), sql("barcos/schema.sql"), sql("barcos/schema_radar.sql"), sql("uso/schema.sql"), sql("uso/schema_2.sql"), sql("vuelos/schema.sql"), sql("vuelos/nacional.sql"), sql("dof/schema.sql"), sql("leyes/schema.sql"), sql("leyes/schema_versiones.sql"), sql("indicadores/schema.sql"), sql("avisos/schema.sql"), sql("rmf/schema.sql"), sql("rmf/schema_criterios.sql"), sql("sentencias/schema.sql"), sql("estatales/schema.sql")), DB_CORREOS: d1(sql("avisos/schema_correo.sql")), DATOS: r2(), DPM_LLAVE_DATOS_MEXICO: LLAVE, DPM_PULSO_URL: PULSO, API_URL_PUBLICA: API };
   await env.DB_DPM.batch([
     env.DB_DPM.prepare("INSERT INTO sistemas (sistema, nombre, operador, url, estado, adhesion_declarada, llave_hash, creado_en) VALUES ('datos-mexico', 'Datos México', 'Observatorio Datos México', NULL, 'declarada', ?, ?, ?)").bind(inicio.slice(0, 10), await sha256hex(LLAVE), inicio),
     env.DB_DPM.prepare("INSERT INTO estados (sistema, desde, estado) VALUES ('datos-mexico', ?, 'declarada')").bind(inicio),
@@ -34,7 +34,7 @@ export async function montar(inicio) {
     for (const [prefijo, atiende] of externos) if (u.startsWith(prefijo)) return atiende(u, init);
     if (!u.startsWith(PULSO) && !u.startsWith(API)) throw new Error(`la prueba intentó salir a la red: ${u}`);
     const r = await worker.fetch(new Request(u, init), env, ctx);
-    pedidos.push({ metodo: init.method ?? "GET", ruta: new URL(u).pathname, estado: r.status, cuerpo: init.body ? JSON.parse(init.body) : null });
+    pedidos.push({ metodo: init.method ?? "GET", ruta: new URL(u).pathname, estado: r.status, cuerpo: init.body ? (() => { try { return JSON.parse(init.body); } catch { return init.body; } })() : null });
     return r;
   };
   const fetchReal = globalThis.fetch; globalThis.fetch = interno;

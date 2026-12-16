@@ -27,9 +27,13 @@
   "migrations": [ { "tag": "clima-en-vivo-v1", "new_sqlite_classes": ["ClimaEnVivo"] }, { "tag": "aeronaves-en-vivo-v1", "new_sqlite_classes": ["AeronavesEnVivo"] }, { "tag": "vuelos-en-vivo-v1", "new_sqlite_classes": ["VuelosEnVivo"] } ],
   "r2_buckets": [ { "binding": "DATOS", "bucket_name": "datosmexico-datos" } ],
   // Avisos del pulso por correo (src/dpm/avisos.ts). El destino va en el secreto AVISOS_PARA: este repositorio es público.
-  "send_email": [ { "name": "AVISOS" } ],
+  // Avisos de reforma por correo (src/avisos/correo.ts): a quien se suscribe en el sitio y confirma.
+  "send_email": [ { "name": "AVISOS" }, { "name": "CORREO" } ],
   "d1_databases": [
     { "binding": "DB_CONSAR", "database_name": "datosmexico-api-consar", "database_id": "7a13a6f9-ab5a-4f9d-8339-65753f7b9f91" },
+    // Datos personales aparte: los correos de quien se suscribe a los avisos de reforma (src/avisos/schema_correo.sql), en la
+    // base del boletín del sitio, nunca en la de la plataforma.
+    { "binding": "DB_CORREOS", "database_name": "datosmexico-newsletter", "database_id": "d3f14281-d325-4433-9fa9-5ff6c5d92314" },
     { "binding": "DB_ENIGH", "database_name": "datosmexico-api-enigh", "database_id": "75a0d706-0bea-4907-b18c-7014abb6489f" },
     { "binding": "DB_CDMX", "database_name": "datosmexico-api-cdmx", "database_id": "183ddd7e-e102-4829-bf2a-3e7b56a4616f" },
     { "binding": "DB_ENOE", "database_name": "datosmexico-api-enoe", "database_id": "db6e43ac-353e-43a4-ada6-134357f07c71" },
