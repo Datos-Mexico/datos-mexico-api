@@ -110,3 +110,11 @@ describe("la ley, artículo por artículo", () => {
     assert.equal(consultaFts("¿?"), null);
   });
 });
+
+describe("un renglón que no debe trabar al divisor", () => {
+  test("«Artículo 39.BIS» pegado a un encabezado en mayúsculas espaciadas se resuelve al instante", () => {
+    const t0 = performance.now();
+    dividirEnArticulos(["LEY", "Artículo 1.- Uno.", "Artículo 39.BIS I N S T I T U T O D E I N V E S T I G A C I O N E S L E G I S L A T I V A S D E L A C I U D A D", "Artículo 40.- Dos."].join("\n"));
+    assert.ok(performance.now() - t0 < 1000);
+  });
+});

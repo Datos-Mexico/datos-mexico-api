@@ -39,7 +39,7 @@ export async function leerUna(env: Env, s: Pendiente, f: typeof fetch, signal: A
     parrafos = [...parrafos, ...(await textoDePdf(new Uint8Array(crudo))).parrafos];
   }
   if (parrafos.join(" ").length < 500) {
-    await db.prepare("UPDATE scjn_sentencias SET estado = 'sin_texto', leido_en = ?, intentos = intentos + 1, error = NULL WHERE nota = ?").bind(ahora, s.nota).run();
+    await db.prepare("UPDATE scjn_sentencias SET estado = 'sin_texto', leido_en = ?, error = NULL, reintentar_en = NULL WHERE nota = ?").bind(ahora, s.nota).run();
     return `${s.nota}: sin texto`;
   }
   const lectura = leerSentencia(parrafos);
@@ -53,7 +53,7 @@ export async function leerUna(env: Env, s: Pendiente, f: typeof fetch, signal: A
     ...leyes.map((c) => db.prepare("INSERT OR IGNORE INTO scjn_sentencias_leyes (nota, clave) VALUES (?, ?)").bind(s.nota, c)),
   ];
   for (let k = 0; k < texto.length; k += TROZO) st.push(db.prepare("INSERT INTO scjn_fts (texto, nota) VALUES (?, ?)").bind(`${s.titulo}\n${texto.slice(k, k + TROZO)}`, s.nota));
-  st.push(db.prepare("UPDATE scjn_sentencias SET promovente = ?, demandados = ?, ponente = ?, resolutivos = ?, votacion = ?, invalida = ?, estado = 'listo', texto_r2 = ?, caracteres = ?, leido_en = ?, error = NULL, intentos = intentos + 1, reintentar_en = NULL WHERE nota = ?")
+  st.push(db.prepare("UPDATE scjn_sentencias SET promovente = ?, demandados = ?, ponente = ?, resolutivos = ?, votacion = ?, invalida = ?, estado = 'listo', texto_r2 = ?, caracteres = ?, leido_en = ?, error = NULL, reintentar_en = NULL WHERE nota = ?")
     .bind(lectura.promovente, lectura.demandados, lectura.ponente, JSON.stringify(lectura.resolutivos), lectura.votacion, lectura.invalida ? 1 : 0, r2, texto.length, ahora, s.nota));
   await db.batch(st);
   return `${s.nota}: ${lectura.resolutivos.length} resolutivos${leyes.length ? `, ${leyes.join(" ")}` : ""}`;
@@ -75,10 +75,12 @@ export async function custodiarSentencias(env: Env, ahora: Date, o: { fetchImpl?
     const nombres = prepararNombres(await filas<{ clave: string; nombre: string }>(db, "SELECT clave, nombre FROM leyes WHERE retirada_en IS NULL"));
     const signal = AbortSignal.timeout(TURNO_MS), f = o.fetchImpl ?? ((a: RequestInfo | URL, b?: RequestInit) => fetch(a, b));
     for (const s of pendientes) {
+      // Se anota el intento antes de leer: si el turno se corta a la mitad, esta sentencia espera su reintento y las demás siguen.
+      await db.prepare("UPDATE scjn_sentencias SET estado = 'error', error = 'el turno se cortó leyendo esta sentencia', intentos = intentos + 1, reintentar_en = ? WHERE nota = ?").bind(new Date(Date.now() + Math.min(60, 2 ** (s.intentos + 1)) * 60_000).toISOString(), s.nota).run();
       try { hechas.push(await leerUna(env, s, f, signal, nombres)); }
       catch (x) {
         const msg = String(x instanceof Error ? x.message : x).slice(0, 300);
-        await db.prepare("UPDATE scjn_sentencias SET estado = 'error', error = ?, intentos = intentos + 1, reintentar_en = ? WHERE nota = ?").bind(msg, new Date(Date.now() + Math.min(60, 2 ** (s.intentos + 1)) * 60_000).toISOString(), s.nota).run();
+        await db.prepare("UPDATE scjn_sentencias SET error = ? WHERE nota = ?").bind(msg, s.nota).run();
         hechas.push(`${s.nota}: ${msg}`);
         if (signal.aborted) break;
       }

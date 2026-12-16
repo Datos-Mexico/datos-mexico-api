@@ -103,10 +103,10 @@ export async function leerDocumento(env: Env, d: Doc, f: typeof fetch, signal: A
         if (accion === "adicionada" && x && completo) s.push(db.prepare("INSERT OR IGNORE INTO rmf_reglas (ejercicio, regla, orden, numero, titulo, ubicacion, texto, origen, nota) VALUES (?, ?, 100000, ?, ?, ?, ?, 'adicionada', ?)").bind(d.ejercicio, regla, x.numero, x.titulo, JSON.stringify(x.ubicacion), x.texto.slice(0, 800_000), d.nota));
       }
     }
-    s.push(db.prepare("UPDATE rmf_documentos SET estado = 'listo', fuente = ?, archivos = ?, texto_r2 = ?, parrafos = ?, reglas = ?, leido_en = ?, error = ?, intentos = intentos + 1, reintentar_en = NULL WHERE nota = ?")
+    s.push(db.prepare("UPDATE rmf_documentos SET estado = 'listo', fuente = ?, archivos = ?, texto_r2 = ?, parrafos = ?, reglas = ?, leido_en = ?, error = ?, reintentar_en = NULL WHERE nota = ?")
       .bind(fuente, JSON.stringify(archivos), textoR2, parrafos.length, reglas, ahora, sinLeer ? `${sinLeer} PDF demasiado grandes para leer en un turno; guardados` : null, d.nota));
   } else {
-    s.push(db.prepare("UPDATE rmf_documentos SET estado = ?, archivos = ?, leido_en = ?, error = NULL, intentos = intentos + 1, reintentar_en = NULL WHERE nota = ?").bind(archivos.length ? "listo" : "sin_texto", JSON.stringify(archivos), ahora, d.nota));
+    s.push(db.prepare("UPDATE rmf_documentos SET estado = ?, archivos = ?, leido_en = ?, error = NULL, reintentar_en = NULL WHERE nota = ?").bind(archivos.length ? "listo" : "sin_texto", JSON.stringify(archivos), ahora, d.nota));
   }
   await db.batch(s);
   return `${d.nota} (${d.tipo}${d.numero ? ` ${d.numero}` : ""} ${d.ejercicio ?? ""}): ${fuente ?? "sin texto"}${archivos.length ? `, ${archivos.length} PDF` : ""}${reglas ? `, ${reglas} reglas` : ""}`;
@@ -124,11 +124,13 @@ export async function custodiarRmf(env: Env, ahora: Date, o: { fetchImpl?: typeo
     const nuevas = await descubrir(db);
     const d = await fila<Doc>(db, "SELECT nota, ejercicio, tipo, numero, fecha, titulo, intentos FROM rmf_documentos WHERE estado = 'pendiente' OR (estado = 'error' AND intentos < ? AND reintentar_en <= ?) ORDER BY fecha DESC, nota DESC LIMIT 1", [INTENTOS, T]);
     if (!d) return nuevas ? `${nuevas} publicaciones nuevas anotadas` : "nada";
+    // Se anota el intento antes de leer: si el turno se corta a la mitad, esta publicación espera su reintento y las demás siguen.
+    await db.prepare("UPDATE rmf_documentos SET estado = 'error', error = 'el turno se cortó leyendo esta publicación', intentos = intentos + 1, reintentar_en = ? WHERE nota = ?").bind(new Date(Date.now() + Math.min(60, 2 ** (d.intentos + 1)) * 60_000).toISOString(), d.nota).run();
     try {
       return await leerDocumento(env, d, o.fetchImpl ?? ((a, b) => fetch(a, b)), AbortSignal.timeout(TURNO_MS));
     } catch (x) {
       const msg = String(x instanceof Error ? x.message : x).slice(0, 300);
-      await db.prepare("UPDATE rmf_documentos SET estado = 'error', error = ?, intentos = intentos + 1, reintentar_en = ? WHERE nota = ?").bind(msg, new Date(Date.now() + Math.min(60, 2 ** (d.intentos + 1)) * 60_000).toISOString(), d.nota).run();
+      await db.prepare("UPDATE rmf_documentos SET error = ? WHERE nota = ?").bind(msg, d.nota).run();
       return `${d.nota}: ${msg}`;
     }
   } finally {

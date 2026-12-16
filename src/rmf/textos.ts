@@ -50,14 +50,17 @@ export async function textoDePdf(bytes: Uint8Array, o: { hastaTransitorios?: boo
   // Lo que se repite arriba o abajo de muchas páginas (con los números cambiados por #) es encabezado o pie.
   const forma = (t: string) => t.replace(/\d+/g, "#").toLowerCase();
   const veces = new Map<string, number>();
-  for (const rs of paginas) for (const f of new Set([...rs.slice(0, 2), ...rs.slice(-2)].map((r) => forma(r.t)))) veces.set(f, (veces.get(f) ?? 0) + 1);
+  // Las orillas de una página son sus tres renglones más altos y sus tres más bajos (por su posición, no por su orden en el
+  // archivo: hay PDF que escriben el pie de página antes que el cuerpo).
+  const orillas = (rs: Renglon[]) => { const p = [...rs].sort((a, b) => b.y - a.y); return new Set([...p.slice(0, 3), ...p.slice(-3)]); };
+  for (const rs of paginas) for (const f of new Set([...orillas(rs)].map((r) => forma(r.t)))) veces.set(f, (veces.get(f) ?? 0) + 1);
   // Solo cuenta lo que está en la mitad de las páginas o más y no parece texto: no cierra en punto ni empieza un artículo o regla.
   const minimo = Math.max(3, Math.ceil(paginas.length * 0.5));
   const repetido = new Set([...veces.entries()].filter(([f, v]) => v >= minimo && !/[.;:]$/.test(f) && !/^art[íi]culo\s/.test(f) && !INICIO_DE_REGLA.test(f.replace(/#/g, "1"))).map(([f]) => f));
   const out: string[] = [];
   let abierto = false;
   for (const renglones of paginas) {
-    const orilla = new Set([...renglones.slice(0, 2), ...renglones.slice(-2)]);
+    const orilla = orillas(renglones);
     const rs = renglones.filter((r) => !(orilla.has(r) && (repetido.has(forma(r.t)) || /^(?:p[áa]gina\s+)?\d{1,4}(?:\s*(?:de|\/)\s*\d{1,4})?$/i.test(r.t))));
     let previo: Renglon | null = null;
     const hueco = (a: Renglon, b: Renglon) => a.y - b.y > a.tam * 1.42 || a.y < b.y;
