@@ -18,8 +18,10 @@ export type Bloque = { tipo: "transitorios" | "transitorios_de_reforma"; titulo:
 export type TextoLey = { encabezado: string; articulos: Articulo[]; transitorios: Bloque[] };
 
 const SUFIJO = "[Bb]is|BIS|[Tt]er|TER|[Qq]u[áa]ter|QU[ÁA]TER|[Qq]uintus|QUINTUS|[Qq]uinquies|QUINQUIES|[Ss]exies|SEXIES|[Ss]epties|SEPTIES|[Oo]cties|OCTIES|[Nn]onies|NONIES|[Dd]ecies|DECIES|[A-ZÑ]";
-/** «Artículo 3o. Bis.- Texto», «ARTICULO 2o.-A.- Texto», «Artículo 15 Bis 1.- Texto», «Artículo 1. Texto». */
-const ARTICULO = new RegExp(`^(?:Art[íi]culo|ART[ÍI]CULO|Art\\.)\\s+((?:\\d{1,3}(?:,\\d{3})+|\\d+)(?:\\s*[oºª°])?(?:\\s*[-–]\\s*\\d+(?=\\s*(?:\\.|[-–]|:|[Bb]is|BIS)))?(?:\\s*\\.)?(?:\\s*[-–]?\\s*(?:${SUFIJO})(?:\\s*[-–]?\\s*\\d+)?(?![a-záéíóúñ])\\.?)*)\\s*(?:\\.\\s*[-–]|[-–]|\\.|:)\\s*(.*)$`);
+/** «Artículo 3o. Bis.- Texto», «ARTICULO 2o.-A.- Texto», «Artículo 15 Bis 1.- Texto», «Artículo 1. Texto». Entre el número y
+ *  cada sufijo va un guion (con o sin espacios), espacios o nada, sin ambigüedad, y a lo más tres sufijos: con «\s*[-–]?\s*»
+ *  un renglón como «Artículo 39.BIS I N S T I T U T O…» hacía probar millones de combinaciones. */
+const ARTICULO = new RegExp(`^(?:Art[íi]culo|ART[ÍI]CULO|Art\\.)\\s+((?:\\d{1,3}(?:,\\d{3})+|\\d+)(?:\\s*[oºª°])?(?:\\s*[-–]\\s*\\d+(?=\\s*(?:\\.|[-–]|:|[Bb]is|BIS)))?(?:\\s*\\.)?(?:(?:\\s*[-–]\\s*|\\s+)?(?:${SUFIJO})(?:(?:\\s*[-–]\\s*|\\s+)?\\d+)?(?![a-záéíóúñ])\\.?){0,3})\\s*(?:\\.\\s*[-–]|[-–]|\\.|:)\\s*(.*)$`);
 /** Las notas de la Cámara: «Artículo reformado DOF …», «Párrafo adicionado DOF …», «Reforma DOF 31-12-1974: …». */
 /** Las leyes viejas que numeran con palabras: «ARTICULO NOVENO.- …». Solo si la ley no tiene ningún artículo con número. */
 const ORDINAL = /^(?:ART[ÍI]CULOS?|Art[íi]culos?)\s+((?:(?:D[ÉE]CIMO|VIG[ÉE]SIMO|TRIG[ÉE]SIMO|CUADRAG[ÉE]SIMO)\s*)?(?:PRIMERO|SEGUNDO|TERCERO|CUARTO|QUINTO|SEXTO|S[ÉE]PTIMO|OCTAVO|NOVENO|D[ÉE]CIMO|UND[ÉE]CIMO|DUOD[ÉE]CIMO|VIG[ÉE]SIMO|TRIG[ÉE]SIMO|[ÚU]NICO)(?:\s+(?:A|Y)\s+[A-ZÉÚ ]+?)?)\s*(?:\.\s*[-–]|[-–]|\.|:)\s*(.*)$/i;

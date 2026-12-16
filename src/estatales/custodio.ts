@@ -110,10 +110,13 @@ export async function custodiarEstatales(env: Env, ahora: Date, o: { fetchImpl?:
     }
     const pendientes = await filas<Pendiente>(db, "SELECT estado, clave, nombre, url_doc, url_pdf, archivo_sha, intentos FROM est_leyes WHERE pendiente = 1 AND retirada_en IS NULL AND intentos < ? AND (reintentar_en IS NULL OR reintentar_en <= ?) ORDER BY cambiada_en DESC LIMIT ?", [INTENTOS, T, POR_TURNO]);
     for (const l of pendientes) {
+      // Se anota el intento antes de leer: si el turno se corta a la mitad (un archivo que tarda o pesa demasiado), esta ley
+      // espera su turno de reintento y las demás siguen.
+      await db.prepare("UPDATE est_leyes SET intentos = intentos + 1, reintentar_en = ?, error = 'el turno se cortó leyendo esta ley' WHERE estado = ? AND clave = ?").bind(new Date(Date.now() + Math.min(60, 2 ** (l.intentos + 1)) * 60_000).toISOString(), l.estado, l.clave).run();
       try { hechas.push(await leerLey(env, l, f, signal)); }
       catch (x) {
         const msg = String(x instanceof Error ? x.message : x).slice(0, 300);
-        await db.prepare("UPDATE est_leyes SET error = ?, intentos = intentos + 1, reintentar_en = ? WHERE estado = ? AND clave = ?").bind(msg, new Date(Date.now() + Math.min(60, 2 ** (l.intentos + 1)) * 60_000).toISOString(), l.estado, l.clave).run();
+        await db.prepare("UPDATE est_leyes SET error = ? WHERE estado = ? AND clave = ?").bind(msg, l.estado, l.clave).run();
         hechas.push(`${l.estado}/${l.clave}: ${msg}`);
         if (signal.aborted) break;
       }

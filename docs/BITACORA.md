@@ -3806,3 +3806,14 @@ Las resoluciones de 2023 y 2024 vienen en un PDF con sus anexos (48 MB) y quedab
 transitorios. Séptimo punto, leyes estatales, empezando por Nuevo León: detalle en `docs/FUENTES-EN-VIVO.md`, «Las leyes de los
 estados».
 
+
+## 2026-12-16 — Atasco de las leyes estatales: un renglón trabó el divisor de artículos
+
+Desde las 00:26 UTC el custodio de leyes estatales no avanzó. La Ley Orgánica de la Fiscalía de la Ciudad de México trae
+«Artículo 39.BIS» pegado al pie «I N S T I T U T O D E I N V E S T I G A C I O N E S…»: la expresión de artículos
+(`\s*[-–]?\s*` antes de cada sufijo, con `[A-ZÑ]` entre los sufijos) probaba millones de combinaciones y el turno se cortaba
+antes de anotar el error, así que la misma ley se reintentaba sin fin. Arreglos: la expresión ya no es ambigua y admite a lo
+más tres sufijos (la ley se divide en 0.18 s); el lector de PDF toma como orillas de la página sus renglones más altos y más
+bajos por posición (ese pie va en el archivo antes que el cuerpo); y los custodios de leyes estatales, Miscelánea y sentencias
+anotan el intento antes de leer, para que un documento que corte el turno no detenga a los demás.
+
