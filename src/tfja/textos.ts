@@ -13,6 +13,7 @@ export type Tesis = {
   rubro: string;
   texto: string;
   datos: string;                 // el juicio, la votación, la aprobación y sus precedentes, tal cual
+  sentencia: string | null;      // el extracto de la sentencia que la Revista publica después («C O N S I D E R A N D O: …»)
   orden: number;
 };
 
@@ -24,7 +25,13 @@ const DATOS_DEL_JUICIO = /^(?:Juicio|Cumplimiento de Ejecutoria|Recurso de|Incid
 // Cabezas y pies de página de la Revista: «Revista Núm. 46, Noviembre 2025 33», «32Tribunal Federal de Justicia
 // Administrativa», «PLENO Precedente», «SALAS REGIONALES Criterio Aislado», «Jurisprudencias».
 const PIE = /^(?:Revista N[úu]m\.\s*\d+,\s*[A-Za-zÁÉÍÓÚáéíóú-]+\s+\d{4}\s*\d*|\d+\s*Tribunal Federal de Justicia Administrativa|(?:PLENO|PRIMERA SECCI[ÓO]N|SEGUNDA SECCI[ÓO]N|SALAS? REGIONAL(?:ES)?|SALAS? ESPECIALIZADAS?|SALA SUPERIOR)?\s*(?:Jurisprudencias?|Precedentes?|Criterios? Aislados?|Acuerdos?)|\d+)$/;
+const PIE_PEGADO = /\s+\d{1,4}\s*Tribunal Federal de Justicia Administrativa$/;
+const SENTENCIA = /^(?:C\s?O\s?N\s?S\s?I\s?D\s?E\s?R\s?A\s?N\s?D\s?O|R\s?E\s?S\s?U\s?L\s?T\s?A\s?N\s?D\s?O|V\s?I\s?S\s?T\s?O\s?S)\b/;
 const COLA = /\s+(?:PLENO|PRIMERA SECCI[ÓO]N|SEGUNDA SECCI[ÓO]N|SALAS REGIONALES|SALAS ESPECIALIZADAS)\s+(?:Jurisprudencias?|Precedentes?|Criterios? Aislados?)$/;
+// Desde 2026 la cabeza de página es «56 Precedente Pleno», «216 Precedente Primera Sección», «8 Jurisprudencia Pleno».
+const SECCIONES = "(?:Pleno|Primera Secci[óo]n|Segunda Secci[óo]n|Salas? Regional(?:es)?|Salas? Especializadas?)";
+const COLA_2026 = new RegExp(`\\s+\\d{0,4}\\s*(?:Jurisprudencias?|Precedentes?|Criterios? Aislados?|Acuerdos?)\\s+${SECCIONES}$`);
+const PIE_2026 = new RegExp(`^\\d{0,4}\\s*(?:Jurisprudencias?|Precedentes?|Criterios? Aislados?|Acuerdos?)\\s+${SECCIONES}$`);
 const PARTE_QUE_NO = /^(?:primera|segunda|tercera|cuarta|quinta|sexta|s[ée]ptima)\s+parte\b(?!.*\.{4}).*(?:acuerdos|poder judicial|[íi]ndices)/i;
 const ORGANO_POR_SIGLA: Record<string, string> = { SS: "Pleno de la Sala Superior", "1aS": "Primera Sección de la Sala Superior", "2aS": "Segunda Sección de la Sala Superior" };
 
@@ -36,8 +43,8 @@ const mayusculas = (p: string) => p.length < 220 && !/[a-záéíóúñ]/.test(p)
 export function limpiar(parrafos: string[]): string[] {
   const out: string[] = [];
   for (const crudo of parrafos) {
-    const p = crudo.replace(COLA, "").trim();
-    if (!p || PIE.test(p)) continue;
+    const p = crudo.replace(COLA, "").replace(COLA_2026, "").replace(PIE_PEGADO, "").trim();
+    if (!p || PIE.test(p) || PIE_2026.test(p)) continue;
     const prev = out[out.length - 1];
     // Un párrafo que la página cortó: el anterior no cerró y este empieza en minúscula.
     if (prev && !/[.:;)”"]$/.test(prev) && /^[a-záéíóúñü]/.test(p)) { out[out.length - 1] = /[A-Za-záéíóúñ]-$/.test(prev) ? prev.slice(0, -1) + p : `${prev} ${p}`; continue; }
@@ -96,11 +103,14 @@ export function leerTesis(parrafosCrudos: string[]): Tesis[] {
       if (FIN_DE_TESIS.test(x) || APROBACION.test(x) || DATOS_DEL_JUICIO.test(x)) break;
       texto.push(sinGuiones(x));
     }
-    const datos = cuerpo.slice(d).map(sinGuiones).join("\n").trim();
+    // Lo que sigue al texto: sus datos y, desde «C O N S I D E R A N D O», el extracto de la sentencia.
+    const despues = cuerpo.slice(d).map(sinGuiones), s = despues.findIndex((x) => SENTENCIA.test(x));
+    const datos = (s < 0 ? despues : despues.slice(0, s)).join("\n").trim();
+    const sentencia = s < 0 ? null : despues.slice(s).join("\n").trim() || null;
     if (!rubro || !texto.length) continue;
     vistas.add(clave);
     const suMateria = materiaDespues ?? materia;
-    tesis.push({ clave, tipo, epoca, organo, materia: suMateria ? sinGuiones(suMateria) : null, rubro, texto: texto.join("\n"), datos, orden: tesis.length + 1 });
+    tesis.push({ clave, tipo, epoca, organo, materia: suMateria ? sinGuiones(suMateria) : null, rubro, texto: texto.join("\n"), datos, sentencia, orden: tesis.length + 1 });
   }
   return tesis;
 }

@@ -16,7 +16,7 @@ const procedencia = {
   licencia: "Las tesis son texto judicial (Ley Federal del Derecho de Autor, art. 14, fr. VIII): se publican completas y apegadas al texto oficial.",
 };
 const Procedencia = z.object({ fuente: z.string(), aviso: z.string(), licencia: z.string() });
-type FilaTesis = { clave: string; tipo: string; epoca: string; organo: string; materia: string | null; rubro: string; texto?: string; datos?: string; revista: string; anio: number; mes: number; orden: number };
+type FilaTesis = { clave: string; tipo: string; epoca: string; organo: string; materia: string | null; rubro: string; texto?: string; datos?: string; sentencia?: string | null; revista: string; anio: number; mes: number; orden: number };
 const MES = ["", "enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
 const Resumen = z.object({ clave: z.string(), tipo: z.string(), epoca: z.string(), organo: z.string(), materia: z.string().nullable(), rubro: z.string(), revista: z.object({ anio: z.number().int(), mes: z.number().int(), nombre: z.string(), url_oficial: z.string() }), url: z.string() });
 const resumen = (b: string, x: FilaTesis) => ({ clave: x.clave, tipo: x.tipo, epoca: x.epoca, organo: x.organo, materia: x.materia, rubro: x.rubro, revista: { anio: x.anio, mes: x.mes, nombre: `Revista del TFJA, ${MES[x.mes]} de ${x.anio}`, url_oficial: x.revista }, url: `${b}/api/v1/tfja/tesis/${x.clave}` });
@@ -73,14 +73,14 @@ export class TfjaTesis extends OpenAPIRoute {
     tags: TAG, operationId: "tfja_una_tesis", summary: "Una tesis del TFJA",
     description: "La tesis `clave` (por ejemplo `IX-J-2aS-84`): su materia, rubro, texto y datos (el juicio, quién lo resolvió, la sesión en que se aprobó y sus precedentes), y el número de la Revista donde se publicó, con su liga oficial.",
     request: { params: z.object({ clave: z.string().regex(CLAVE) }) },
-    responses: { "200": { description: "Tesis.", ...contentJson(z.object({ procedencia: Procedencia, tesis: Resumen.extend({ texto: z.string(), datos: z.string() }) })) }, "404": { description: "No existe." }, ...RESP_429 },
+    responses: { "200": { description: "Tesis.", ...contentJson(z.object({ procedencia: Procedencia, tesis: Resumen.extend({ texto: z.string(), datos: z.string(), sentencia: z.string().nullable().describe("El extracto de la sentencia que la Revista publica después de la tesis, si lo trae.") }) })) }, "404": { description: "No existe." }, ...RESP_429 },
   };
   async handle(c: AppContext) {
     const clave = c.req.param("clave") ?? "";
     if (!CLAVE.test(clave)) throw new ErrorHttp(404, "no existe esa tesis");
     const x = await fila<FilaTesis>(c.env.DB_PLATAFORMA, "SELECT * FROM tfja_tesis WHERE clave = ?", [clave]).catch(() => null);
     if (!x) throw new ErrorHttp(404, `el observatorio no tiene la tesis ${clave}; ver /api/v1/tfja/tesis`);
-    return { procedencia, tesis: { ...resumen(base(c), x), texto: x.texto ?? "", datos: x.datos ?? "" } };
+    return { procedencia, tesis: { ...resumen(base(c), x), texto: x.texto ?? "", datos: x.datos ?? "", sentencia: x.sentencia ?? null } };
   }
 }
 

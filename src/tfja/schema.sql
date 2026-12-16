@@ -29,6 +29,7 @@ CREATE TABLE IF NOT EXISTS tfja_tesis (
   rubro TEXT NOT NULL,
   texto TEXT NOT NULL,
   datos TEXT NOT NULL,                 -- el juicio, la votación, la aprobación y sus precedentes, tal cual
+  sentencia TEXT,                      -- el extracto de la sentencia que publica la Revista (schema_2.sql en producción)
   revista TEXT NOT NULL,               -- tfja_revistas.url
   anio INTEGER NOT NULL,
   mes INTEGER NOT NULL,
