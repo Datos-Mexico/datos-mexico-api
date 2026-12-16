@@ -164,3 +164,20 @@ describe("más formatos de las leyes estatales", () => {
     assert.equal(l.articulos[0].etiqueta, "Artículo 1o.");
   });
 });
+
+describe("el artículo pegado a un encabezado corto en los PDF estatales", () => {
+  const numeros = (t) => dividirEnArticulos(t.join("\n")).articulos.map((a) => a.numero);
+  test("«Objeto de la Ley Artículo 1.», «REFORMADA P.O. 7648 SPTO. I 23-DICIEMBRE-2015 Artículo 1.» y «Capítulo I … Artículo 1.»", () => {
+    assert.deepEqual(numeros(["LEY", "Objeto de la Ley Artículo 1. La presente Ley garantiza el derecho.", "Artículo 2. Segundo."]), ["1", "2"]);
+    assert.deepEqual(numeros(["CÓDIGO PENAL", "REFORMADA P.O. 7648 SPTO. I 23-DICIEMBRE-2015 Artículo 1. Este Código se aplicará.", "ADICIONADA P.O. 7313 SPTO. H 06-OCTUBRE-2012 Artículo 1 bis. Serán principios.", "Artículo 2. Otro."]), ["1", "1 bis", "2"]);
+    assert.deepEqual(numeros(["CÓDIGO", "Capítulo I Principios del Procedimiento Artículo 1. Principios generales Las disposiciones.", "Artículo 2. Principio de juicio previo."]), ["1", "2"]);
+  });
+  test("una cita no se separa: tras «conforme al», tras una oración cerrada o sin punto después del número", () => {
+    const l = dividirEnArticulos(["LEY", "Artículo 1. Uno.", "Artículo 2. Se aplica conforme al Artículo 1. Lo anterior vale.", "Artículo 3. Lo dice el Artículo 1 de esta Ley."].join("\n"));
+    assert.deepEqual(l.articulos.map((a) => a.numero), ["1", "2", "3"]);
+    assert.equal(l.articulos[1].texto, "Se aplica conforme al Artículo 1. Lo anterior vale.");
+  });
+  test("Oaxaca: «Artículo l°.-» (una ele por el uno)", () => {
+    assert.deepEqual(numeros(["CÓDIGO", "Artículo l°.- El ejercicio de las acciones civiles requiere:", "Artículo 2°.- La acción procede."]), ["1°", "2°"]);
+  });
+});
