@@ -141,3 +141,26 @@ describe("los formatos de las leyes estatales", () => {
     assert.deepEqual(numeros(["LEY", "ART. 1o.- UNO.", "ART. 3o.- TRES.", "ART. 4o.- CUATRO.", "ARTICULOS TRANSITORIOS", "ART. 1.- ENTRA EN VIGOR.", "ART. 2.- SE ABROGA."]), ["1o.", "3o.", "4o."]);
   });
 });
+
+describe("más formatos de las leyes estatales", () => {
+  const numeros = (t) => dividirEnArticulos(t.join("\n")).articulos.map((a) => a.numero);
+  test("Morelos: el asterisco de los artículos reformados («ARTICULO *1.-»)", () => {
+    assert.deepEqual(numeros(["CONSTITUCIÓN", "ARTICULO *1.- El Estado de Morelos es libre.", "Artículo *1 Bis.- De los derechos humanos.", "ARTÍCULO *2.- El derecho a la información."]), ["1", "1 Bis", "2"]);
+  });
+  test("Sinaloa: «Art. 1º El Estado…» sin punto ni guion; una cita en minúscula no abre artículo", () => {
+    assert.deepEqual(numeros(["CONSTITUCIÓN", "Art. 1º El Estado de Sinaloa es parte de la Federación.", "Art. 2º En lo que atañe a su régimen interior.", "Art. 3º de esta Constitución, citado.", "Art. 4º Bis El derecho a la salud."]), ["1º", "2º", "4º Bis"]);
+  });
+  test("Michoacán: el artículo pegado a su nota de reforma («(REFORMADO, P.O. …) ARTICULO 3o. Son…»)", () => {
+    assert.deepEqual(numeros(["CÓDIGO FISCAL", "ARTICULO 1o. Este código rige.", "ARTICULO 2o. Son autoridades.", "(REFORMADO, P.O. 30 DE DICIEMBRE DE 2014) ARTICULO 3o. Son contribuciones las cantidades."]), ["1o.", "2o.", "3o."]);
+  });
+  test("Puebla: una nota al pie pegada al número («Artículo 3532» es el 35 con su nota 32)", () => {
+    assert.deepEqual(numeros(["CÓDIGO PENAL", ...Array.from({ length: 34 }, (_, i) => [`Artículo ${i + 1}`, `Texto ${i + 1}.`]).flat(), "Artículo 3532", "Si el reincidente…", "Artículo 36", "Texto."]).slice(-3), ["34", "35", "36"]);
+  });
+  test("Baja California Sur: «1o.- El Estado…» sin la palabra «Artículo», aunque sus decretos sí la usen", () => {
+    const cuerpo = Array.from({ length: 12 }, (_, i) => `${i + 1}o.- Texto del artículo ${i + 1}.`);
+    const l = dividirEnArticulos(["CONSTITUCIÓN POLÍTICA", "T I T U L O   P R I M E R O", ...cuerpo, "22 Bis.- No entra: va después del 12.", "TRANSITORIOS", "ARTICULO 1o.- Este Decreto entrará en vigor.", "ARTICULO 2o.- Se derogan las disposiciones."].join("\n"));
+    assert.deepEqual(l.articulos.map((a) => a.numero).slice(0, 3), ["1o.", "2o.", "3o."]);
+    assert.equal(l.articulos.length, 13);
+    assert.equal(l.articulos[0].etiqueta, "Artículo 1o.");
+  });
+});

@@ -3885,3 +3885,15 @@ Los anexos 3, 7, 14, 22 y 29 de la Miscelánea para 2025 (nota 5746628) quedaban
 de la Miscelánea lo baja, lo guarda en R2 con su huella (`formato: doc` en sus archivos; `/api/v1/rmf/archivos/{nota}/{n}` lo
 sirve como Word) y lo lee con el lector de .doc. De ahí, los criterios de 2025: Anexo 7, 149 vigentes y 23 derogados; Anexo 3,
 73 y 7. Las publicaciones «sin texto» se vuelven a leer.
+
+## 2026-12-16 — Revisión de calidad de las leyes estatales: cinco formatos más
+
+Barrido de constituciones y códigos con menos de 40 artículos. Arreglos en el divisor: Morelos marca los artículos reformados
+con asterisco («ARTICULO *1.-»); Sinaloa escribe «Art. 1º El Estado…» (tras «º» y mayúscula empieza el texto); Michoacán pega
+el artículo a su nota de reforma («(REFORMADO, P.O. …) ARTICULO 3o. Son…»: se separa tras el paréntesis); Puebla pega la nota
+al pie al número («Artículo 3532» es el 35 con su nota 32: si el número salta más de 50 y un principio suyo sigue la serie, se
+toma ese); y la Constitución de Baja California Sur numera sin la palabra «Artículo» («1o.- El Estado…»; se usa si esa serie es
+de diez o más y más del doble que la de «Artículo», que aquí solo traen los transitorios). Resultado: Constitución de Morelos 2 →
+185, Código Familiar de Morelos 2 → 917, Constitución de Sinaloa 7 → 176, Constitución de Baja California Sur 14 → 181, Código
+Penal de Puebla 36 → 629, Código Fiscal de Michoacán 22 → 179. Las 10 leyes federales de control, idénticas. Las estatales ya
+leídas se vuelven a dividir.
