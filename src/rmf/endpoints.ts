@@ -3,7 +3,7 @@
 import { OpenAPIRoute, contentJson } from "chanfana";
 import { z } from "zod";
 import type { AppContext } from "../index";
-import { fila, filas } from "../lib/db";
+import { EN_LISTA, EN_PARES, fila, filas, listaJson } from "../lib/db";
 import { RESP_429 } from "../lib/comun";
 import { ErrorHttp } from "../lib/errores";
 import { urlNota } from "../dof/fuente";
@@ -138,7 +138,7 @@ export class RmfBuscar extends OpenAPIRoute {
     const limite = Math.min(100, Math.max(1, Math.trunc(Number(c.req.query("limite") ?? 20)) || 20));
     const rs = await filas<{ ejercicio: number; regla: string; nota: number; fragmento: string }>(db,
       `SELECT ejercicio, regla, nota, snippet(rmf_fts, 0, '«', '»', '…', 24) AS fragmento FROM rmf_fts WHERE rmf_fts MATCH ? ${anio ? "AND ejercicio = ?" : ""} ORDER BY bm25(rmf_fts), ejercicio DESC LIMIT ${limite}`, anio ? [consulta, anio] : [consulta]);
-    const titulos = rs.length ? await filas<{ ejercicio: number; regla: string; titulo: string | null; nota: number }>(db, `SELECT ejercicio, regla, titulo, nota FROM rmf_reglas WHERE (ejercicio, regla) IN (${rs.map(() => "(?, ?)").join(", ")})`, rs.flatMap((r) => [r.ejercicio, r.regla])) : [];
+    const titulos = rs.length ? await filas<{ ejercicio: number; regla: string; titulo: string | null; nota: number }>(db, `SELECT ejercicio, regla, titulo, nota FROM rmf_reglas WHERE (ejercicio, regla) IN ${EN_PARES}`, [listaJson(rs.map((r) => [Number(r.ejercicio), r.regla]))]) : [];   // hasta 100 pares (ver `EN_LISTA` en lib/db.ts)
     return {
       consulta, resultados: rs.map((r) => { const t = titulos.find((x) => x.ejercicio === Number(r.ejercicio) && x.regla === r.regla); return { ejercicio: Number(r.ejercicio), regla: r.regla, titulo: t?.titulo ?? null, nota: Number(r.nota), de_modificacion: !t || t.nota !== Number(r.nota), fragmento: r.fragmento, url: `${b}/api/v1/rmf/${r.ejercicio}/reglas/${r.regla}` }; }),
     };
@@ -197,7 +197,9 @@ export class RmfCriterios extends OpenAPIRoute {
       const rs = await filas<{ clave: string; estado: string; fragmento: string }>(db, "SELECT clave, estado, snippet(rmf_criterios_fts, 0, '«', '»', '…', 24) AS fragmento FROM rmf_criterios_fts WHERE rmf_criterios_fts MATCH ? AND ejercicio = ? ORDER BY bm25(rmf_criterios_fts) LIMIT 200", [consulta, anio]).catch(() => []);
       fragmentos = new Map(rs.map((r) => [`${r.clave}|${r.estado}`, r.fragmento]));
       if (!rs.length) return { procedencia: procedenciaCriterios, ejercicio: anio, total: 0, criterios: [], cambios: [] };
-      donde.push(`(c.clave || '|' || c.estado) IN (${rs.map(() => "?").join(", ")})`); args.push(...rs.map((r) => `${r.clave}|${r.estado}`));
+      // Hasta 200 criterios hallados: van en una sola variable (ver `EN_LISTA` en lib/db.ts). Con una por criterio la consulta
+      // fallaba y, como abajo un fallo se lee como «no hay», la búsqueda de una palabra común devolvía una lista vacía.
+      donde.push(`(c.clave || '|' || c.estado) IN ${EN_LISTA}`); args.push(listaJson(rs.map((r) => `${r.clave}|${r.estado}`)));
     }
     const [cs, cambios] = await Promise.all([
       filas<FilaCriterio>(db, `SELECT c.clave, c.estado, c.anexo, c.orden, c.numero, c.leyes, c.tipo, c.titulo, c.nota, c.fecha FROM rmf_criterios c WHERE ${donde.join(" AND ")} ORDER BY c.orden`, args).catch(() => []),

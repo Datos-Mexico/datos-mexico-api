@@ -159,4 +159,18 @@ describe("los criterios en el observatorio", () => {
     assert.equal((await mundo.interno("https://api.prueba/api/v1/rmf/2026/criterios/99-cff-n")).status, 404);
     assert.equal((await mundo.interno("https://api.prueba/api/v1/rmf/2019/criterios")).status, 404);
   });
+
+  test("una palabra que está en más de cien criterios: el buscador los da todos, no una lista vacía", async () => {
+    mundo = await montar("2026-12-16T00:00:00.000Z");
+    const db = mundo.env.DB_PLATAFORMA, n = 130, s = [];
+    for (let i = 1; i <= n; i++) {
+      const clave = `${i}/ISR/N`, texto = `Criterio ${i}. La deducción de inversiones procede en los términos de la ley.`;
+      s.push(db.prepare("INSERT INTO rmf_criterios (ejercicio, clave, estado, anexo, orden, numero, leyes, tipo, titulo, texto, origen, nota, fecha) VALUES (2031, ?, 'vigente', 7, ?, ?, ?, 'N', ?, ?, NULL, 6100000, '2031-01-10')").bind(clave, i, i, JSON.stringify(["ISR"]), `Deducción de inversiones, caso ${i}.`, texto));
+      s.push(db.prepare("INSERT INTO rmf_criterios_fts (texto, ejercicio, clave, estado) VALUES (?, 2031, ?, 'vigente')").bind(texto, clave));
+    }
+    await db.batch(s);
+    const b = await mundo.api("/api/v1/rmf/2031/criterios?q=deduccion");
+    assert.equal(b.total, n); assert.equal(b.criterios.length, n);
+    assert.equal((await mundo.api("/api/v1/rmf/2031/criterios?q=deduccion&anexo=7&estado=vigente")).total, n, "con otros filtros a la vez");
+  });
 });

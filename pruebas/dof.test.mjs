@@ -303,6 +303,21 @@ describe("la fuente completa: índice, ejemplares, latencia, pulso y rutas", () 
   });
 });
 
+describe("una lista de notas de más de cien días distintos", () => {
+  let mundo;
+  afterEach(() => mundo?.desmontar());
+  test("se entrega completa, y dice qué días tienen ejemplar en custodia (la base admite a lo más 100 variables por consulta)", async () => {
+    mundo = await montar("2026-12-15T12:00:00.000Z");
+    const db = mundo.env.DB_PLATAFORMA, n = 130, s = [], dia = (i) => new Date(Date.UTC(2026, 0, 1 + i)).toISOString().slice(0, 10);
+    for (let i = 0; i < n; i++) s.push(db.prepare("INSERT INTO dof_notas (codigo, fecha, edicion, seccion, poder, organo, titulo, titulo_plano, pagina, orden, visto_en) VALUES (?, ?, 'MAT', 'UNICA', 'PODER EJECUTIVO', 'BANCO DE MEXICO', ?, ?, 5, 1, '2026-12-15T12:00:00Z')").bind(6200000 + i, dia(i), "TIPO de cambio para solventar obligaciones denominadas en moneda extranjera pagaderas en la República Mexicana.", "tipo de cambio para solventar obligaciones denominadas en moneda extranjera pagaderas en la republica mexicana"));
+    s.push(db.prepare("INSERT INTO dof_ejemplares (fecha, edicion, archivo, clave_r2, bytes, sha256, capturado_en, origen) VALUES (?, 'MAT', 'x.pdf', 'dof/x.pdf', 10, ?, '2026-12-15T12:00:00Z', 'https://dof.gob.mx/x.pdf')").bind(dia(7), "a".repeat(64)));
+    await db.batch(s);
+    const r = await mundo.api("/api/v1/dof/notas?q=tipo%20de%20cambio&limite=200");
+    assert.equal(r.total, n); assert.equal(r.notas.length, n); assert.equal(new Set(r.notas.map((x) => x.fecha)).size, n);
+    assert.deepEqual(r.notas.filter((x) => x.url_ejemplar).map((x) => [x.fecha, x.url_ejemplar]), [[dia(7), `${API}/api/v1/dof/ejemplar/${dia(7)}/MAT#page=5`]]);
+  });
+});
+
 describe("el relleno del histórico", () => {
   let mundo;
   afterEach(() => mundo?.desmontar());

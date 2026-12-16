@@ -3,7 +3,7 @@
 import { OpenAPIRoute, contentJson } from "chanfana";
 import { z } from "zod";
 import type { AppContext } from "../index";
-import { fila, filas } from "../lib/db";
+import { EN_LISTA, fila, filas, listaJson } from "../lib/db";
 import { RESP_429 } from "../lib/comun";
 import { ErrorHttp } from "../lib/errores";
 import { urlNota } from "../dof/fuente";
@@ -54,10 +54,11 @@ export class Sentencias extends OpenAPIRoute {
       for (const h of hallados) if (!vistos.has(Number(h.nota))) vistos.set(Number(h.nota), h.fragmento);
       if (!vistos.size) return { procedencia, total: 0, sentencias: [] };
       const notas = [...vistos.keys()];
-      const lista = await filas<Fila>(db, `${CONSULTA} WHERE s.nota IN (${notas.map(() => "?").join(", ")})${cond.length ? ` AND ${cond.join(" AND ")}` : ""}`, [...notas, ...args]);
+      // Hasta 300 sentencias halladas: van en una sola variable (ver `EN_LISTA` en lib/db.ts).
+      const halladas = await filas<Fila>(db, `${CONSULTA} WHERE s.nota IN ${EN_LISTA}${cond.length ? ` AND ${cond.join(" AND ")}` : ""}`, [listaJson(notas), ...args]);
       const orden = new Map(notas.map((n, i) => [n, i]));
-      const out = lista.sort((x, y) => orden.get(x.nota)! - orden.get(y.nota)!).slice(0, limite);
-      return { procedencia, total: lista.length, sentencias: out.map((s) => ({ ...resumen(b, s), fragmento: vistos.get(s.nota) ?? null })) };
+      const out = halladas.sort((x, y) => orden.get(x.nota)! - orden.get(y.nota)!).slice(0, limite);
+      return { procedencia, total: halladas.length, sentencias: out.map((s) => ({ ...resumen(b, s), fragmento: vistos.get(s.nota) ?? null })) };
     }
     const donde = cond.length ? `WHERE ${cond.join(" AND ")}` : "";
     const [total, lista] = await Promise.all([
