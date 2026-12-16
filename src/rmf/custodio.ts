@@ -72,7 +72,7 @@ export async function leerDocumento(env: Env, d: Doc, f: typeof fetch, signal: A
   }
   if (!pdfs.length) { const p = textoDeNota(nota.html); if (p.length > 2) { parrafos = p; fuente = "html"; } }
   // Una nota sin PDF y sin texto porque es muy grande (los anexos 3 y 7 de 2025, 14 MB): su Word, del SIDOF.
-  if (!pdfs.length && !fuente && nota.excesivo) {
+  if (!pdfs.length && !fuente && (nota.excesivo || (nota.conDoc && !nota.html))) {
     const crudo = await pedirDocDeNota(f, d.nota, signal);
     const b = new Uint8Array(crudo);
     const esDoc = b[0] === 0xd0 && b[1] === 0xcf && b[2] === 0x11 && b[3] === 0xe0, esDocx = b[0] === 0x50 && b[1] === 0x4b;
@@ -138,8 +138,10 @@ export async function armarCriteriosPendientes(env: Env): Promise<string | null>
   const docs = (await filas<{ nota: number; ejercicio: number; fecha: string; titulo: string; texto_r2: string; leido_en: string | null }>(db, "SELECT nota, ejercicio, fecha, titulo, texto_r2, leido_en FROM rmf_documentos WHERE estado = 'listo' AND texto_r2 IS NOT NULL AND ejercicio IS NOT NULL ORDER BY ejercicio DESC, fecha, nota")).filter((d) => traeCriterios(d.titulo));
   if (!docs.length) return null;
   const armados = new Map((await filas<{ ejercicio: number; notas: string }>(db, "SELECT ejercicio, notas FROM rmf_criterios_armado")).map((x) => [x.ejercicio, x.notas]));
+  // Un año se arma con sus publicaciones y las del año siguiente: en enero de 2023 se publicó la «Modificación al Anexo 7 de
+  // la RMF para 2022» (cada anexo dice de qué año es; armarCriterios toma solo los del año que arma).
   for (const ejercicio of [...new Set(docs.map((d) => d.ejercicio))]) {
-    const suyos = docs.filter((d) => d.ejercicio === ejercicio), firma = suyos.map((d) => `${d.nota}@${d.leido_en ?? ""}`).join(",");
+    const suyos = docs.filter((d) => d.ejercicio === ejercicio || d.ejercicio === ejercicio + 1), firma = suyos.map((d) => `${d.nota}@${d.leido_en ?? ""}`).join(",");
     if (armados.get(ejercicio) === firma) continue;
     const publicaciones = [];
     for (const d of suyos) {

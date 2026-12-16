@@ -16,11 +16,13 @@ export type Criterio = {
 };
 export type AnexoLeido = { anexo: 3 | 7; ejercicio: number; modificacion: boolean; criterios: Criterio[] };
 
-const CABEZA = /^(?:(?:PRIMERA|SEGUNDA|TERCERA|CUARTA|QUINTA|SEXTA|S[ÉE]PTIMA|OCTAVA|NOVENA|D[ÉE]CIMA)\s+MODIFICACI[ÓO]N\s+AL\s+)?ANEXO\s+(\d+)\s+DE\s+LA\s+(?:[A-ZÁÉÍÓÚ]+\s+)*?RESOLUCI[ÓO]N\s+(?:DE\s+MODIFICACIONES\s+A\s+LA\s+RESOLUCI[ÓO]N\s+)?MISCEL[ÁA]NEA\s+FISCAL\s+PARA\s+(\d{4})/i;
+const CABEZA = /^(?:(?:(?:PRIMERA|SEGUNDA|TERCERA|CUARTA|QUINTA|SEXTA|S[ÉE]PTIMA|OCTAVA|NOVENA|D[ÉE]CIMA)\s+)?MODIFICACI[ÓO]N\s+AL\s+)?ANEXO\s+(\d+)\s+DE\s+LA\s+(?:[A-ZÁÉÍÓÚ]+\s+)*?RESOLUCI[ÓO]N\s+(?:DE\s+MODIFICACIONES\s+A\s+LA\s+RESOLUCI[ÓO]N\s+)?MISCEL[ÁA]NEA\s+FISCAL\s+PARA\s+(\d{4})/i;
 const CODIGO = /^(\d+)\/((?:[A-Z]+\/)+)(N|PI|NV)\b\.?\s*(.*)$/;
 const VIGENTES = /^A\.\s*Vigentes:?$/i;
 const DEROGADOS = /^B\.\s*(?:Derogados|Criterios\s+(?:normativos\s+|no\s+vinculativos\s+)?derogados)\.?:?$/i;
 const SECCION = /^[IVXL]+\.\s+(?:Criterios\s+(?:del?|de\s+la|de\s+los)\b|a\s+[IVXL]+\.|\.\.\.|…)/i;
+/** Hasta 2022 los anexos no separan vigentes y derogados: sus apartados van por letra («A. Criterios del CFF»). */
+const APARTADO = /^[A-Z]{1,2}\.\s+Criterios\s+(?:del?|de\s+la|de\s+los)\b/;
 const ORIGEN = /^Origen\b/;
 const FIN = /^(?:Atentamente\.?|Transitorios?|TRANSITORIOS?)$/;
 const VACIO = /^(?:[A-Z]\.\s*)?(?:\.{3}|…)$/; // «...» y «B. ...»
@@ -36,7 +38,9 @@ export function leerCriterios(parrafos: string[]): AnexoLeido[] {
     if (anexo !== 3 && anexo !== 7) continue;
     const seg = parrafos.slice(i + 1, k + 1 < inicios.length ? inicios[k + 1].i : parrafos.length).map((p) => p.trim());
     // El cuerpo empieza en el segundo «A. Vigentes» (el primero es el del contenido); si solo hay uno, en ese.
-    const vig = seg.map((p, j) => (VIGENTES.test(p) ? j : -1)).filter((j) => j >= 0);
+    // Sin «A. Vigentes» (hasta 2022), el cuerpo empieza en el segundo «A. Criterios del CFF» (el primero es el del contenido).
+    let vig = seg.map((p, j) => (VIGENTES.test(p) ? j : -1)).filter((j) => j >= 0);
+    if (!vig.length) { const primero = seg.find((p) => APARTADO.test(p)); vig = primero ? seg.map((p, j) => (p === primero ? j : -1)).filter((j) => j >= 0) : []; }
     if (!vig.length) continue;
     // El PDF a veces pega un criterio al origen del anterior («IV/95 Boletín de Normatividad 1 22/IVA/N Cálculo…»): va aparte.
     const cuerpo = seg.slice((vig.length > 1 ? vig[1] : vig[0]) + 1).flatMap((p) => p.split(PEGADO)).map((p) => p.trim());
@@ -61,7 +65,7 @@ export function leerCriterios(parrafos: string[]): AnexoLeido[] {
         actual = { clave: `${m[1]}/${m[2]}${m[3]}`, anexo: anexo as 3 | 7, numero: Number(m[1]), leyes, tipo: m[3] as Criterio["tipo"], titulo: m[4].trim(), texto: "", origen: null, estado, partes: [], enOrigen: false, origenes: [] };
         continue;
       }
-      if (SECCION.test(p) || /^Los siguientes criterios continuar[áa]n surtiendo efectos/i.test(p)) continue;
+      if (SECCION.test(p) || APARTADO.test(p) || /^Los siguientes criterios continuar[áa]n surtiendo efectos/i.test(p)) continue;
       if (!actual) continue;
       if (ORIGEN.test(p)) { actual.enOrigen = true; actual.origenes.push(p); continue; }
       (actual.enOrigen ? actual.origenes : actual.partes).push(p);
