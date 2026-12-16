@@ -3837,3 +3837,10 @@ Estado de México: Legistel, el portal de legislación del Gobierno del Estado (
 archivada de diciembre de 2025; el sitio no responde desde la red del Mac). Sinaloa: el servicio de leyes de la Gaceta
 Parlamentaria del Congreso (152 leyes estatales y 21 de ingresos), con sus archivos en el puerto 3001. Revisado y descartado: el
 Orden Jurídico Nacional tiene a todos los estados, pero al día solo hasta 2024.
+
+## 2026-12-16 — Guanajuato: 29 de 32
+
+Del H. Congreso: Constitución (la fila más reciente de su historial, reforma del 6 de noviembre de 2026), 109 leyes y 6 códigos.
+Su robots.txt cierra `/uploads` de su propio servidor; los archivos que liga para descargar están en otro servidor
+(`congreso-gto.s3.amazonaws.com`) que no pone restricción: se leen. Coahuila se revisó otra vez: su servidor rechaza (403) la
+paginación de su lista fuera del navegador, y no se rodea. Faltan San Luis Potosí, Colima y Coahuila.

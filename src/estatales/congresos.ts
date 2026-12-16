@@ -1,7 +1,7 @@
 // Las fuentes de las leyes de cada estado, con el lector común (src/estatales/tablas.ts). Cada una: las páginas de su lista y,
 // si hace falta, cómo sacar el nombre o qué filas dejar fuera. Revisadas el 16 de diciembre de 2026 (robots.txt de cada sitio
 // incluido). No están: San Luis Potosí (protección contra robots), Colima (su sitio no responde), Coahuila (su lista se arma con
-// formularios) y Guanajuato (su robots.txt cierra la carpeta de archivos).
+// formularios que su servidor rechaza fuera del navegador) y Colima (su página de leyes no trae la lista).
 import { textoVisible } from "../leyes/diputados";
 import { fechaMasReciente, leerBloques, leerTabla, type Fila, type Opciones } from "./tablas";
 import type { FilaDeLista } from "./estados";
@@ -37,6 +37,8 @@ const tabla = (o: Opciones = {}) => (html: string, url: string) => leerTabla(htm
 const bloques = (re: RegExp, o: Omit<Opciones, "nombre"> = {}) => (html: string, url: string) => leerBloques(html, url, re, o);
 /** Una liga suelta en la página (fuera de la tabla), para la constitución. */
 const unaLiga = (re: RegExp, nombre: string) => (html: string, url: string): Fila[] => { const h = re.exec(html)?.[1]; if (!h) return []; const u = new URL(h.replace(/&amp;/g, "&"), url).toString(); return [{ nombre, doc: /\.docx?$/i.test(u) ? u : null, pdf: /\.pdf$/i.test(u) ? u : null, fecha: null }]; };
+/** El nombre de la ley es el texto de la primera liga de la fila. */
+const primeraLiga = (c: string[], fila: string) => { const m = /<a [^>]*>([\s\S]*?)<\/a>/i.exec(fila); return m ? textoVisible(m[1]) : null; };
 /** Veracruz: «<li class="collection-item"><a href="javascript:PDF('leyes/LeyesPDF/….pdf');">Nombre</a>» (la versión de pantalla
  *  grande; la de pantalla chica repite la misma liga). */
 const LISTA_VERACRUZ = /<li class="collection-item"><a [^>]*href="javascript:PDF\('[^']+'\);?"[^>]*>([\s\S]*?)<\/a>/;
@@ -74,6 +76,14 @@ export const CONGRESOS: Congreso[] = [
     ] },
   { clave: "dgo", nombre: "Durango", congreso: "H. Congreso del Estado de Durango", fuente_url: "https://congresodurango.gob.mx/trabajo-legislativo/legislacion-estatal/",
     paginas: () => [{ url: "https://congresodurango.gob.mx/trabajo-legislativo/legislacion-estatal/", leer: tabla() }] },
+  // Guanajuato: el robots.txt del Congreso cierra /uploads de su propio servidor; los archivos que su lista liga están en otro
+  // servidor (congreso-gto.s3.amazonaws.com) que no pone restricción. La Constitución: la fila más reciente de su historial.
+  { clave: "gto", nombre: "Guanajuato", congreso: "H. Congreso del Estado de Guanajuato", fuente_url: "https://www.congresogto.gob.mx/leyes",
+    paginas: () => [
+      { url: "https://www.congresogto.gob.mx/constitucion-politica-del-estado-de-guanajuato", tipo: "constitucion", leer: (h, u) => leerTabla(h, u, { nombre: () => "Constitución Política para el Estado de Guanajuato" }).slice(0, 1) },
+      { url: "https://www.congresogto.gob.mx/leyes", leer: tabla({ nombre: primeraLiga }) },
+      { url: "https://www.congresogto.gob.mx/codigos", tipo: "codigo", leer: tabla({ nombre: primeraLiga }) },
+    ] },
   { clave: "gro", nombre: "Guerrero", congreso: "H. Congreso del Estado de Guerrero", fuente_url: "https://congresogro.gob.mx/legislacion/leyes-ordinarias.php",
     paginas: () => [
       { url: "https://congresogro.gob.mx/legislacion/leyes-organicas.php", leer: (h, u) => [...unaLiga(/href="([^"]*CONSTITUCION[^"]*\.pdf)"/i, "Constitución Política del Estado Libre y Soberano de Guerrero")(h, u), ...leerTabla(h, u, { sinFecha: true })] },
@@ -143,7 +153,7 @@ export const CONGRESOS: Congreso[] = [
     paginas: () => [
       { url: "https://www.legisver.gob.mx/Inicio.php?p=le", leer: (h, u) => [
         ...leerBloques(h, u, LISTA_VERACRUZ, { sinFecha: true, descartar: (c) => !/^constituci[oó]n/i.test(c[0]) }),
-        ...leerTabla(h, u, { nombre: (c, f) => { const m = /<a [^>]*>([\s\S]*?)<\/a>/i.exec(f); return m ? textoVisible(m[1]) : null; } }),
+        ...leerTabla(h, u, { nombre: primeraLiga }),
       ] },
       { url: "https://www.legisver.gob.mx/Inicio.php?p=co", tipo: "codigo", leer: bloques(LISTA_VERACRUZ, { sinFecha: true }) },
     ] },

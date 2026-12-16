@@ -684,7 +684,7 @@ Windows-1252), por secciones: Constitución, 10 códigos, 179 leyes, 133 leyes d
 cada uno con Word, PDF y fecha de última modificación (dd/mm/aaaa). La Constitución: 125 artículos. Las claves de nombres de
 más de 90 letras llevan una huella del nombre completo (las leyes de ingresos de un municipio solo difieren en el año).
 
-**Otros 25 estados con un lector común** (`src/estatales/tablas.ts`, `src/estatales/congresos.ts`): la mayoría de los congresos
+**Otros 26 estados con un lector común** (`src/estatales/tablas.ts`, `src/estatales/congresos.ts`): la mayoría de los congresos
 publica sus leyes en una tabla (una fila por ley con sus archivos y fechas) o en bloques (un título y debajo sus archivos). El
 lector toma de cada fila o bloque el nombre, el primer Word y el primer PDF (nunca el historial de reformas; también ligas en
 `javascript:PDF('…')`, `goToUrl('…')` o dentro del visor de Office) y la fecha más reciente (la última reforma va después de la
@@ -701,6 +701,7 @@ Revisados el 16 de diciembre de 2026, con su robots.txt:
 | Chiapas | H. Congreso, «Legislación vigente» | 147 | PDF |
 | Chihuahua | H. Congreso, Biblioteca: Constitución, 8 códigos y 178 leyes en 36 páginas | 187 | Word y PDF |
 | Durango | H. Congreso, «Legislación estatal» | 154 | Word y PDF |
+| Guanajuato | H. Congreso: Constitución (la fila más reciente de su historial de reformas), leyes y códigos. Su robots.txt cierra `/uploads` de su propio servidor; los archivos que su lista liga están en otro servidor (`congreso-gto.s3.amazonaws.com`) sin robots.txt: se leen | 116 | Word y PDF |
 | Guerrero | H. Congreso: leyes orgánicas, ordinarias y códigos | 157 | PDF |
 | Hidalgo | H. Congreso, acervo de leyes | 156 | Word y PDF |
 | Estado de México | Legistel, el portal de legislación del Gobierno del Estado: Constitución, leyes y códigos (no responde desde la red del Mac del observatorio; se espera que sí desde Cloudflare) | 256 | Word y PDF |
@@ -726,9 +727,9 @@ la vista; una ley que la lista trae dos veces se queda con su reforma más recie
 archivo es el mismo solo se anota), para ver una reforma aunque el congreso cambie el archivo sin cambiar su liga ni su fecha; y
 las leyes pendientes se leen por turnos entre estados, la más reciente de cada uno primero.
 
-**Lo que falta (4).** San Luis Potosí: su sitio pone una protección contra robots (no se rodea). Colima: su página de leyes no
-trae la lista. Coahuila: su lista se arma con formularios en una aplicación Java (solo da 5 de 480 sin ellos). Guanajuato: sus
-archivos están en una carpeta que su robots.txt cierra. En Baja California, la Constitución y los códigos solo aparecen tras
+**Lo que falta (3).** San Luis Potosí: su sitio pone una protección contra robots (no se rodea). Colima: su página de leyes no
+trae la lista. Coahuila: su lista se arma con formularios en una aplicación Java (solo da 5 de 480 sin ellos) y su servidor
+rechaza (403) esa paginación fuera del navegador: no se rodea. En Baja California, la Constitución y los códigos solo aparecen tras
 elegir otra opción de un formulario: por ahora están sus 166 leyes. El Orden Jurídico Nacional (Secretaría de Gobernación) tiene
 las leyes de todos los estados, pero sus reformas más recientes son de 2024: no se usa como fuente de leyes vigentes.
 
