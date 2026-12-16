@@ -70,7 +70,7 @@ export async function custodiarTfja(env: Env, ahora: Date, o: { fetchImpl?: type
       const tesis = leerTesis(t.parrafos), indice = clavesDelIndice(t.parrafos);
       const s: D1PreparedStatement[] = [db.prepare("DELETE FROM tfja_fts WHERE clave IN (SELECT clave FROM tfja_tesis WHERE revista = ?)").bind(n.url), db.prepare("DELETE FROM tfja_tesis WHERE revista = ?").bind(n.url)];
       for (const x of tesis) {
-        s.push(db.prepare("INSERT OR IGNORE INTO tfja_tesis (clave, tipo, epoca, organo, materia, rubro, texto, datos, revista, anio, mes, orden) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)").bind(x.clave, x.tipo, x.epoca, x.organo, x.materia, x.rubro, x.texto.slice(0, 200_000), x.datos.slice(0, 200_000), n.url, n.anio, n.mes, x.orden));
+        s.push(db.prepare("INSERT OR IGNORE INTO tfja_tesis (clave, tipo, epoca, organo, materia, rubro, texto, datos, sentencia, revista, anio, mes, orden) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)").bind(x.clave, x.tipo, x.epoca, x.organo, x.materia, x.rubro, x.texto.slice(0, 200_000), x.datos.slice(0, 200_000), x.sentencia?.slice(0, 600_000) ?? null, n.url, n.anio, n.mes, x.orden));
         s.push(db.prepare("INSERT INTO tfja_fts (texto, clave) SELECT ?, ? WHERE EXISTS (SELECT 1 FROM tfja_tesis WHERE clave = ? AND revista = ?)").bind(`${x.clave}\n${x.materia ?? ""}\n${x.rubro}\n${x.texto}`.slice(0, 200_000), x.clave, x.clave, n.url));
       }
       s.push(db.prepare("UPDATE tfja_revistas SET estado = 'listo', sha256 = ?, bytes = ?, paginas = ?, tesis = ?, indice = ?, leida_en = ?, error = NULL, reintentar_en = NULL WHERE url = ?").bind(sha, crudo.byteLength, t.paginas, tesis.length, indice.size, T, n.url));

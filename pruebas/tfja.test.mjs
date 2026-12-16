@@ -27,7 +27,10 @@ const REVISTA = [
   "IX-P-SS-385",
   "Juicio Contencioso Administrativo Núm. 1355/22-09-01-4.- Resuelto por el Pleno Jurisdiccional de la Sala Superior del Tribunal Federal de Justicia PLENO Precedente",
   "REITERACIÓN QUE SE PUBLICA:",
-  "IX-P-SS-486 Juicio Contencioso Administrativo Núm. 1353/22-09-01-5.- Resuelto por el Pleno Jurisdiccional.",
+  "IX-P-SS-486 Juicio Contencioso Administrativo Núm. 1353/22-09-01-5.- Resuelto por el Pleno Jurisdiccional. 142Tribunal Federal de Justicia Administrativa",
+  "C O N S I D E R A N D O :",
+  "TERCERO.- […] A juicio de este Pleno, la norma oficial mexicana 56 Precedente Pleno",
+  "es válida y así se resuelve.",
   "Revista Núm. 46, Noviembre 2025 35",
   "DÉCIMO PRIMERA SALA REGIONAL METROPOLITANA",
   "INSTITUTO DE SEGURIDAD SOCIAL PARA LAS FUERZAS ARMADAS MEXICANAS",
@@ -69,6 +72,9 @@ describe("las tesis de la Revista del TFJA", () => {
     assert.equal(p.materia, "LEY FEDERAL DE PROCEDIMIENTO CONTENCIOSO ADMINISTRATIVO");
     assert.match(p.datos, /REITERACIÓN QUE SE PUBLICA:\nIX-P-SS-486 Juicio/);
     assert.doesNotMatch(p.datos, /DÉCIMO PRIMERA SALA/, "los encabezados de la tesis siguiente no son datos de esta");
+    assert.doesNotMatch(p.datos, /142Tribunal|C O N S I D E R A N D O/);
+    assert.equal(p.sentencia, "C O N S I D E R A N D O :\nTERCERO.- […] A juicio de este Pleno, la norma oficial mexicana es válida y así se resuelve.");
+    assert.equal(j.sentencia, null);
     assert.equal(c.materia, "INSTITUTO DE SEGURIDAD SOCIAL PARA LAS FUERZAS ARMADAS MEXICANAS");
     assert.match(c.datos, /^Cumplimiento de Ejecutoria dictado/);
     assert.deepEqual([...clavesDelIndice(REVISTA)].sort(), ["IX-CASR-11ME-3", "IX-J-1aS-34", "IX-P-SS-486"]);

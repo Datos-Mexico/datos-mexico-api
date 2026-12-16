@@ -3939,3 +3939,7 @@ Con el sí de David («Sobre la jurisprudencia, OK»): solo las tesis de la Revi
 criterios aislados), ligando al PDF oficial y sin guardarlo ni servirlo. Una lista por época al día y un número por minuto;
 cada número cotejado con su índice. Detalle en `docs/FUENTES-EN-VIVO.md`. Para publicar: `src/tfja/schema.sql` en remoto y
 después el Worker.
+Ajustes del mismo día: desde 2026 la cabeza de página es «56 Precedente Pleno» y el pie llega pegado («142Tribunal Federal de
+Justicia Administrativa»): se quitan. Después de cada precedente la Revista publica un extracto de la sentencia («C O N S I D E
+R A N D O : …»): va aparte, en `sentencia` (también texto judicial), y los datos quedan en a lo más 3 mil letras. Noviembre de
+2026: 37 de 37. Columna nueva con `src/tfja/schema_2.sql` en remoto; los números ya leídos se vuelven a leer.
