@@ -1,0 +1,115 @@
+// Pruebas del lector común de los congresos estatales (src/estatales/tablas.ts y congresos.ts). Las páginas son trozos que
+// imitan el marcado real de cada congreso (revisado el 16 de diciembre de 2026). Nada sale a la red.
+import assert from "node:assert/strict";
+import { afterEach, describe, test } from "node:test";
+import { montar } from "./pulso.mjs";
+import { docxDeMentira } from "./docx.mjs";
+import { fechasDe, leerBloques, leerTabla } from "../src/estatales/tablas.ts";
+import { CONGRESOS, aLista, csvQroo, jsonSonora, limpiarNayarit, listarCongreso } from "../src/estatales/congresos.ts";
+import { ESTADOS } from "../src/estatales/estados.ts";
+import { custodiarEstatales } from "../src/estatales/custodio.ts";
+
+const congreso = (c) => CONGRESOS.find((x) => x.clave === c);
+
+describe("el lector común de las listas de los congresos", () => {
+  test("las fechas en las formas que usan los congresos", () => {
+    assert.deepEqual(fechasDe("2026-05-31 y 2023/07/19"), ["2026-05-31", "2023-07-19"]);
+    assert.deepEqual(fechasDe("Publicada 23/09/1917, reformada 7-9-2026"), ["1917-09-23", "2026-09-07"]);
+    assert.deepEqual(fechasDe("04/Septiembre/2018 · 6 de marzo de 2026 · 08 julio 2026 · 12 Oct 2026"), ["2018-09-04", "2026-03-06", "2026-07-08", "2026-10-12"]);
+    assert.deepEqual(fechasDe("Decreto 297 del año 2026; 31/02/2026 no es fecha"), []);
+  });
+
+  test("una tabla: el nombre, la fecha más reciente, el Word y el PDF (también en el visor de Office y en javascript:PDF)", () => {
+    const html = `<table><tr><th>Nombre</th><th>Publicación</th><th>Última Reforma</th><th></th></tr>
+      <tr><td class="content">CONSTITUCI&#xD3;N POL&#xCD;TICA DEL ESTADO DE AGUASCALIENTES</td><td>23/09/1917</td><td>07/09/2026</td>
+        <td><a href="/agenda_legislativa/leyes/descargarPdf/2492" class="download pdf">PDF</a>
+        <a href="https://view.officeapps.live.com/op/view.aspx?src=https://congresoags.gob.mx/agenda_legislativa/leyes/descargarDoc/2492">Word</a></td></tr>
+      <tr><td>2</td><td><a href="javascript:PDF('leyes/LeyesPDF/LeyAguas.pdf');">Ley de Aguas del Estado</a></td><td>1-2-2020</td></tr>
+      <tr><td>Ley sin archivo del Estado</td><td>2020-01-01</td></tr></table>`;
+    const f = leerTabla(html, "https://congresoags.gob.mx/agenda_legislativa/leyes", { enlace: /descargar(?:Pdf|Doc)\/\d+/ });
+    assert.deepEqual(f, [
+      { nombre: "CONSTITUCIÓN POLÍTICA DEL ESTADO DE AGUASCALIENTES", doc: "https://congresoags.gob.mx/agenda_legislativa/leyes/descargarDoc/2492", pdf: "https://congresoags.gob.mx/agenda_legislativa/leyes/descargarPdf/2492", fecha: "2026-09-07" },
+      { nombre: "Ley de Aguas del Estado", doc: null, pdf: "https://congresoags.gob.mx/agenda_legislativa/leyes/LeyesPDF/LeyAguas.pdf", fecha: "2020-02-01" },
+    ]);
+    // Sin fecha cuando la de la lista no es la de la última reforma.
+    assert.equal(leerTabla(html, "https://x.gob.mx/", { sinFecha: true, enlace: /descargar/ })[0].fecha, null);
+  });
+
+  test("bloques: el título y debajo sus archivos, sin el historial de reformas; ligas sin extensión como PDF", () => {
+    const chih = `<table><thead><tr><th colspan="2">LEY DE ADOPCIONES DEL ESTADO DE CHIHUAHUA </th></tr></thead><tbody><tr><td><b>Publicación: 05 de febrero de 2020</b></td>
+      <td colspan="2"><a href="https://www.congresochihuahua2.gob.mx/biblioteca/reformas/historialReformas/159.pdf">Historial de Reformas</a>
+      <a href="https://www.congresochihuahua2.gob.mx/biblioteca/leyes/archivosLeyesWord/1417.doc">Descargar</a>
+      <a href="https://www.congresochihuahua2.gob.mx/biblioteca/leyes/archivosLeyes/1417.pdf">Descargar</a></td></tr></tbody></table>
+      <table><thead><tr><th colspan="2">LEY DE AGUAS DEL ESTADO DE CHIHUAHUA</th></tr></thead><tbody><tr><td><a href="https://www.congresochihuahua2.gob.mx/biblioteca/leyes/archivosLeyes/20.pdf">PDF</a></td></tr></tbody></table>`;
+    const f = leerBloques(chih, "https://www.congresochihuahua.gob.mx/biblioteca/leyes/", /<th colspan="2">([\s\S]*?)<\/th>/, { sinFecha: true });
+    assert.deepEqual(f.map((x) => [x.nombre, x.doc?.slice(-8), x.pdf?.slice(-8), x.fecha]), [["LEY DE ADOPCIONES DEL ESTADO DE CHIHUAHUA", "1417.doc", "1417.pdf", null], ["LEY DE AGUAS DEL ESTADO DE CHIHUAHUA", undefined, "s/20.pdf", null]]);
+    const camp = `<a href="https://legislacion.congresocam.gob.mx/~documents/x/constitucion/?layout=file" title="Constitucion.pdf"><span itemprop="name">Constitución Política del Estado de Campeche</span></a> <time datetime="2026-10-12 00:00:00">12 Oct 2026</time>`;
+    const c = congreso("camp").paginas()[0];
+    assert.deepEqual(aLista(c.leer(camp, c.url), c.tipo, c.url), [{ nombre: "Constitución Política del Estado de Campeche", tipo: "constitucion", ultima_reforma: "2026-10-12", url_doc: null, url_pdf: "https://legislacion.congresocam.gob.mx/~documents/x/constitucion/?layout=file", url_detalle: c.url }]);
+  });
+
+  test("Veracruz: la constitución en lista y las leyes en tabla; Yucatán: solo las vigentes", () => {
+    const ver = `<li class="collection-header"><h5>Constitución Política del Estado de Veracruz</h5></li><div><li class="collection-item"><a style="color:#333" href="javascript:PDF('leyes/LeyesPDF/CONSTITUCION04122026.pdf');">Constitución Política del Estado de Veracruz de Ignacio de la Llave</a></li></div>
+      <div class="hide-on-large-only"><li class="collection-item"><a href="leyes/LeyesPDF/CONSTITUCION04122026.pdf" target="_blank">Constitución Política del Estado de Veracruz de Ignacio de la Llave</a></li></div>
+      <table><tr><td>1</td><td><a href="javascript:PDF('leyes/LeyesPDF/LeyRuido.pdf');">Ley Contra el Ruido en el Estado de Veracruz.</a></td><td>16/04/1968</td><td>08/07/2025</td></tr></table>`;
+    const p = congreso("ver").paginas()[0];
+    assert.deepEqual(aLista(p.leer(ver, p.url), p.tipo, p.url).map((x) => [x.tipo, x.nombre, x.ultima_reforma, x.url_pdf]), [
+      ["constitucion", "Constitución Política del Estado de Veracruz de Ignacio de la Llave", null, "https://www.legisver.gob.mx/leyes/LeyesPDF/CONSTITUCION04122026.pdf"],
+      ["ley", "Ley Contra el Ruido en el Estado de Veracruz.", "2025-07-08", "https://www.legisver.gob.mx/leyes/LeyesPDF/LeyRuido.pdf"],
+    ]);
+    const yuc = `<table><tr><td>LEY DE PESCA DE YUCATÁN</td><td>2019-07-31</td><td>Vigente</td><td><a href="/storage/a.pdf">p</a></td></tr><tr><td>LEY VIEJA DE YUCATÁN</td><td>2001-01-01</td><td>Abrogada</td><td><a href="/storage/b.pdf">p</a></td></tr></table>`;
+    const y = congreso("yuc").paginas()[2];
+    assert.deepEqual(y.leer(yuc, y.url).map((x) => x.nombre), ["LEY DE PESCA DE YUCATÁN"]);
+  });
+
+  test("los nombres al derecho: Nayarit y Tamaulipas", () => {
+    assert.equal(limpiarNayarit("9. Asentamientos Humanos, Ordenamiento Territorial y Desarrollo Urbano para el Estado de Nayarit (Ley de). Vigente"), "Ley de Asentamientos Humanos, Ordenamiento Territorial y Desarrollo Urbano para el Estado de Nayarit");
+    assert.equal(limpiarNayarit("Vigente. Código Penal para el Estado de Nayarit"), "Código Penal para el Estado de Nayarit");
+    assert.equal(limpiarNayarit("12. Archivos del Estado de Nayarit. (Ley de)"), "Ley de Archivos del Estado de Nayarit");
+    const t = congreso("tamps");
+    assert.equal(t.limpiar("Administración de Bienes Asegurados, Decomisados o Abandonados del Estado de Tamaulipas, Ley para la "), "Ley para la Administración de Bienes Asegurados, Decomisados o Abandonados del Estado de Tamaulipas");
+    assert.equal(t.limpiar("Código Civil para el Estado de Tamaulipas"), "Código Civil para el Estado de Tamaulipas");
+    assert.equal(congreso("oax").limpiar("Código Civil para el Estado de Oaxaca. (Reformada mediante Decreto Num. 1667, aprobado el 5 de agosto de 2026)"), "Código Civil para el Estado de Oaxaca");
+  });
+
+  test("Quintana Roo en CSV y Sonora en JSON: solo lo vigente, con su fecha y sus archivos", () => {
+    const csv = 'Título,Estatus,URL,Fecha_ppo\nLey de la Comisión de los Derechos Humanos del Estado de Quintana Roo.,Vigente,https://documentos.congresoqroo.gob.mx/leyes/L14-Ley-de-la-Comisión.pdf,2024-10-09\n"Ley que crea, el Secretariado",Abrogada,https://documentos.congresoqroo.gob.mx/leyes/L194.pdf,2019-09-13\n';
+    assert.deepEqual(csvQroo(csv, "https://www.congresoqroo.gob.mx/leyes/exportar/csv"), [{ nombre: "Ley de la Comisión de los Derechos Humanos del Estado de Quintana Roo", doc: null, pdf: "https://documentos.congresoqroo.gob.mx/leyes/L14-Ley-de-la-Comisi%C3%B3n.pdf", fecha: "2024-10-09" }]);
+    const json = JSON.stringify({ paginacion: { total: 2 }, resultado: [
+      { nombre: "Código Civil para el Estado de Sonora", abrogado: null, vigente: { fecha: "2026-03-23 07:00:00+00", archivos: { archivos: ["https://gestion.api.congresoson.gob.mx/assets/a.doc", "https://gestion.api.congresoson.gob.mx/assets/a.pdf", null] } } },
+      { nombre: "Ley Abrogada de Sonora", abrogado: "2020-01-01", vigente: null },
+    ] });
+    assert.deepEqual(jsonSonora(json), [{ nombre: "Código Civil para el Estado de Sonora", tipo: "codigo", ultima_reforma: "2026-03-23", url_doc: "https://gestion.api.congresoson.gob.mx/assets/a.doc", url_pdf: "https://gestion.api.congresoson.gob.mx/assets/a.pdf", url_detalle: "https://congresoson.gob.mx/leyes" }]);
+  });
+
+  test("una página que falla tumba la lista completa (no se lee a medias)", async () => {
+    const c = congreso("gro");
+    await assert.rejects(listarCongreso(c, async (url) => { if (url.includes("codigos")) throw new Error("congresogro.gob.mx respondió 500"); return "<table></table>"; }), /respondió 500/);
+    assert.equal(ESTADOS.length, 25);
+    assert.equal(new Set(ESTADOS.map((e) => e.clave)).size, 25);
+  });
+});
+
+describe("un congreso con el lector común en el observatorio", () => {
+  let mundo;
+  afterEach(() => mundo?.desmontar());
+  test("Durango: la lista, una ley repetida (se queda la más reciente) y una lista que llega incompleta no retira nada", async () => {
+    mundo = await montar("2026-12-16T00:00:00.000Z");
+    const DGO = "https://congresodurango.gob.mx/trabajo-legislativo/legislacion-estatal/";
+    const fila = (n, fecha, arch) => `<tr><td>${n}</td><td>${fecha}</td><td><a href="/Archivos/legislacion/${arch}.docx">Word</a><a href="/Archivos/legislacion/${arch}.pdf">PDF</a></td></tr>`;
+    const leyes = Array.from({ length: 24 }, (_, i) => fila(`Ley número ${i + 1} del Estado de Durango`, "2020-01-01", `L${i + 1}`));
+    let pagina = `<table>${fila("Constitución Política del Estado Libre y Soberano de Durango", "2026-06-07", "CONSTITUCION")}${fila("Ley número 1 del Estado de Durango", "2026-11-30", "L1-NUEVA")}${leyes.join("")}</table>`;
+    mundo.externo("https://congresodurango.gob.mx/", async (url) => url === DGO ? new Response(pagina) : url.endsWith(".docx") ? new Response(docxDeMentira(["LEY", "Artículo 1.- Texto."])) : new Response("no", { status: 404 }));
+    const db = mundo.env.DB_PLATAFORMA;
+    for (const e of ESTADOS.filter((x) => x.clave !== "dgo")) await db.prepare("INSERT INTO est_listas (estado, leida_en, leyes, error) VALUES (?, ?, 0, NULL)").bind(e.clave, "2026-12-16T00:00:00.000Z").run();
+    const turno = () => custodiarEstatales(mundo.env, new Date(mundo.ahora()), { fetchImpl: mundo.interno });
+    assert.match(await turno(), /^lista dgo: 25 leyes, 25 nuevas, 0 cambiadas, 0 retiradas; dgo\/\w+: docx, 1 artículos; dgo\/\w+: docx, 1 artículos$/);
+    const uno = await db.prepare("SELECT ultima_reforma, url_doc FROM est_leyes WHERE estado = 'dgo' AND clave = 'ley_numero_1_del_estado_de_durango'").first();
+    assert.deepEqual(uno, { ultima_reforma: "2026-11-30", url_doc: "https://congresodurango.gob.mx/Archivos/legislacion/L1-NUEVA.docx" });
+    // La página llega cortada: solo la constitución y nueve leyes. No se retira ninguna y queda el error a la vista.
+    pagina = `<table>${fila("Constitución Política del Estado Libre y Soberano de Durango", "2026-06-07", "CONSTITUCION")}${leyes.slice(0, 9).join("")}</table>`;
+    await db.prepare("UPDATE est_listas SET leida_en = '2026-12-15T00:00:00Z' WHERE estado = 'dgo'").run();
+    assert.match(await turno(), /^lista dgo: la lista de Durango trae 10 leyes y faltan 15 de las 25 guardadas/);
+    assert.equal((await db.prepare("SELECT COUNT(*) AS n FROM est_leyes WHERE estado = 'dgo' AND retirada_en IS NOT NULL").first()).n, 0);
+  });
+});

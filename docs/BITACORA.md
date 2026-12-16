@@ -3817,3 +3817,10 @@ más tres sufijos (la ley se divide en 0.18 s); el lector de PDF toma como orill
 bajos por posición (ese pie va en el archivo antes que el cuerpo); y los custodios de leyes estatales, Miscelánea y sentencias
 anotan el intento antes de leer, para que un documento que corte el turno no detenga a los demás.
 
+## 2026-12-16 — 22 estados más: 25 de 32
+
+Un lector común para los congresos que publican sus leyes en tabla o en bloques (`src/estatales/tablas.ts`) y la fuente de cada
+uno (`src/estatales/congresos.ts`): Aguascalientes, Baja California, Baja California Sur, Campeche, Chiapas, Chihuahua, Durango,
+Guerrero, Hidalgo, Michoacán, Nayarit, Oaxaca, Puebla, Querétaro, Quintana Roo, Sonora, Tabasco, Tamaulipas, Tlaxcala, Veracruz,
+Yucatán y Zacatecas, unas 4,700 leyes. Probado contra las listas reales guardadas el 16 de diciembre. Lo que falta y por qué: en
+`docs/FUENTES-EN-VIVO.md`, «Las leyes de los estados».

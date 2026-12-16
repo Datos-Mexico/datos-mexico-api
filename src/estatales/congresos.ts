@@ -1,0 +1,157 @@
+// Las fuentes de las leyes de cada estado, con el lector común (src/estatales/tablas.ts). Cada una: las páginas de su lista y,
+// si hace falta, cómo sacar el nombre o qué filas dejar fuera. Revisadas el 16 de diciembre de 2026 (robots.txt de cada sitio
+// incluido). No están: San Luis Potosí (protección contra robots), Colima (su sitio no responde), Coahuila (su lista se arma con
+// formularios), Guanajuato (su robots.txt cierra la carpeta de archivos), Morelos (su paginación cambia de orden entre páginas),
+// Sinaloa (su lista solo llega por un servicio POST) y Estado de México (su sitio no responde desde la red del observatorio).
+import { textoVisible } from "../leyes/diputados";
+import { leerBloques, leerTabla, type Fila, type Opciones } from "./tablas";
+import type { FilaDeLista } from "./estados";
+
+type Tipo = FilaDeLista["tipo"];
+export type Pagina = { url: string; tipo?: Tipo; latin1?: boolean; leer: (html: string, url: string) => Fila[] };
+export type Congreso = { clave: string; nombre: string; congreso: string; fuente_url: string; paginas: () => Pagina[]; limpiar?: (nombre: string) => string; json?: (texto: string) => FilaDeLista[] };
+
+const tipoDe = (nombre: string, porPagina?: Tipo): Tipo => /^constituci[oó]n/i.test(nombre) ? "constitucion" : /^c[oó]digo/i.test(nombre) ? "codigo" : /^reglamento/i.test(nombre) ? "reglamento" : porPagina === "constitucion" ? "ley" : porPagina ?? "ley";
+export const aLista = (filas: Fila[], tipo?: Tipo, url?: string, limpiar?: (n: string) => string): FilaDeLista[] =>
+  filas.map((f) => { const nombre = limpiar ? limpiar(f.nombre) : f.nombre; return { nombre, tipo: tipoDe(nombre, tipo), ultima_reforma: f.fecha, url_doc: f.doc, url_pdf: f.pdf, url_detalle: url ?? null }; });
+
+/** Lee todas las páginas de la lista de un congreso, una tras otra (sin cargar su sitio). Si una página falla, falla toda la
+ *  lectura: una lista a medias haría parecer retiradas las leyes que faltan. */
+export async function listarCongreso(c: Congreso, leer: (url: string, latin1?: boolean) => Promise<string>): Promise<FilaDeLista[]> {
+  const out: FilaDeLista[] = [];
+  for (const p of c.paginas()) {
+    const t = await leer(p.url, p.latin1);
+    out.push(...(c.json ? c.json(t) : aLista(p.leer(t, p.url), p.tipo, p.url, c.limpiar)));
+  }
+  return out;
+}
+
+/** «Código Civil para el Estado de Oaxaca. (Reformada mediante Decreto Num. 1667…)» → sin la nota de reforma, que cambia. */
+const sinNotaDeReforma = (n: string) => n.replace(/\s*\((?:reformad|[úu]ltima|ref\.|adicionad|actualizad)[^)]*\)?\.?\s*$/i, "").replace(/\s*\.$/, "").trim();
+/** Tamaulipas escribe «Adopciones para el Estado de Tamaulipas, Ley de»: se pone como se cita. */
+const alDerecho = (n: string) => { const m = /^(.+?),\s*((?:Ley|C[oó]digo|Reglamento|Estatuto)(?:\s+[A-Za-zÁÉÍÓÚáéíóú]+)*?(?:\s+(?:de|del|para|sobre|que|en)(?:\s+(?:la|el|los|las))?)?)\s*$/.exec(n.trim()); return m ? `${m[2]} ${m[1]}`.replace(/\s+/g, " ") : n; };
+/** Nayarit: «9. Asentamientos Humanos … para el Estado de Nayarit (Ley de). Vigente» → «Ley de Asentamientos Humanos …». */
+export const limpiarNayarit = (n: string) => n.replace(/^\d+\.\s*/, "").replace(/^vigente\.?\s*/i, "").replace(/\.?\s*vigente\.?\s*$/i, "").trim()
+  .replace(/^(.+?)\.?\s*\(((?:Ley|C[oó]digo|Reglamento|Estatuto)(?:\s+[A-Za-zÁÉÍÓÚáéíóú]+)*?\s+(?:de|del|para|sobre|que)(?:\s+(?:la|el|los|las))?)\)\.?$/i, "$2 $1");
+const tabla = (o: Opciones = {}) => (html: string, url: string) => leerTabla(html, url, o);
+const bloques = (re: RegExp, o: Omit<Opciones, "nombre"> = {}) => (html: string, url: string) => leerBloques(html, url, re, o);
+/** Una liga suelta en la página (fuera de la tabla), para la constitución. */
+const unaLiga = (re: RegExp, nombre: string) => (html: string, url: string): Fila[] => { const h = re.exec(html)?.[1]; if (!h) return []; const u = new URL(h.replace(/&amp;/g, "&"), url).toString(); return [{ nombre, doc: /\.docx?$/i.test(u) ? u : null, pdf: /\.pdf$/i.test(u) ? u : null, fecha: null }]; };
+/** Veracruz: «<li class="collection-item"><a href="javascript:PDF('leyes/LeyesPDF/….pdf');">Nombre</a>» (la versión de pantalla
+ *  grande; la de pantalla chica repite la misma liga). */
+const LISTA_VERACRUZ = /<li class="collection-item"><a [^>]*href="javascript:PDF\('[^']+'\);?"[^>]*>([\s\S]*?)<\/a>/;
+const rango = (n: number) => Array.from({ length: n }, (_, i) => i);
+
+export const CONGRESOS: Congreso[] = [
+  { clave: "ags", nombre: "Aguascalientes", congreso: "H. Congreso del Estado de Aguascalientes", fuente_url: "https://congresoags.gob.mx/agenda_legislativa/leyes",
+    paginas: () => [{ url: "https://congresoags.gob.mx/agenda_legislativa/leyes", leer: tabla({ enlace: /descargar(?:Pdf|Doc)\/\d+/ }) }] },
+  { clave: "bc", nombre: "Baja California", congreso: "H. Congreso del Estado de Baja California", fuente_url: "https://www.congresobc.gob.mx/TrabajoLegislativo/Leyes",
+    paginas: () => [{ url: "https://www.congresobc.gob.mx/TrabajoLegislativo/Leyes", leer: tabla({ descartar: (c, f) => /diputados\.gob\.mx/i.test(f) }) }] },
+  { clave: "bcs", nombre: "Baja California Sur", congreso: "H. Congreso del Estado de Baja California Sur", fuente_url: "https://www.cbcs.gob.mx/index.php/trabajos-legislativos/leyes",
+    paginas: () => [{ url: "https://www.cbcs.gob.mx/index.php/trabajos-legislativos/leyes", leer: tabla({ sinFecha: true }) }] },
+  { clave: "camp", nombre: "Campeche", congreso: "H. Congreso del Estado de Campeche", fuente_url: "https://legislacion.congresocam.gob.mx/leyes-estatales/por-materia/",
+    paginas: () => [{ url: "https://legislacion.congresocam.gob.mx/leyes-estatales/por-materia/", leer: bloques(/<a [^>]*href="[^"]*[?&]layout=file"[^>]*>\s*<span itemprop="name">([\s\S]*?)<\/span>/, { enlace: /[?&]layout=file/, desconocidoComoPdf: true }) }] },
+  { clave: "chis", nombre: "Chiapas", congreso: "H. Congreso del Estado de Chiapas", fuente_url: "https://web.congresochiapas.gob.mx/trabajo-legislativo/legislacion-vigente",
+    paginas: () => [{ url: "https://web.congresochiapas.gob.mx/trabajo-legislativo/legislacion-vigente", leer: tabla() }] },
+  { clave: "chih", nombre: "Chihuahua", congreso: "H. Congreso del Estado de Chihuahua", fuente_url: "https://www.congresochihuahua.gob.mx/biblioteca/leyes/",
+    paginas: () => [
+      { url: "https://www.congresochihuahua.gob.mx/biblioteca/constitucion/", tipo: "constitucion", leer: unaLiga(/href="([^"]*constitucion[^"]*actual[^"]*\.docx?)"/i, "Constitución Política del Estado de Chihuahua") },
+      { url: "https://www.congresochihuahua.gob.mx/biblioteca/codigos/", tipo: "codigo", leer: bloques(/<h4>\s*<b>([\s\S]*?)<\/b>\s*<\/h4>/, { sinFecha: true }) },
+      ...rango(40).map((i) => ({ url: `https://www.congresochihuahua.gob.mx/biblioteca/leyes/index.php?pag=${i + 1}&palabra=`, leer: bloques(/<th colspan="2">([\s\S]*?)<\/th>/, { sinFecha: true }) })),
+    ] },
+  { clave: "dgo", nombre: "Durango", congreso: "H. Congreso del Estado de Durango", fuente_url: "https://congresodurango.gob.mx/trabajo-legislativo/legislacion-estatal/",
+    paginas: () => [{ url: "https://congresodurango.gob.mx/trabajo-legislativo/legislacion-estatal/", leer: tabla() }] },
+  { clave: "gro", nombre: "Guerrero", congreso: "H. Congreso del Estado de Guerrero", fuente_url: "https://congresogro.gob.mx/legislacion/leyes-ordinarias.php",
+    paginas: () => [
+      { url: "https://congresogro.gob.mx/legislacion/leyes-organicas.php", leer: (h, u) => [...unaLiga(/href="([^"]*CONSTITUCION[^"]*\.pdf)"/i, "Constitución Política del Estado Libre y Soberano de Guerrero")(h, u), ...leerTabla(h, u, { sinFecha: true })] },
+      { url: "https://congresogro.gob.mx/legislacion/leyes-ordinarias.php", leer: tabla({ sinFecha: true }) },
+      { url: "https://congresogro.gob.mx/legislacion/codigos.php", tipo: "codigo", leer: tabla({ sinFecha: true }) },
+    ] },
+  { clave: "hgo", nombre: "Hidalgo", congreso: "H. Congreso del Estado de Hidalgo", fuente_url: "https://congresohidalgo.gob.mx/acervo/public/leyes",
+    paginas: () => [{ url: "https://congresohidalgo.gob.mx/acervo/public/leyes", leer: tabla() }] },
+  { clave: "mich", nombre: "Michoacán", congreso: "H. Congreso del Estado de Michoacán", fuente_url: "http://congresomich.gob.mx/leyes/",
+    paginas: () => [1, 2, 3].map((n) => ({ url: n === 1 ? "http://congresomich.gob.mx/leyes/" : `http://congresomich.gob.mx/leyes/page/${n}/`, leer: bloques(/<h3 class="ptb_post_title[^"]*"[^>]*>([\s\S]*?)<\/h3>/) })) },
+  { clave: "nay", nombre: "Nayarit", congreso: "H. Congreso del Estado de Nayarit", fuente_url: "https://congresonayarit.gob.mx/legislacion-estatal/",
+    paginas: () => [{ url: "https://congresonayarit.gob.mx/legislacion-estatal/", leer: bloques(/<span class="kt-blocks-accordion-title">([\s\S]*?)<\/span>/, { sinFecha: true, descartar: (c) => /abrogad/i.test(c[0]) }) }],
+    limpiar: limpiarNayarit },
+  { clave: "oax", nombre: "Oaxaca", congreso: "H. Congreso del Estado de Oaxaca", fuente_url: "https://www.congresooaxaca.gob.mx/legislaciones/legislacion_estatal.html",
+    paginas: () => [{ url: "https://www.congresooaxaca.gob.mx/legislaciones/legislacion_estatal.html", leer: tabla() }], limpiar: sinNotaDeReforma },
+  { clave: "pue", nombre: "Puebla", congreso: "Orden Jurídico Poblano (Gobierno del Estado de Puebla)", fuente_url: "https://ojp.puebla.gob.mx/legislaciondelestado",
+    paginas: () => [
+      { url: "https://ojp.puebla.gob.mx/legislaciondelestado?catid=9", tipo: "constitucion", leer: bloques(/<h3 class="fs-15 fw-500[^"]*">([\s\S]*?)<\/h3>/, { descartar: (c) => !/estado libre y soberano de puebla$/i.test(c[0].trim()) }) },
+      ...rango(4).map((i) => ({ url: `https://ojp.puebla.gob.mx/legislaciondelestado?catid=8&start=${i * 20}`, tipo: "codigo" as Tipo, leer: bloques(/<h3 class="fs-15 fw-500[^"]*">([\s\S]*?)<\/h3>/, { descartar: (c) => /c[oó]digo de (?:conducta|[ée]tica)|abrogad/i.test(c[0]) }) })),
+      ...rango(10).map((i) => ({ url: `https://ojp.puebla.gob.mx/legislaciondelestado?catid=19&start=${i * 20}`, leer: bloques(/<h3 class="fs-15 fw-500[^"]*">([\s\S]*?)<\/h3>/, { descartar: (c) => /abrogad/i.test(c[0]) }) })),
+    ] },
+  { clave: "qro", nombre: "Querétaro", congreso: "Legislatura del Estado de Querétaro", fuente_url: "http://legislaturaqueretaro.gob.mx/leyes/",
+    paginas: () => [
+      { url: "http://legislaturaqueretaro.gob.mx/constitucion-politica-qro/", tipo: "constitucion", leer: unaLiga(/href="([^"]+\.(?:pdf|docx?))"/i, "Constitución Política del Estado Libre y Soberano de Querétaro") },
+      { url: "http://legislaturaqueretaro.gob.mx/leyes/", leer: tabla({ sinFecha: true }) },
+      { url: "http://legislaturaqueretaro.gob.mx/codigos/", tipo: "codigo", leer: tabla({ sinFecha: true }) },
+    ] },
+  { clave: "qroo", nombre: "Quintana Roo", congreso: "H. Congreso del Estado de Quintana Roo", fuente_url: "https://www.congresoqroo.gob.mx/leyes/",
+    paginas: () => [
+      { url: "https://www.congresoqroo.gob.mx/leyes/exportar/csv", leer: (t, u) => csvQroo(t, u) },
+      { url: "https://www.congresoqroo.gob.mx/codigos/exportar/csv/", tipo: "codigo", leer: (t, u) => csvQroo(t, u) },
+    ] },
+  { clave: "son", nombre: "Sonora", congreso: "H. Congreso del Estado de Sonora", fuente_url: "https://congresoson.gob.mx/leyes",
+    paginas: () => [{ url: "https://gestion.api.congresoson.gob.mx/publico/ley?limite=1000&pagina=1&buscar=&ordenar=nombre-asc&expand=vigente,totalVersiones,archivos", leer: () => [] }],
+    json: (t) => jsonSonora(t) },
+  { clave: "tab", nombre: "Tabasco", congreso: "H. Congreso del Estado de Tabasco", fuente_url: "https://congresotabasco.gob.mx/leyes/",
+    paginas: () => [{ url: "https://congresotabasco.gob.mx/leyes/", leer: tabla() }] },
+  { clave: "tamps", nombre: "Tamaulipas", congreso: "H. Congreso del Estado de Tamaulipas", fuente_url: "https://www.congresotamaulipas.gob.mx/LegislacionEstatal/LegislacionVigente/Vigente.asp?idtipoArchivo=1",
+    paginas: () => [
+      { url: "https://www.congresotamaulipas.gob.mx/LegislacionEstatal/Constituciones/Constituciones.asp", tipo: "constitucion", leer: unaLiga(/href="([^"]+\.docx?)"/i, "Constitución Política del Estado de Tamaulipas") },
+      ...[1, 2, 3].map((t) => ({ url: `https://www.congresotamaulipas.gob.mx/LegislacionEstatal/LegislacionVigente/Vigente.asp?idtipoArchivo=${t}`, tipo: (t === 2 ? "codigo" : t === 3 ? "reglamento" : "ley") as Tipo, leer: bloques(/<span class="textomed"><b>([\s\S]*?)<\/b><\/span>/) })),
+    ], limpiar: alDerecho },
+  { clave: "tlax", nombre: "Tlaxcala", congreso: "H. Congreso del Estado de Tlaxcala", fuente_url: "https://congresodetlaxcala.gob.mx/legislacion/",
+    paginas: () => [{ url: "https://congresodetlaxcala.gob.mx/legislacion/", leer: (h, u) => [...unaLiga(/href="([^"]*constituci[^"]*\.docx?)"/i, "Constitución Política del Estado Libre y Soberano de Tlaxcala")(h, u), ...leerTabla(h, u)] }] },
+  { clave: "ver", nombre: "Veracruz", congreso: "H. Congreso del Estado de Veracruz", fuente_url: "https://www.legisver.gob.mx/Inicio.php?p=le",
+    paginas: () => [
+      { url: "https://www.legisver.gob.mx/Inicio.php?p=le", leer: (h, u) => [
+        ...leerBloques(h, u, LISTA_VERACRUZ, { sinFecha: true, descartar: (c) => !/^constituci[oó]n/i.test(c[0]) }),
+        ...leerTabla(h, u, { nombre: (c, f) => { const m = /<a [^>]*>([\s\S]*?)<\/a>/i.exec(f); return m ? textoVisible(m[1]) : null; } }),
+      ] },
+      { url: "https://www.legisver.gob.mx/Inicio.php?p=co", tipo: "codigo", leer: bloques(LISTA_VERACRUZ, { sinFecha: true }) },
+    ] },
+  { clave: "yuc", nombre: "Yucatán", congreso: "H. Congreso del Estado de Yucatán", fuente_url: "https://www.congresoyucatan.gob.mx/legislacion/leyes",
+    paginas: () => [
+      { url: "https://www.congresoyucatan.gob.mx/legislacion/constitucion-politica", tipo: "constitucion", leer: tabla({ nombre: () => "Constitución Política del Estado de Yucatán" }) },
+      { url: "https://www.congresoyucatan.gob.mx/legislacion/codigos", tipo: "codigo", leer: tabla({ descartar: (c) => /abrogad/i.test(c.join(" ")) }) },
+      { url: "https://www.congresoyucatan.gob.mx/legislacion/leyes", leer: tabla({ descartar: (c) => !c.some((x) => /^vigente$/i.test(x.trim())) }) },
+    ] },
+  { clave: "zac", nombre: "Zacatecas", congreso: "H. Congreso del Estado de Zacatecas", fuente_url: "https://www.congresozac.gob.mx/65/todojuridico&cat=LEY",
+    paginas: () => ["CONSTITUCION", "CODIGO", "LEY"].map((cat) => ({ url: `https://www.congresozac.gob.mx/65/todojuridico&cat=${cat}`, latin1: true, tipo: (cat === "CODIGO" ? "codigo" : cat === "CONSTITUCION" ? "constitucion" : "ley") as Tipo, leer: tabla({ enlace: /ley&cual=\d+&tipo=(?:doc|pdf)/, sinFecha: true }) })) },
+];
+
+/** Quintana Roo publica su lista en CSV: «Nombre,Vigencia,URL,Fecha». Solo las vigentes. */
+export function csvQroo(texto: string, url: string): Fila[] {
+  const filas: string[][] = [];
+  let campo = "", fila: string[] = [], comillas = false;
+  for (let i = 0; i < texto.length; i++) {
+    const ch = texto[i];
+    if (comillas) { if (ch === '"' && texto[i + 1] === '"') { campo += '"'; i++; } else if (ch === '"') comillas = false; else campo += ch; continue; }
+    if (ch === '"') comillas = true; else if (ch === ",") { fila.push(campo); campo = ""; } else if (ch === "\n" || ch === "\r") { if (ch === "\r" && texto[i + 1] === "\n") i++; fila.push(campo); filas.push(fila); fila = []; campo = ""; } else campo += ch;
+  }
+  if (campo || fila.length) { fila.push(campo); filas.push(fila); }
+  const out: Fila[] = [];
+  for (const f of filas.slice(1)) {
+    const [nombre, vigencia, liga, fecha] = f.map((x) => (x ?? "").trim());
+    if (!nombre || !/^vigente/i.test(vigencia ?? "") || !liga) continue;
+    let u: string; try { u = new URL(encodeURI(decodeURI(liga)), url).toString(); } catch { continue; }
+    out.push({ nombre: nombre.replace(/\.$/, ""), doc: /\.docx?$/i.test(u) ? u : null, pdf: /\.docx?$/i.test(u) ? null : u, fecha: /^\d{4}-\d{2}-\d{2}/.test(fecha ?? "") ? fecha!.slice(0, 10) : null });
+  }
+  return out;
+}
+
+/** Sonora: su servicio público de leyes (el que usa su página) en JSON: nombre, fecha de la versión vigente y archivos. */
+export function jsonSonora(texto: string): FilaDeLista[] {
+  const j = JSON.parse(texto) as { resultado?: unknown[]; datos?: unknown[] } | unknown[];
+  const lista = (Array.isArray(j) ? j : j.resultado ?? j.datos ?? []) as { nombre?: string; abrogado?: unknown; vigente?: { fecha?: string; archivos?: { archivos?: (string | null)[] } }; archivos?: { archivos?: (string | null)[] } }[];
+  const out: FilaDeLista[] = [];
+  for (const l of lista) {
+    if (!l?.nombre || l.abrogado) continue;
+    const ligas = (l.vigente?.archivos?.archivos ?? l.archivos?.archivos ?? []).filter((x): x is string => typeof x === "string");
+    out.push({ nombre: l.nombre.trim(), tipo: tipoDe(l.nombre), ultima_reforma: l.vigente?.fecha?.slice(0, 10) ?? null, url_doc: ligas.find((x) => /\.docx?$/i.test(x)) ?? null, url_pdf: ligas.find((x) => /\.pdf$/i.test(x)) ?? null, url_detalle: "https://congresoson.gob.mx/leyes" });
+  }
+  return out;
+}

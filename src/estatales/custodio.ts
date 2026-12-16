@@ -7,9 +7,9 @@ import { textoDeWord } from "../leyes/word";
 import { textoDeDocx } from "../leyes/docx";
 import { dividirEnArticulos } from "../leyes/articulos";
 import { textoDePdf } from "../rmf/textos";
-import { ESTADOS, claveDeLey, estadoPorClave } from "./estados";
+import { ESTADOS, claveDeLey, estadoPorClave, type FilaDeLista } from "./estados";
 
-const LISTA_CADA_MS = 6 * 3_600_000, POR_TURNO = 2, TURNO_MS = 200_000, PRESTAMO_MS = 300_000, INTENTOS = 6;
+const LISTA_CADA_MS = 6 * 3_600_000, REVISAR_CADA_MS = 30 * 86_400_000, POR_TURNO = 2, TURNO_MS = 200_000, PRESTAMO_MS = 300_000, INTENTOS = 6;
 const MAXIMO = 80 * 1024 * 1024, MAXIMO_TEXTO = 800_000, LOTE_JSON = 900_000;
 const CABECERAS = { "user-agent": "observatorio datosmexico.org (leyes estatales vigentes)" };
 const hex = (b: ArrayBuffer) => Array.from(new Uint8Array(b), (x) => x.toString(16).padStart(2, "0")).join("");
@@ -21,12 +21,16 @@ export async function leerLista(env: Env, estado: string, f: typeof fetch, signa
   if (filasLista.length < 5) throw new Error(`la lista de ${e.nombre} trae ${filasLista.length} leyes: no parece la lista completa`);
   const guardadas = new Map((await filas<{ clave: string; ultima_reforma: string | null; url_doc: string | null; url_pdf: string | null; retirada_en: string | null }>(db, "SELECT clave, ultima_reforma, url_doc, url_pdf, retirada_en FROM est_leyes WHERE estado = ?", [estado])).map((x) => [x.clave, x]));
   const s: D1PreparedStatement[] = [];
-  const vistas = new Set<string>();
+  // Una ley que la lista trae dos veces (dos versiones del mismo nombre): se queda la de reforma más reciente.
+  const porClave = new Map<string, FilaDeLista>();
+  for (const l of filasLista) { const k = claveDeLey(l.nombre), g = porClave.get(k); if (!g || (l.ultima_reforma ?? "") > (g.ultima_reforma ?? "")) porClave.set(k, l); }
+  const vistas = new Set(porClave.keys());
+  const activas = [...guardadas.values()].filter((g) => !g.retirada_en).length;
+  const faltan = [...guardadas.entries()].filter(([c, g]) => !vistas.has(c) && !g.retirada_en).length;
+  // Una lista que de pronto trae muchas menos leyes es una página que cambió o falló, no un congreso que derogó la cuarta parte.
+  if (activas >= 20 && faltan > Math.max(10, activas * 0.25)) throw new Error(`la lista de ${e.nombre} trae ${vistas.size} leyes y faltan ${faltan} de las ${activas} guardadas: no se retira ninguna hasta revisarla`);
   let altas = 0, cambios = 0;
-  for (const l of filasLista) {
-    const clave = claveDeLey(l.nombre);
-    if (vistas.has(clave)) continue;
-    vistas.add(clave);
+  for (const [clave, l] of porClave) {
     const g = guardadas.get(clave);
     if (!g) { altas++; s.push(db.prepare("INSERT INTO est_leyes (estado, clave, nombre, tipo, ultima_reforma, url_doc, url_pdf, url_detalle, vista_en, cambiada_en, pendiente) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)").bind(estado, clave, l.nombre, l.tipo, l.ultima_reforma, l.url_doc, l.url_pdf, l.url_detalle, ahora, ahora)); continue; }
     if (g.ultima_reforma !== l.ultima_reforma || g.url_doc !== l.url_doc || g.url_pdf !== l.url_pdf || g.retirada_en) {
@@ -36,6 +40,9 @@ export async function leerLista(env: Env, estado: string, f: typeof fetch, signa
   }
   const bajas = [...guardadas.entries()].filter(([c, g]) => !vistas.has(c) && !g.retirada_en).map(([c]) => c);
   for (const c of bajas) s.push(db.prepare("UPDATE est_leyes SET retirada_en = ? WHERE estado = ? AND clave = ?").bind(ahora, estado, c));
+  // Cada 30 días se vuelve a bajar cada ley (si el archivo es el mismo, solo se anota): así se ve una reforma aunque el congreso
+  // cambie el archivo sin cambiar su liga ni su fecha en la lista.
+  s.push(db.prepare("UPDATE est_leyes SET pendiente = 1 WHERE estado = ? AND pendiente = 0 AND retirada_en IS NULL AND leido_en < ?").bind(estado, new Date(Date.parse(ahora) - REVISAR_CADA_MS).toISOString()));
   s.push(db.prepare("INSERT INTO est_listas (estado, leida_en, leyes, error) VALUES (?, ?, ?, NULL) ON CONFLICT (estado) DO UPDATE SET leida_en = excluded.leida_en, leyes = excluded.leyes, error = NULL").bind(estado, ahora, vistas.size));
   for (let k = 0; k < s.length; k += 100) await db.batch(s.slice(k, k + 100));
   return `lista ${estado}: ${vistas.size} leyes, ${altas} nuevas, ${cambios} cambiadas, ${bajas.length} retiradas`;
@@ -108,7 +115,9 @@ export async function custodiarEstatales(env: Env, ahora: Date, o: { fetchImpl?:
         hechas.push(`lista ${vencido.clave}: ${msg}`);
       }
     }
-    const pendientes = await filas<Pendiente>(db, "SELECT estado, clave, nombre, url_doc, url_pdf, archivo_sha, intentos FROM est_leyes WHERE pendiente = 1 AND retirada_en IS NULL AND intentos < ? AND (reintentar_en IS NULL OR reintentar_en <= ?) ORDER BY cambiada_en DESC LIMIT ?", [INTENTOS, T, POR_TURNO]);
+    // Por turnos entre estados: primero la ley más reciente de cada estado, en un orden al azar; así ningún estado espera a
+    // que otro termine y ningún sitio recibe dos descargas seguidas.
+    const pendientes = await filas<Pendiente>(db, "SELECT estado, clave, nombre, url_doc, url_pdf, archivo_sha, intentos FROM (SELECT estado, clave, nombre, url_doc, url_pdf, archivo_sha, intentos, ROW_NUMBER() OVER (PARTITION BY estado ORDER BY cambiada_en DESC, clave) AS n FROM est_leyes WHERE pendiente = 1 AND retirada_en IS NULL AND intentos < ? AND (reintentar_en IS NULL OR reintentar_en <= ?)) ORDER BY n, random() LIMIT ?", [INTENTOS, T, POR_TURNO]);
     for (const l of pendientes) {
       // Se anota el intento antes de leer: si el turno se corta a la mitad (un archivo que tarda o pesa demasiado), esta ley
       // espera su turno de reintento y las demás siguen.

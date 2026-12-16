@@ -3,6 +3,7 @@
 import { textoVisible } from "../leyes/diputados";
 import { plano } from "../lib/plano";
 import { cp1252 } from "../leyes/word";
+import { CONGRESOS, listarCongreso } from "./congresos";
 
 export type FilaDeLista = { nombre: string; tipo: "constitucion" | "ley" | "codigo" | "reglamento"; ultima_reforma: string | null; url_doc: string | null; url_pdf: string | null; url_detalle: string | null };
 export type Estado = { clave: string; nombre: string; congreso: string; fuente_url: string; listar: (f: typeof fetch, signal: AbortSignal) => Promise<FilaDeLista[]> };
@@ -105,5 +106,7 @@ export const ESTADOS: Estado[] = [
     clave: "cdmx", nombre: "Ciudad de México", congreso: "Congreso de la Ciudad de México", fuente_url: CDMX,
     listar: async (f, signal) => leerListaCdmx(await pagina(f, CDMX, signal), CDMX),
   },
+  // Los demás congresos, con el lector común de tablas y bloques (src/estatales/congresos.ts).
+  ...CONGRESOS.map((c): Estado => ({ clave: c.clave, nombre: c.nombre, congreso: c.congreso, fuente_url: c.fuente_url, listar: (f, signal) => listarCongreso(c, (url, latin1) => pagina(f, url, signal, latin1)) })),
 ];
 export const estadoPorClave = (c: string) => ESTADOS.find((e) => e.clave === c);
