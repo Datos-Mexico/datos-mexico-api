@@ -3943,3 +3943,23 @@ Ajustes del mismo día: desde 2026 la cabeza de página es «56 Precedente Pleno
 Justicia Administrativa»): se quitan. Después de cada precedente la Revista publica un extracto de la sentencia («C O N S I D E
 R A N D O : …»): va aparte, en `sentencia` (también texto judicial), y los datos quedan en a lo más 3 mil letras. Noviembre de
 2026: 37 de 37. Columna nueva con `src/tfja/schema_2.sql` en remoto; los números ya leídos se vuelven a leer.
+
+## 2026-12-16 — Los 500 de cada minuto: el buscador de leyes estatales saturaba la base
+
+Medido en producción la noche del 15 al 16: ráfagas de 500 en todas las lecturas a la vez (clima, sismos, focos, barcos,
+bicis, leyes), de unos segundos, entre el segundo 23 y el 31 de varios minutos. El registro del Worker dice la causa:
+`D1_ERROR: D1 DB is overloaded. Too many resources consumed within a 10 second window` (también en «leyes custodio» y «dof
+relleno»). `wrangler d1 insights` de la última hora: una sola consulta, `DELETE FROM est_fts WHERE estado = ? AND clave = ?`,
+380 veces, 105 millones de filas leídas y 195 s; la siguiente, 5 s. `est_fts` es FTS5 y `estado` y `clave` son UNINDEXED: ese
+borrado recorre el buscador entero, y el custodio lo hacía con cada ley, también con las que lee por primera vez.
+
+- `src/estatales/custodio.ts`: lo del buscador solo se borra si la ley ya tenía artículos guardados. Una ley nueva no
+  recorre nada. El recorrido queda para cuando cambia una ley ya guardada. El mismo patrón está en `leyes_articulos_fts`,
+  `rmf_fts`, `scjn_fts` y `tfja_fts`, pero son tablas chicas y solo se tocan cuando cambia un documento; no se tocaron.
+- `src/lib/ultimo-bueno.ts`: la última respuesta buena de cada lectura pública se guarda en el borde (Cache API). Mientras
+  tiene menos de su `max-age` se entrega sin consultar (`x-guardado: fresco`); si la consulta da 5xx y hay copia reciente, sale
+  la copia y se dice (`x-guardado: respaldo`, `Warning: 110`). No toca lo que no declara caché pública, lo que lleva
+  autorización, las conexiones en vivo ni las comprobaciones y tomas del pulso. Una copia no gasta cupo del límite de pedidos.
+
+Pruebas: 502 de 502 (7 nuevas de la compuerta; la de leyes estatales cuenta los borrados del buscador: 0 en siete leyes
+nuevas, 1 en la que cambia). Para publicar: solo el Worker; no hay esquema nuevo.
