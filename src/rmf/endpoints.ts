@@ -161,3 +161,81 @@ export class RmfArchivo extends OpenAPIRoute {
     return new Response(o.body, { headers: { "content-type": "application/pdf", "content-disposition": `inline; filename="${a.url.slice(a.url.lastIndexOf("/") + 1)}"`, "x-sha256": a.sha256, "cache-control": "public, max-age=86400, immutable" } });
   }
 }
+
+// Los criterios del SAT: Anexo 7 (normativos) y Anexo 3 (no vinculativos sobre prácticas fiscales indebidas).
+const CLAVE_CRITERIO = /^\d{1,3}(?:-[a-z]{2,8}){1,4}-(?:n|pi|nv)$/;
+const aClave = (c: string) => c.toLowerCase().replace(/\//g, "-");
+const procedenciaCriterios = {
+  fuente: "Diario Oficial de la Federación: el Anexo 7 (compilación de criterios normativos) y el Anexo 3 (criterios no vinculativos de las disposiciones fiscales) de la Resolución Miscelánea Fiscal de cada año, y cada modificación posterior a esos anexos, que publica el SAT.",
+  aviso: "La compilación de enero trae todos los criterios; cada modificación posterior, solo los que adiciona, cambia o deroga. El observatorio arma con ellas la lista vigente; lo que vale es lo publicado en el DOF.",
+  licencia: procedencia.licencia,
+};
+type FilaCriterio = { clave: string; estado: string; anexo: number; orden: number; numero: number; leyes: string; tipo: string; titulo: string; texto?: string; origen?: string | null; nota: number; fecha: string };
+const Resumen = z.object({ clave: z.string().describe("Como la escribe el anexo: «59/ISR/IVA/N»."), id: z.string().describe("Para la dirección: «59-isr-iva-n»."), estado: z.string(), anexo: z.number().int(), leyes: z.array(z.string()), tipo: z.string().describe("N normativo (Anexo 7); PI no vinculativo (Anexo 3); NV no vinculativo derogado."), titulo: z.string(), fecha: z.string().describe("La publicación de donde sale su texto."), url: z.string() });
+const resumen = (b: string, anio: number, x: FilaCriterio) => ({ clave: x.clave, id: aClave(x.clave), estado: x.estado, anexo: x.anexo, leyes: JSON.parse(x.leyes) as string[], tipo: x.tipo, titulo: x.titulo, fecha: x.fecha, url: `${b}/api/v1/rmf/${anio}/criterios/${aClave(x.clave)}${x.estado === "derogado" ? "?estado=derogado" : ""}` });
+
+export class RmfCriterios extends OpenAPIRoute {
+  schema = {
+    tags: TAG, operationId: "rmf_criterios", summary: "Los criterios del SAT de un año (Anexos 7 y 3 de la Miscelánea)",
+    description: "Los criterios normativos (Anexo 7) y no vinculativos (Anexo 3) de la Resolución Miscelánea Fiscal del año `anio`, vigentes y derogados, en el orden del anexo, con lo que adicionaron, cambiaron o derogaron las modificaciones posteriores. Filtros: `anexo` (7 o 3), `ley` (CFF, ISR, IVA…), `estado` (vigente o derogado) y `q` (palabras en el texto, sin distinguir acentos).",
+    request: { params: z.object({ anio: z.string().regex(ANIO) }), query: z.object({ anexo: z.enum(["3", "7"]).optional(), ley: z.string().regex(/^[A-Za-z]{2,8}$/).optional(), estado: z.enum(["vigente", "derogado"]).optional(), q: z.string().min(2).max(300).optional() }) },
+    responses: { "200": { description: "Criterios.", ...contentJson(z.object({ procedencia: Procedencia, ejercicio: z.number().int(), total: z.number().int(), criterios: z.array(Resumen.extend({ fragmento: z.string().nullable() })), cambios: z.array(z.object({ clave: z.string(), id: z.string(), accion: z.string(), fecha: z.string(), nota: z.number().int(), titulo: z.string().nullable() })) })) }, "404": { description: "Sin criterios de ese año." }, ...RESP_429 },
+  };
+  async handle(c: AppContext) {
+    const db = c.env.DB_PLATAFORMA, b = base(c), anio = Number(c.req.param("anio"));
+    const anexo = c.req.query("anexo"), ley = (c.req.query("ley") ?? "").toUpperCase(), estado = c.req.query("estado"), q = c.req.query("q");
+    const donde: string[] = ["c.ejercicio = ?"], args: (string | number)[] = [anio];
+    if (anexo === "3" || anexo === "7") { donde.push("c.anexo = ?"); args.push(Number(anexo)); }
+    if (/^[A-Z]{2,8}$/.test(ley)) { donde.push("EXISTS (SELECT 1 FROM json_each(c.leyes) WHERE value = ?)"); args.push(ley); }
+    if (estado === "vigente" || estado === "derogado") { donde.push("c.estado = ?"); args.push(estado); }
+    let fragmentos = new Map<string, string>();
+    if (q) {
+      const consulta = consultaFts(q.slice(0, 300));
+      if (!consulta) throw new ErrorHttp(422, "la búsqueda no trae palabras");
+      const rs = await filas<{ clave: string; estado: string; fragmento: string }>(db, "SELECT clave, estado, snippet(rmf_criterios_fts, 0, '«', '»', '…', 24) AS fragmento FROM rmf_criterios_fts WHERE rmf_criterios_fts MATCH ? AND ejercicio = ? ORDER BY bm25(rmf_criterios_fts) LIMIT 200", [consulta, anio]).catch(() => []);
+      fragmentos = new Map(rs.map((r) => [`${r.clave}|${r.estado}`, r.fragmento]));
+      if (!rs.length) return { procedencia: procedenciaCriterios, ejercicio: anio, total: 0, criterios: [], cambios: [] };
+      donde.push(`(c.clave || '|' || c.estado) IN (${rs.map(() => "?").join(", ")})`); args.push(...rs.map((r) => `${r.clave}|${r.estado}`));
+    }
+    const [cs, cambios] = await Promise.all([
+      filas<FilaCriterio>(db, `SELECT c.clave, c.estado, c.anexo, c.orden, c.numero, c.leyes, c.tipo, c.titulo, c.nota, c.fecha FROM rmf_criterios c WHERE ${donde.join(" AND ")} ORDER BY c.orden`, args).catch(() => []),
+      filas<{ clave: string; accion: string; fecha: string; nota: number; titulo: string | null }>(db, "SELECT clave, accion, fecha, nota, titulo FROM rmf_criterios_cambios WHERE ejercicio = ? ORDER BY fecha DESC, clave", [anio]).catch(() => []),
+    ]);
+    if (!cs.length && !q && !anexo && !ley && !estado) throw new ErrorHttp(404, `el observatorio no tiene criterios del SAT para ${anio}; ver /api/v1/rmf/${anio}`);
+    const orden = q ? [...fragmentos.keys()] : null;
+    const lista = orden ? [...cs].sort((a, x) => orden.indexOf(`${a.clave}|${a.estado}`) - orden.indexOf(`${x.clave}|${x.estado}`)) : cs;
+    return { procedencia: procedenciaCriterios, ejercicio: anio, total: lista.length, criterios: lista.map((x) => ({ ...resumen(b, anio, x), fragmento: fragmentos.get(`${x.clave}|${x.estado}`) ?? null })), cambios: cambios.map((x) => ({ ...x, id: aClave(x.clave) })) };
+  }
+}
+
+export class RmfCriterio extends OpenAPIRoute {
+  schema = {
+    tags: TAG, operationId: "rmf_criterio", summary: "Un criterio del SAT, con su texto, su origen y sus cambios",
+    description: "El criterio `clave` (por ejemplo `1-cff-n` para «1/CFF/N», o `59-isr-iva-n`) de la Miscelánea del año `anio`: su texto como lo publicó el anexo, su origen (primer antecedente y, si se derogó, cuándo y por qué), la publicación del DOF de donde sale y lo que le hicieron las modificaciones posteriores. Un número derogado se vuelve a usar: con `estado=derogado` se pide el derogado.",
+    request: { params: z.object({ anio: z.string().regex(ANIO), clave: z.string().regex(CLAVE_CRITERIO) }), query: z.object({ estado: z.enum(["vigente", "derogado"]).optional() }) },
+    responses: { "200": { description: "Criterio.", ...contentJson(z.object({ procedencia: Procedencia, ejercicio: z.number().int(), criterio: Resumen.extend({ texto: z.string(), origen: z.string().nullable(), publicacion: Documento.nullable(), otro_estado: z.string().nullable().describe("Si el mismo número existe también vigente o derogado, la dirección del otro.") }), cambios: z.array(z.object({ fecha: z.string(), accion: z.string(), titulo: z.string().nullable(), texto: z.string().nullable(), publicacion: Documento.nullable() })), anterior: z.string().nullable(), siguiente: z.string().nullable() })) }, "404": { description: "No existe ese criterio." }, ...RESP_429 },
+  };
+  async handle(c: AppContext) {
+    const db = c.env.DB_PLATAFORMA, b = base(c), anio = Number(c.req.param("anio")), id = (c.req.param("clave") ?? "").toLowerCase();
+    if (!CLAVE_CRITERIO.test(id)) throw new ErrorHttp(404, "no existe ese criterio");
+    const clave = id.toUpperCase().replace(/-/g, "/"), pedido = c.req.query("estado");
+    const versiones = await filas<FilaCriterio>(db, "SELECT clave, estado, anexo, orden, numero, leyes, tipo, titulo, texto, origen, nota, fecha FROM rmf_criterios WHERE ejercicio = ? AND clave = ?", [anio, clave]).catch(() => []);
+    const x = versiones.find((v) => v.estado === (pedido ?? "vigente")) ?? (pedido ? undefined : versiones[0]);
+    if (!x) throw new ErrorHttp(404, `la Miscelánea para ${anio} no tiene el criterio ${clave}${pedido ? ` ${pedido}` : ""}; ver /api/v1/rmf/${anio}/criterios`);
+    const otro = versiones.find((v) => v.estado !== x.estado);
+    const [cambios, vecinos] = await Promise.all([
+      filas<{ nota: number; fecha: string; accion: string; titulo: string | null; texto: string | null }>(db, "SELECT nota, fecha, accion, titulo, texto FROM rmf_criterios_cambios WHERE ejercicio = ? AND clave = ? ORDER BY fecha, nota", [anio, clave]).catch(() => []),
+      filas<{ clave: string; estado: string; orden: number }>(db, "SELECT clave, estado, orden FROM rmf_criterios WHERE ejercicio = ? AND orden IN (?, ?)", [anio, x.orden - 1, x.orden + 1]).catch(() => []),
+    ]);
+    const notas = [...new Set([x.nota, ...cambios.map((k) => k.nota)])];
+    const docs = await filas<FilaDoc>(db, `${CONSULTA_DOCS} WHERE r.nota IN (${notas.map(() => "?").join(", ")})`, notas).catch(() => []);
+    const doc = (n: number) => { const d = docs.find((k) => k.nota === n); return d ? documento(b, d) : null; };
+    const dir = (v: { clave: string; estado: string } | undefined) => (v ? `${b}/api/v1/rmf/${anio}/criterios/${aClave(v.clave)}${v.estado === "derogado" ? "?estado=derogado" : ""}` : null);
+    return {
+      procedencia: procedenciaCriterios, ejercicio: anio,
+      criterio: { ...resumen(b, anio, x), texto: x.texto ?? "", origen: x.origen ?? null, publicacion: doc(x.nota), otro_estado: dir(otro) },
+      cambios: cambios.map((k) => ({ fecha: k.fecha, accion: k.accion, titulo: k.titulo, texto: k.texto, publicacion: doc(k.nota) })),
+      anterior: dir(vecinos.find((v) => v.orden === x.orden - 1)), siguiente: dir(vecinos.find((v) => v.orden === x.orden + 1)),
+    };
+  }
+}

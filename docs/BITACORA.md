@@ -3869,3 +3869,10 @@ ahora en el «artículo 1» con la serie 1, 2, 3… más larga, con huecos corto
 mayúsculas («ART. 2o.- DOS.»). Resultado: 3,566, 3,060, 188 y 445 artículos. Comparado con el divisor anterior en 10 leyes
 federales (CFF, LISR, LFT, CPEUM, CCF, LIVA, LGS, Ley de Amparo, CNPP, LGSM): idénticas. Las leyes estatales ya leídas se
 vuelven a dividir. Nayarit: «Electoral del Estado de Nayarit (Ley).» → «Ley Electoral del Estado de Nayarit».
+
+## 2026-12-16 — Los criterios del SAT (Anexos 7 y 3 de la Miscelánea)
+
+Lo que faltaba del quinto punto: los criterios normativos (Anexo 7) y no vinculativos (Anexo 3), criterio por criterio, armados
+de la compilación de enero y de cada modificación posterior. 2026: 257 criterios, exactos contra el contenido de cada anexo.
+Detalle en `docs/FUENTES-EN-VIVO.md`, «La Resolución Miscelánea Fiscal». Para publicar: `src/rmf/schema_criterios.sql` en remoto
+y después el Worker.
