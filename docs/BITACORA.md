@@ -3799,3 +3799,10 @@ quedó con 1,219 reglas en producción; el custodio sigue con las demás publica
 Sexto punto: las sentencias de la Corte publicadas en el DOF. Detalle en `docs/FUENTES-EN-VIVO.md`, «Las sentencias de la
 Suprema Corte publicadas en el DOF». El Semanario Judicial no se puede leer (protección contra robots). Pruebas: 445 de 445.
 
+
+## 2026-12-16 — Miscelánea 2023 y 2024; leyes estatales (séptimo punto)
+
+Las resoluciones de 2023 y 2024 vienen en un PDF con sus anexos (48 MB) y quedaban sin leer: `#100` (`170f740`) las lee hasta sus
+transitorios. Séptimo punto, leyes estatales, empezando por Nuevo León: detalle en `docs/FUENTES-EN-VIVO.md`, «Las leyes de los
+estados».
+
