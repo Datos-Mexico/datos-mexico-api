@@ -104,6 +104,10 @@
   const MODELO = 'https://dpm-en-vivo.davidfernando.workers.dev/', LAMINA = { 'bpm-stream': 2, 'datos-mexico': 3, networkalert: 4, indepar: 5, reparacdmx: 6, 'flujo-actuarial': 7 };
   // La lámina publicada en el propio sitio del sistema, cuando la tiene: manda sobre la vista previa.
   const PROPIA = { 'flujo-actuarial': 'https://flujo.valuacionactuarial.mx/' };
+  // Ida y vuelta: arriba, un clic a la lámina de este sistema en las vistas en vivo; la lámina trae de regreso aquí.
+  { const ir = document.getElementById('ir-lamina'); if (ir && LAMINA[id]) { ir.href = `${MODELO}?lamina=${LAMINA[id]}`; ir.hidden = false; } }
+  // La ficha del sistema en el repositorio del protocolo: lo que declaró al adherirse.
+  const FICHAS = 'https://github.com/Datos-Mexico/datos-mexico-dpm/blob/main/fichas/', CON_FICHA = new Set(['bpm-stream', 'datos-mexico', 'flujo-actuarial', 'indepar', 'networkalert', 'reparacdmx']);
   const lienzo = document.getElementById('lienzo'), c = lienzo.getContext('2d'), panel = lienzo.parentElement, ficha = document.getElementById('ficha');
   let W = 0, H = 0, dpr = 1, sistema = null, datos = [], otros = [], minuto = null, luces = [], destellos = [], pasos = [], raton = { x: 0.5, y: 0.5, dentro: false }, sobre = null, leidoEn = 0, tomasEn = 0, llegaron = 0, Z = 1, OX = 0, OY = 0;
 
@@ -423,6 +427,7 @@
       sitio ? [sitio, `El sitio de ${limpio(sistema.nombre)}`, 'donde viven estos datos'] : null,
       PROPIA[id] ? [PROPIA[id], 'Qué dicen sus datos', 'su lámina, en su sitio'] : LAMINA[id] ? [`${MODELO}?lamina=${LAMINA[id]}`, 'Qué dicen sus datos', 'su lámina, en la vista previa del proyecto'] : null,
       [MODELO, 'Todos los sistemas juntos', 'el modelo completo, en la vista previa'],
+      CON_FICHA.has(id) ? [`${FICHAS}${id}.md`, 'Su ficha', 'lo que declaró al adherirse'] : null,
       ['https://datosmexico.org/dpm', 'El protocolo', 'qué mide, sus clases y cómo adherirse'],
     ].filter(Boolean).map(([u, t, d]) => `<a href="${limpio(u)}"><b>${t}</b><span>${d}</span></a>`).join('');
   }

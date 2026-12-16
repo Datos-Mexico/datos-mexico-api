@@ -38,6 +38,11 @@
   .eyebrow b { color: var(--tinta); font-weight: 600; }
   h1 { font-family: var(--serif); font-weight: 700; font-size: clamp(30px, 3.4vw, 48px); line-height: 1.14; letter-spacing: -.014em; color: var(--foreground); margin: 0; }
   .lead { font-size: 17.5px; line-height: 1.55; color: var(--sutil); margin: 0; }
+  /* Ida y vuelta: un clic a la lámina de este sistema en las vistas en vivo; la lámina trae de regreso aquí. */
+  .ir { display: inline-block; margin-top: 14px; font-size: 16px; font-weight: 500; color: var(--foreground); text-decoration: none; }
+  .ir span { display: inline-block; margin-left: 8px; transition: transform .2s ease; }
+  .ir:hover span { transform: translateX(4px); }
+  .ir[hidden] { display: none; }
   .envivo { display: block; text-decoration: none; background: #fff; border: 1px solid var(--border); border-left: 3px solid var(--tinta); border-radius: 4px; padding: 16px 20px 14px; margin-bottom: 14px; }
   .envivo small { display: flex; align-items: center; gap: 8px; font-family: var(--mono); font-size: 10.5px; letter-spacing: .14em; text-transform: uppercase; color: var(--muted); }
   .envivo small i { width: 7px; height: 7px; border-radius: 50%; background: var(--tinta); box-shadow: 0 0 0 3px color-mix(in srgb, var(--tinta) 22%, transparent); flex: none; }
@@ -125,6 +130,7 @@
         <em id="ev-ir">Ver la página completa →</em>
       </a>
       <p class="lead">Cómo nace cada dato de este sistema y cómo llega al pulso.</p>
+      <a class="ir" id="ir-lamina" hidden>Ver su lámina en vivo <span>→</span></a>
     </div>
     <p id="aviso"></p>
   </section>
