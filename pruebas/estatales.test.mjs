@@ -93,6 +93,10 @@ describe("las leyes estatales en el observatorio", () => {
       return new Response("no", { status: 404 });
     });
     const turno = () => custodiarEstatales(mundo.env, new Date(mundo.ahora()), { fetchImpl: mundo.interno, porTurno: 2, aLaVez: 1 });
+    // El borrado del buscador recorre el buscador entero: se cuenta cuántas veces se prepara.
+    let borradosDelBuscador = 0;
+    const base = mundo.env.DB_PLATAFORMA, preparar = base.prepare.bind(base);
+    base.prepare = (sql) => { if (/DELETE FROM est_fts/.test(sql)) borradosDelBuscador++; return preparar(sql); };
     assert.match(await turno(), /^lista nl: 7 leyes, 7 nuevas, 0 cambiadas, 0 retiradas; nl\/\w+: docx, 1 artículos; nl\/\w+: docx, \d+ artículos$/);
     for (let k = 0; k < 4; k++) await turno();
     const e = await mundo.api("/api/v1/estados");
@@ -109,6 +113,7 @@ describe("las leyes estatales en el observatorio", () => {
     assert.deepEqual(new Uint8Array(await copia.arrayBuffer()), HACIENDA);
     const b = await mundo.api("/api/v1/estados/buscar?q=nominas&estado=nl");
     assert.deepEqual(b.resultados.map((r) => [r.ley, r.articulo]), [["ley_de_hacienda_del_estado_de_nuevo_leon", "3"]]);
+    assert.equal(borradosDelBuscador, 0, "siete leyes leídas por primera vez: ninguna recorre el buscador para borrar");
     // Seis horas después la lista cambia: la Ley de Hacienda tiene reforma nueva y una ley desaparece.
     mundo.avanzar?.(6 * 3_600_000 + 60_000);
     paginas[NL] = tabla([...LEYES.slice(0, 1), ["LEY DE HACIENDA DEL ESTADO DE NUEVO LEÓN", "2026-12-15", "LEY%20DE%20HACIENDA"], ...LEYES.slice(2, 5)].map((x) => fila(...x)));
@@ -117,6 +122,8 @@ describe("las leyes estatales en el observatorio", () => {
     assert.match(await turno(), /^lista nl: 6 leyes, 0 nuevas, 1 cambiadas, 1 retiradas; nl\/ley_de_hacienda_del_estado_de_nuevo_leon: docx, 2 artículos$/);
     assert.equal((await mundo.api("/api/v1/estados/nl/leyes/ley_de_hacienda_del_estado_de_nuevo_leon/articulos/3")).articulo.texto, "El impuesto sobre nóminas se causa al 3.5%.");
     assert.equal((await mundo.api("/api/v1/estados/nl")).leyes.length, 6);
+    assert.equal(borradosDelBuscador, 1, "la ley que cambió sí borra lo suyo del buscador, una vez");
+    assert.deepEqual((await mundo.api("/api/v1/estados/buscar?q=nominas&estado=nl")).resultados.map((r) => [r.ley, r.articulo]), [["ley_de_hacienda_del_estado_de_nuevo_leon", "3"]], "sin duplicados en el buscador tras el cambio");
     assert.equal((await mundo.interno("https://api.prueba/api/v1/estados/zz")).status, 404);
   });
 });
