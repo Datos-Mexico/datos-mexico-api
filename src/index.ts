@@ -100,6 +100,7 @@ import { cicloDelMinuto } from "./fuentes/molde";
 import { refrescarClima, CLIMA_CADA_MIN } from "./clima/refresco";
 import { ErrorHttp, respuestaError } from "./lib/errores";
 import { limitadorDe, limitarPeticiones, marcarPropio } from "./lib/limites";
+import { ultimoBueno } from "./lib/ultimo-bueno";
 
 export type Env = {
   DB_CONSAR: D1Database;
@@ -176,6 +177,11 @@ app.use("*", cors({ origin: "*", allowMethods: ["GET", "OPTIONS"], exposeHeaders
 // reciben un dato en clase). Va antes que lo demás para ver el estado final de cada respuesta.
 app.use("/api/v1/*", contarUso);
 app.use("/dpm/v1/*", contarUso);
+// La última respuesta buena de cada lectura pública, guardada en el borde: se entrega sin consultar mientras está vigente y
+// sirve de respaldo si la consulta falla. Después de contar (una copia entregada es una persona atendida) y antes del límite
+// (una copia no cuesta consulta). Ver src/lib/ultimo-bueno.ts.
+app.use("/api/v1/*", ultimoBueno());
+app.use("/dpm/v1/*", ultimoBueno());
 app.use("/api/v1/*", limitarPeticiones);
 app.use("/api/v1/*", cacheControl);
 app.use("/dpm/v1/*", limitarPeticiones);

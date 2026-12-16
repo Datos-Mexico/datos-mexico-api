@@ -78,7 +78,15 @@ export async function leerLey(env: Env, l: Pendiente, f: typeof fetch, signal: A
   const r2 = `estatales/${l.estado}/${l.clave}/${sha.slice(0, 16)}-${nombre}`;
   await env.DATOS.put(r2, bytes, { customMetadata: { origen: url, sha256: sha } });
   const ley = dividirEnArticulos(texto);
-  const s: D1PreparedStatement[] = [db.prepare("DELETE FROM est_articulos WHERE estado = ? AND clave = ?").bind(l.estado, l.clave), db.prepare("DELETE FROM est_fts WHERE estado = ? AND clave = ?").bind(l.estado, l.clave)];
+  // Lo que esta ley tenía en el buscador solo se borra si tenía algo. `est_fts` no tiene índice por estado y clave (son
+  // columnas UNINDEXED de FTS5): ese DELETE recorre el buscador entero. Con cientos de miles de artículos y seis leyes nuevas
+  // por minuto, saturaba la base: el 16 de diciembre de 2026 leyó 105 millones de filas en una hora, D1 respondió «DB is
+  // overloaded» y durante esos segundos toda lectura de la API dio 500. Una ley que se lee por primera vez no tiene nada que
+  // borrar (sus artículos y su parte del buscador se escriben juntos, en este mismo lote); el recorrido queda para cuando
+  // cambia una ley ya guardada, que es raro.
+  const yaGuardada = (await db.prepare("SELECT 1 AS hay FROM est_articulos WHERE estado = ? AND clave = ? LIMIT 1").bind(l.estado, l.clave).first()) !== null;
+  const s: D1PreparedStatement[] = [db.prepare("DELETE FROM est_articulos WHERE estado = ? AND clave = ?").bind(l.estado, l.clave)];
+  if (yaGuardada) s.push(db.prepare("DELETE FROM est_fts WHERE estado = ? AND clave = ?").bind(l.estado, l.clave));
   const enLotes = <T,>(xs: T[], tam: (x: T) => number, sentencia: (json: string) => D1PreparedStatement) => {
     let lote: T[] = [], t = 0;
     const cerrar = () => { if (lote.length) s.push(sentencia(JSON.stringify(lote))); lote = []; t = 0; };
