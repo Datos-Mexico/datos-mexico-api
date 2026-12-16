@@ -3824,3 +3824,9 @@ uno (`src/estatales/congresos.ts`): Aguascalientes, Baja California, Baja Califo
 Guerrero, Hidalgo, Michoacán, Nayarit, Oaxaca, Puebla, Querétaro, Quintana Roo, Sonora, Tabasco, Tamaulipas, Tlaxcala, Veracruz,
 Yucatán y Zacatecas, unas 4,700 leyes. Probado contra las listas reales guardadas el 16 de diciembre. Lo que falta y por qué: en
 `docs/FUENTES-EN-VIVO.md`, «Las leyes de los estados».
+
+## 2026-12-16 — Morelos: 26 de 32
+
+Del Marco Jurídico de la Consejería Jurídica del Gobierno del Estado (el sitio del Congreso no liga sus leyes): la Constitución,
+los códigos (sin los de conducta o ética de cada dependencia) y las leyes. Su lista se pagina de 10 en 10 y repite unas leyes entre
+páginas y esconde otras: se lee lo que muestra, 136 de sus 142 leyes. Las listas fallidas ya se reintentan en una hora (#106).

@@ -1,8 +1,7 @@
 // Las fuentes de las leyes de cada estado, con el lector común (src/estatales/tablas.ts). Cada una: las páginas de su lista y,
 // si hace falta, cómo sacar el nombre o qué filas dejar fuera. Revisadas el 16 de diciembre de 2026 (robots.txt de cada sitio
 // incluido). No están: San Luis Potosí (protección contra robots), Colima (su sitio no responde), Coahuila (su lista se arma con
-// formularios), Guanajuato (su robots.txt cierra la carpeta de archivos), Morelos (su paginación cambia de orden entre páginas),
-// Sinaloa (su lista solo llega por un servicio POST) y Estado de México (su sitio no responde desde la red del observatorio).
+// formularios), Guanajuato (su robots.txt cierra la carpeta de archivos), Sinaloa (su lista solo llega por un servicio POST) y Estado de México (su sitio no responde desde la red del observatorio).
 import { textoVisible } from "../leyes/diputados";
 import { leerBloques, leerTabla, type Fila, type Opciones } from "./tablas";
 import type { FilaDeLista } from "./estados";
@@ -40,6 +39,8 @@ const unaLiga = (re: RegExp, nombre: string) => (html: string, url: string): Fil
 /** Veracruz: «<li class="collection-item"><a href="javascript:PDF('leyes/LeyesPDF/….pdf');">Nombre</a>» (la versión de pantalla
  *  grande; la de pantalla chica repite la misma liga). */
 const LISTA_VERACRUZ = /<li class="collection-item"><a [^>]*href="javascript:PDF\('[^']+'\);?"[^>]*>([\s\S]*?)<\/a>/;
+/** Morelos: el título de cada documento (se repite en la tarjeta; los bloques sin archivo se saltan). */
+const MORELOS = /<h3[^>]*data-flux-heading[^>]*>([\s\S]*?)<\/h3>/;
 const rango = (n: number) => Array.from({ length: n }, (_, i) => i);
 
 export const CONGRESOS: Congreso[] = [
@@ -71,6 +72,14 @@ export const CONGRESOS: Congreso[] = [
     paginas: () => [{ url: "https://congresohidalgo.gob.mx/acervo/public/leyes", leer: tabla() }] },
   { clave: "mich", nombre: "Michoacán", congreso: "H. Congreso del Estado de Michoacán", fuente_url: "http://congresomich.gob.mx/leyes/",
     paginas: () => [1, 2, 3].map((n) => ({ url: n === 1 ? "http://congresomich.gob.mx/leyes/" : `http://congresomich.gob.mx/leyes/page/${n}/`, leer: bloques(/<h3 class="ptb_post_title[^"]*"[^>]*>([\s\S]*?)<\/h3>/) })) },
+  // Morelos: el Marco Jurídico de la Consejería Jurídica del Gobierno del Estado (el sitio del Congreso no liga sus leyes). Su
+  // lista se pagina de 10 en 10 y repite unas leyes entre páginas y esconde otras: se lee lo que muestra (136 de 142 leyes).
+  { clave: "mor", nombre: "Morelos", congreso: "Marco Jurídico (Consejería Jurídica del Gobierno del Estado de Morelos)", fuente_url: "https://marcojuridico.morelos.gob.mx/categorias/6",
+    paginas: () => [
+      { url: "https://marcojuridico.morelos.gob.mx/categorias/4", tipo: "constitucion", leer: bloques(MORELOS, { descartar: (c) => !/^constituci[oó]n/i.test(c[0]) }) },
+      ...rango(20).map((i) => ({ url: `https://marcojuridico.morelos.gob.mx/categorias/6?page=${i + 1}`, leer: bloques(MORELOS) })),
+      ...rango(15).map((i) => ({ url: `https://marcojuridico.morelos.gob.mx/categorias/3?page=${i + 1}`, tipo: "codigo" as Tipo, leer: bloques(MORELOS, { descartar: (c) => !/^c[oó]digo/i.test(c[0]) || /^c[oó]digo de (?:conducta|[ée]tica)/i.test(c[0]) }) })),
+    ] },
   { clave: "nay", nombre: "Nayarit", congreso: "H. Congreso del Estado de Nayarit", fuente_url: "https://congresonayarit.gob.mx/legislacion-estatal/",
     paginas: () => [{ url: "https://congresonayarit.gob.mx/legislacion-estatal/", leer: bloques(/<span class="kt-blocks-accordion-title">([\s\S]*?)<\/span>/, { sinFecha: true, descartar: (c) => /abrogad/i.test(c[0]) }) }],
     limpiar: limpiarNayarit },
