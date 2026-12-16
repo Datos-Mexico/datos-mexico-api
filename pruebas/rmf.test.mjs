@@ -88,6 +88,8 @@ describe("el texto de la Miscelánea, regla por regla", () => {
     assert.deepEqual(c("Anexos 1, 2, 7 de la Cuarta Resolución de Modificaciones a la Resolución Miscelánea Fiscal para 2026, publicada el 30 de octubre de 2026."), { ejercicio: 2026, tipo: "anexo", numero: null });
     assert.deepEqual(c("Aclaración a la Novena Modificación al Anexo 15 de la Resolución Miscelánea Fiscal para 2022."), { ejercicio: 2022, tipo: "aclaracion", numero: null });
     assert.deepEqual(pdfsDe('<a href="https://dof.gob.mx/2025/SHCP/SHCP_281225_01.pdf" target="_blank">'), ["https://dof.gob.mx/2025/SHCP/SHCP_281225_01.pdf"]);
+    // Hasta 2021, una dirección relativa del mismo DOF.
+    assert.deepEqual(pdfsDe('<a href="/2021/SHCP/SHCP_ANEXOSRM_110120.pdf" target="_self"><u><strong>Para visualizar los "Anexos 3, 5, 7…"'), ["https://dof.gob.mx/2021/SHCP/SHCP_ANEXOSRM_110120.pdf"]);
   });
 });
 

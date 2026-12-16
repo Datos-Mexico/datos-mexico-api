@@ -25,7 +25,11 @@ export const CONDICION = "titulo_plano LIKE '%miscelanea fiscal%'";
 const hex = (b: ArrayBuffer) => Array.from(new Uint8Array(b), (x) => x.toString(16).padStart(2, "0")).join("");
 
 /** Las direcciones de los PDF que trae el texto de una nota: «https://dof.gob.mx/2025/SHCP/SHCP_281225_01.pdf». */
-export const pdfsDe = (html: string) => [...new Set([...html.matchAll(/https?:\/\/(?:www\.)?dof\.gob\.mx\/[^"'\s<>]+?\.pdf/gi)].map((m) => m[0].replace(/^http:/, "https:")))];
+// Hasta 2021 la nota liga su PDF con una dirección relativa («/2021/SHCP/SHCP_ANEXOSRM_110120.pdf»): es de dof.gob.mx.
+export const pdfsDe = (html: string) => [...new Set([
+  ...[...html.matchAll(/https?:\/\/(?:www\.)?dof\.gob\.mx\/[^"'\s<>]+?\.pdf/gi)].map((m) => m[0].replace(/^http:/, "https:")),
+  ...[...html.matchAll(/href\s*=\s*["'](\/\d{4}\/[^"'\s<>]+?\.pdf)["']/gi)].map((m) => `https://dof.gob.mx${m[1]}`),
+])];
 
 /** Anota las publicaciones de la Miscelánea que hay en el índice del DOF y aún no están en rmf_documentos. */
 export async function descubrir(db: D1Database): Promise<number> {
@@ -72,7 +76,7 @@ export async function leerDocumento(env: Env, d: Doc, f: typeof fetch, signal: A
   }
   if (!pdfs.length) { const p = textoDeNota(nota.html); if (p.length > 2) { parrafos = p; fuente = "html"; } }
   // Una nota sin PDF y sin texto porque es muy grande (los anexos 3 y 7 de 2025, 14 MB): su Word, del SIDOF.
-  if (!pdfs.length && !fuente && (nota.excesivo || (nota.conDoc && !nota.html))) {
+  if (!pdfs.length && !fuente && (nota.excesivo || nota.conDoc)) {
     const crudo = await pedirDocDeNota(f, d.nota, signal);
     const b = new Uint8Array(crudo);
     const esDoc = b[0] === 0xd0 && b[1] === 0xcf && b[2] === 0x11 && b[3] === 0xe0, esDocx = b[0] === 0x50 && b[1] === 0x4b;

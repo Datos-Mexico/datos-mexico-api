@@ -3912,3 +3912,6 @@ empieza en el segundo apartado A. En enero de 2023 se publicó la «Modificació
 año se arma con sus publicaciones y las del año siguiente, y de cada anexo se toma el año que dice su encabezado. Las notas del
 SIDOF vacías que sí tienen Word (`existeDoc`), como los anexos de enero de 2021, se leen de su Word. 2022: Anexo 7, 165 criterios;
 Anexo 3, 75; más la modificación de enero de 2023.
+Las notas de 2021 ligan su PDF con dirección relativa («/2021/SHCP/SHCP_ANEXOSRM_110120.pdf»): ahora se reconocen como de
+dof.gob.mx, con lo que se leen la Resolución de 2021 y sus anexos que estaban «sin texto». Y una nota sin PDF ni texto que el
+SIDOF marca con Word (`existeDoc`) se lee de su Word.
