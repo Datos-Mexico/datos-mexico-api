@@ -62,7 +62,8 @@ export async function leerDocumento(env: Env, d: Doc, f: typeof fetch, signal: A
     await env.DATOS.put(clave, crudo, { httpMetadata: { contentType: "application/pdf" }, customMetadata: { origen: url, sha256: sha } });
     let paginas: number | null = null;
     const bytes = crudo.byteLength;
-    if (bytes <= LEER_PDF_HASTA) { const t = await textoDePdf(new Uint8Array(crudo)); paginas = t.paginas; parrafos.push(...t.parrafos); fuente = "pdf"; }
+    // La resolución se lee siempre, hasta sus transitorios (aunque el PDF traiga los anexos); un anexo muy grande se guarda sin leer.
+    if (d.tipo === "resolucion" || bytes <= LEER_PDF_HASTA) { const t = await textoDePdf(new Uint8Array(crudo), { hastaTransitorios: d.tipo === "resolucion" }); paginas = t.paginas; parrafos.push(...t.parrafos); fuente = "pdf"; }
     else sinLeer++;
     archivos.push({ url, r2: clave, sha256: sha, bytes, paginas });
   }
