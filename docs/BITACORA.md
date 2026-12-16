@@ -3963,3 +3963,23 @@ borrado recorre el buscador entero, y el custodio lo hacía con cada ley, tambi�
 
 Pruebas: 502 de 502 (7 nuevas de la compuerta; la de leyes estatales cuenta los borrados del buscador: 0 en siete leyes
 nuevas, 1 en la que cambia). Para publicar: solo el Worker; no hay esquema nuevo.
+
+## 2026-12-16 — Los otros buscadores: el borrado ya no los recorre sin necesidad
+
+El mismo patrón que saturó la base con las leyes estatales (borrar de un buscador FTS5 por una columna UNINDEXED lo recorre
+entero) estaba en cinco lugares más. Eran tablas chicas y borrados raros, pero crecen. Ahora cada uno pregunta antes, por una
+llave o un índice, si había algo guardado (`hay` en `src/lib/db.ts`) y solo entonces borra:
+
+- `leyes_articulos_fts` (leyes federales): si la ley ya tenía artículos.
+- `scjn_fts` (sentencias): si la sentencia ya tenía su texto en el almacén (`texto_r2`, que se anota en el mismo lote).
+- `tfja_fts` (tesis del TFJA): si ese número de la Revista ya tenía tesis.
+- `rmf_fts` (reglas de la miscelánea, en la resolución y en cada modificación): si la publicación ya tenía su texto.
+- `rmf_criterios_fts` (criterios): si el año ya tenía criterios armados.
+
+Lo que se lee por primera vez no recorre nada; lo que se vuelve a leer borra lo suyo una vez, como antes. Queda pendiente el
+caso de fondo de `est_fts`: cuando cambia una ley estatal ya guardada el borrado sigue recorriendo el buscador (cientos de
+miles de filas); para quitarlo hay que ligar cada fila del buscador con la de su artículo (por `rowid`) y rehacer el buscador
+una vez.
+
+Pruebas: 502 de 502; las de cada custodio cuentan los borrados (0 en la primera lectura, 1 al releer) y que no queden
+repetidos en el buscador. Para publicar: solo el Worker.

@@ -64,8 +64,19 @@ describe("las sentencias en el observatorio", () => {
       const html = c === 5807553 ? AI.map((p) => `<p>${p}</p>`).join("") : "<p>Para visualizar es necesario descargar.</p>";
       return Response.json({ messageCode: 200, response: "OK", Nota: { codNota: c, titulo: "x", cadenaContenido: html } });
     });
+    // Borrar de un buscador lo recorre entero: se cuenta cuántas veces se prepara ese borrado.
+    let borrados = 0;
+    { const base = mundo.env.DB_PLATAFORMA, preparar = base.prepare.bind(base); base.prepare = (sql) => { if (/DELETE FROM scjn_fts\b/.test(sql)) borrados++; return preparar(sql); }; }
     assert.equal(await custodiarSentencias(mundo.env, new Date(mundo.ahora()), { fetchImpl: mundo.interno }), "5807637: sin texto; 5807553: 4 resolutivos, lgmdfp");
     assert.equal(await custodiarSentencias(mundo.env, new Date(mundo.ahora()), { fetchImpl: mundo.interno }), "nada");
+    assert.equal(borrados, 0, "una sentencia que se lee por primera vez no recorre el buscador para borrar");
+    {
+      // Si se vuelve a leer, sí borra lo suyo, una vez, y no queda repetida en el buscador.
+      const cuantas = async () => (await mundo.env.DB_PLATAFORMA.prepare("SELECT COUNT(*) AS n FROM scjn_fts WHERE nota = 5807553").first()).n, antes = await cuantas();
+      await mundo.env.DB_PLATAFORMA.prepare("UPDATE scjn_sentencias SET estado = 'pendiente' WHERE nota = 5807553").run();
+      assert.equal(await custodiarSentencias(mundo.env, new Date(mundo.ahora()), { fetchImpl: mundo.interno }), "5807553: 4 resolutivos, lgmdfp");
+      assert.equal(borrados, 1); assert.ok(antes > 0); assert.equal(await cuantas(), antes);
+    }
     const l = await mundo.api("/api/v1/sentencias");
     assert.deepEqual(l.sentencias.map((s) => [s.nota, s.tipo, s.expediente, s.estado, s.invalida]), [[5807637, "controversia constitucional", "22/2026", "sin_texto", null], [5807553, "accion de inconstitucionalidad", "67/2025", "listo", true]]);
     assert.deepEqual((await mundo.api("/api/v1/sentencias?ley=lgmdfp")).sentencias.map((s) => s.nota), [5807553]);

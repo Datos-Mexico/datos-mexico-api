@@ -116,10 +116,23 @@ describe("la Miscelánea en el observatorio: custodio y rutas", () => {
     mundo.externo(URL_PDF, async () => new Response(PDF, { headers: { "content-type": "application/pdf", "content-length": String(PDF.length) } }));
     const turno = () => custodiarRmf(mundo.env, new Date(mundo.ahora()), { fetchImpl: mundo.interno });
     // De la más reciente a la más antigua: el anexo (sin texto ni PDF), la modificación y la resolución.
+    // Borrar de un buscador lo recorre entero: se cuenta cuántas veces se prepara ese borrado.
+    let borrados = 0;
+    { const base = mundo.env.DB_PLATAFORMA, preparar = base.prepare.bind(base); base.prepare = (sql) => { if (/DELETE FROM rmf_fts\b/.test(sql)) borrados++; return preparar(sql); }; }
     assert.equal(await turno(), "5803159 (anexo 2026): sin texto");
     assert.equal(await turno(), "5802597 (modificacion 4 2026): html, 6 reglas");
     assert.equal(await turno(), "5777217 (resolucion 2026): pdf, 1 PDF, 3 reglas");
     assert.equal(await turno(), "nada");
+    assert.equal(borrados, 0, "una publicación que se lee por primera vez no recorre el buscador para borrar");
+    {
+      // Si una publicación se vuelve a leer, sí borra lo suyo, una vez, y no queda repetida en el buscador.
+      const cuantas = async () => (await mundo.env.DB_PLATAFORMA.prepare("SELECT COUNT(*) AS n FROM rmf_fts").first()).n, antes = await cuantas();
+      await mundo.env.DB_PLATAFORMA.prepare("UPDATE rmf_documentos SET estado = 'pendiente' WHERE nota = 5802597").run();
+      assert.equal(await turno(), "5802597 (modificacion 4 2026): html, 6 reglas");
+      await mundo.env.DB_PLATAFORMA.prepare("UPDATE rmf_documentos SET estado = 'pendiente' WHERE nota = 5777217").run();
+      assert.equal(await turno(), "5777217 (resolucion 2026): pdf, 1 PDF, 3 reglas");
+      assert.equal(borrados, 2); assert.ok(antes > 0); assert.equal(await cuantas(), antes);
+    }
 
     const ej = await mundo.api("/api/v1/rmf");
     assert.deepEqual(ej.ejercicios.map((e) => [e.ejercicio, e.publicaciones, e.modificaciones, e.anexos, e.reglas]), [[2026, 3, 1, 1, 5]]);

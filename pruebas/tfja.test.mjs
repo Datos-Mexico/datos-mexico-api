@@ -102,7 +102,19 @@ describe("las tesis del TFJA en el observatorio", () => {
     const turno = () => custodiarTfja(mundo.env, new Date(mundo.ahora()), { fetchImpl: mundo.interno });
     assert.equal(await turno(), "lista IX: 3 números");
     assert.equal(await turno(), "lista VIII: 3 números");
+    // Borrar de un buscador lo recorre entero: se cuenta cuántas veces se prepara ese borrado.
+    let borrados = 0;
+    { const base = mundo.env.DB_PLATAFORMA, preparar = base.prepare.bind(base); base.prepare = (sql) => { if (/DELETE FROM tfja_fts\b/.test(sql)) borrados++; return preparar(sql); }; }
     assert.equal(await turno(), "2025-11: 3 tesis (índice: 3)");
+    assert.equal(borrados, 0, "un número que se lee por primera vez no recorre el buscador para borrar");
+    {
+      // Si el número se vuelve a leer, sí borra lo suyo, una vez, y sus tesis no quedan repetidas en el buscador.
+      const cuantas = async () => (await mundo.env.DB_PLATAFORMA.prepare("SELECT COUNT(*) AS n FROM tfja_fts").first()).n;
+      assert.equal(await cuantas(), 3);
+      await mundo.env.DB_PLATAFORMA.prepare("UPDATE tfja_revistas SET estado = 'pendiente' WHERE estado = 'listo'").run();
+      assert.equal(await turno(), "2025-11: 3 tesis (índice: 3)");
+      assert.equal(borrados, 1); assert.equal(await cuantas(), 3);
+    }
     const r = await mundo.api("/api/v1/tfja");
     assert.deepEqual([r.tesis, r.revistas.leidas, r.revistas.con_diferencias, r.mas_reciente], [{ jurisprudencia: 1, precedente: 1, criterio_aislado: 1 }, 1, 0, { anio: 2025, mes: 11 }]);
     const l = await mundo.api("/api/v1/tfja/tesis?tipo=precedente");

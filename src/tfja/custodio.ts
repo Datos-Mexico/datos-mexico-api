@@ -2,7 +2,7 @@
 // robots.txt no las cierra); cada minuto, un número pendiente: se baja su PDF, se anota su huella (el PDF no se guarda: lleva
 // aviso de derechos) y se leen sus tesis (src/tfja/textos.ts), cotejadas con el índice de la propia Revista.
 import type { Env } from "../index";
-import { filas } from "../lib/db";
+import { filas, hay } from "../lib/db";
 import { textoDePdf } from "../rmf/textos";
 import { clavesDelIndice, leerTesis } from "./textos";
 
@@ -68,7 +68,9 @@ export async function custodiarTfja(env: Env, ahora: Date, o: { fetchImpl?: type
       const sha = hex(await crypto.subtle.digest("SHA-256", crudo));
       const t = await textoDePdf(new Uint8Array(crudo));
       const tesis = leerTesis(t.parrafos), indice = clavesDelIndice(t.parrafos);
-      const s: D1PreparedStatement[] = [db.prepare("DELETE FROM tfja_fts WHERE clave IN (SELECT clave FROM tfja_tesis WHERE revista = ?)").bind(n.url), db.prepare("DELETE FROM tfja_tesis WHERE revista = ?").bind(n.url)];
+      // Borrar del buscador recorre el buscador entero (ver `hay` en lib/db.ts): solo si este número ya tenía tesis guardadas.
+      const yaLeido = await hay(db, "SELECT 1 FROM tfja_tesis WHERE revista = ? LIMIT 1", [n.url]);
+      const s: D1PreparedStatement[] = [...(yaLeido ? [db.prepare("DELETE FROM tfja_fts WHERE clave IN (SELECT clave FROM tfja_tesis WHERE revista = ?)").bind(n.url)] : []), db.prepare("DELETE FROM tfja_tesis WHERE revista = ?").bind(n.url)];
       for (const x of tesis) {
         s.push(db.prepare("INSERT OR IGNORE INTO tfja_tesis (clave, tipo, epoca, organo, materia, rubro, texto, datos, sentencia, revista, anio, mes, orden) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)").bind(x.clave, x.tipo, x.epoca, x.organo, x.materia, x.rubro, x.texto.slice(0, 200_000), x.datos.slice(0, 200_000), x.sentencia?.slice(0, 600_000) ?? null, n.url, n.anio, n.mes, x.orden));
         s.push(db.prepare("INSERT INTO tfja_fts (texto, clave) SELECT ?, ? WHERE EXISTS (SELECT 1 FROM tfja_tesis WHERE clave = ? AND revista = ?)").bind(`${x.clave}\n${x.materia ?? ""}\n${x.rubro}\n${x.texto}`.slice(0, 200_000), x.clave, x.clave, n.url));

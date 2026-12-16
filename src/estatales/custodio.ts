@@ -2,7 +2,7 @@
 // leyes pendientes: se baja su Word (o su PDF si no hay Word), se guarda tal cual en R2 con su huella y se divide en artículos
 // con el mismo divisor de las leyes federales (src/leyes/articulos.ts).
 import type { Env } from "../index";
-import { fila, filas } from "../lib/db";
+import { fila, filas, hay } from "../lib/db";
 import { textoDeWord } from "../leyes/word";
 import { textoDeDocx } from "../leyes/docx";
 import { dividirEnArticulos } from "../leyes/articulos";
@@ -84,7 +84,7 @@ export async function leerLey(env: Env, l: Pendiente, f: typeof fetch, signal: A
   // overloaded» y durante esos segundos toda lectura de la API dio 500. Una ley que se lee por primera vez no tiene nada que
   // borrar (sus artículos y su parte del buscador se escriben juntos, en este mismo lote); el recorrido queda para cuando
   // cambia una ley ya guardada, que es raro.
-  const yaGuardada = (await db.prepare("SELECT 1 AS hay FROM est_articulos WHERE estado = ? AND clave = ? LIMIT 1").bind(l.estado, l.clave).first()) !== null;
+  const yaGuardada = await hay(db, "SELECT 1 FROM est_articulos WHERE estado = ? AND clave = ? LIMIT 1", [l.estado, l.clave]);
   const s: D1PreparedStatement[] = [db.prepare("DELETE FROM est_articulos WHERE estado = ? AND clave = ?").bind(l.estado, l.clave)];
   if (yaGuardada) s.push(db.prepare("DELETE FROM est_fts WHERE estado = ? AND clave = ?").bind(l.estado, l.clave));
   const enLotes = <T,>(xs: T[], tam: (x: T) => number, sentencia: (json: string) => D1PreparedStatement) => {

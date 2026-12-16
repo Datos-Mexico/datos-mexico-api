@@ -7,7 +7,7 @@
 // Con el texto: de la resolución, sus reglas (rmf_reglas); de una modificación, lo que hizo a cada regla y el texto que publicó
 // (rmf_cambios). Los anexos se guardan y se leen, sin dividir (por ahora).
 import type { Env } from "../index";
-import { fila, filas } from "../lib/db";
+import { fila, filas, hay } from "../lib/db";
 import { plano } from "../lib/plano";
 import { pedirDocDeNota, pedirNota, textoDeNota, urlDocDeNota } from "../indicadores/notas";
 import { FIN_DE_CELDA, textoDeWord } from "../leyes/word";
@@ -93,6 +93,9 @@ export async function leerDocumento(env: Env, d: Doc, f: typeof fetch, signal: A
   }
   const s: D1PreparedStatement[] = [];
   let reglas = 0;
+  // Borrar del buscador recorre el buscador entero (ver `hay` en lib/db.ts): solo si esta publicación ya se había leído. Su
+  // texto en el almacén (`texto_r2`) se anota en el mismo lote que su parte del buscador.
+  const yaLeida = await hay(db, "SELECT 1 FROM rmf_documentos WHERE nota = ? AND texto_r2 IS NOT NULL", [d.nota]);
   if (fuente) {
     const textoR2 = `rmf/texto/${d.nota}.json`;
     await env.DATOS.put(textoR2, JSON.stringify({ nota: d.nota, titulo: d.titulo, fecha: d.fecha, fuente, archivos, parrafos }), { httpMetadata: { contentType: "application/json" } });
@@ -101,7 +104,7 @@ export async function leerDocumento(env: Env, d: Doc, f: typeof fetch, signal: A
       reglas = rs.length;
       if (!rs.length) throw new Error("la resolución no trae ninguna regla que se reconozca");
       s.push(db.prepare("DELETE FROM rmf_reglas WHERE ejercicio = ? AND origen = 'resolucion'").bind(d.ejercicio));
-      s.push(db.prepare("DELETE FROM rmf_fts WHERE ejercicio = ? AND nota = ?").bind(d.ejercicio, d.nota));
+      if (yaLeida) s.push(db.prepare("DELETE FROM rmf_fts WHERE ejercicio = ? AND nota = ?").bind(d.ejercicio, d.nota));
       const filasR = rs.map((r, i) => [r.regla, i + 1, r.numero, r.titulo, JSON.stringify(r.ubicacion), r.texto] as const);
       enLotes(s, filasR, (x) => x[5].length + (x[3]?.length ?? 0), (json) => db.prepare("INSERT OR REPLACE INTO rmf_reglas (ejercicio, regla, orden, numero, titulo, ubicacion, texto, origen, nota) SELECT ?, json_extract(value, '$[0]'), json_extract(value, '$[1]'), json_extract(value, '$[2]'), json_extract(value, '$[3]'), json_extract(value, '$[4]'), json_extract(value, '$[5]'), 'resolucion', ? FROM json_each(?)").bind(d.ejercicio, d.nota, json));
       enLotes(s, rs.map((r) => [r.regla, `${r.titulo ?? ""}\n${r.texto}`] as const), (x) => x[1].length, (json) => db.prepare("INSERT INTO rmf_fts (texto, ejercicio, regla, nota) SELECT json_extract(value, '$[1]'), ?, json_extract(value, '$[0]'), ? FROM json_each(?)").bind(d.ejercicio, d.nota, json));
@@ -117,7 +120,7 @@ export async function leerDocumento(env: Env, d: Doc, f: typeof fetch, signal: A
       ];
       reglas = acciones.length;
       s.push(db.prepare("DELETE FROM rmf_cambios WHERE ejercicio = ? AND nota = ?").bind(d.ejercicio, d.nota));
-      s.push(db.prepare("DELETE FROM rmf_fts WHERE ejercicio = ? AND nota = ?").bind(d.ejercicio, d.nota));
+      if (yaLeida) s.push(db.prepare("DELETE FROM rmf_fts WHERE ejercicio = ? AND nota = ?").bind(d.ejercicio, d.nota));
       for (const [regla, accion, x] of acciones) {
         const completo = x ? (esCompleto(x.texto) ? 1 : 0) : 0;
         s.push(db.prepare("INSERT OR REPLACE INTO rmf_cambios (ejercicio, regla, nota, fecha, accion, titulo, texto, completo) VALUES (?, ?, ?, ?, ?, ?, ?, ?)").bind(d.ejercicio, regla, d.nota, d.fecha, accion, x?.titulo ?? null, x?.texto.slice(0, 800_000) ?? null, completo));
@@ -155,7 +158,9 @@ export async function armarCriteriosPendientes(env: Env): Promise<string | null>
       publicaciones.push({ nota: d.nota, fecha: d.fecha, ejercicio, parrafos: j.parrafos ?? [] });
     }
     const { criterios, cambios } = armarCriterios(publicaciones);
-    const s: D1PreparedStatement[] = ["rmf_criterios", "rmf_criterios_cambios", "rmf_criterios_fts"].map((t) => db.prepare(`DELETE FROM ${t} WHERE ejercicio = ?`).bind(ejercicio));
+    // El buscador de criterios solo se recorre para borrar si el año ya tenía criterios armados (ver `hay` en lib/db.ts).
+    const yaArmado = await hay(db, "SELECT 1 FROM rmf_criterios WHERE ejercicio = ? LIMIT 1", [ejercicio]);
+    const s: D1PreparedStatement[] = ["rmf_criterios", "rmf_criterios_cambios", ...(yaArmado ? ["rmf_criterios_fts"] : [])].map((t) => db.prepare(`DELETE FROM ${t} WHERE ejercicio = ?`).bind(ejercicio));
     const filasC = criterios.map((c) => [c.clave, c.estado, c.anexo, c.orden, c.numero, JSON.stringify(c.leyes), c.tipo, c.titulo, c.texto.slice(0, 200_000), c.origen, c.nota, c.fecha] as const);
     enLotes(s, filasC, (x) => x[8].length + x[7].length + (x[9]?.length ?? 0), (json) => db.prepare("INSERT OR REPLACE INTO rmf_criterios (ejercicio, clave, estado, anexo, orden, numero, leyes, tipo, titulo, texto, origen, nota, fecha) SELECT ?, json_extract(value, '$[0]'), json_extract(value, '$[1]'), json_extract(value, '$[2]'), json_extract(value, '$[3]'), json_extract(value, '$[4]'), json_extract(value, '$[5]'), json_extract(value, '$[6]'), json_extract(value, '$[7]'), json_extract(value, '$[8]'), json_extract(value, '$[9]'), json_extract(value, '$[10]'), json_extract(value, '$[11]') FROM json_each(?)").bind(ejercicio, json));
     enLotes(s, criterios.map((c) => [c.clave, c.estado, `${c.clave}\n${c.titulo}\n${c.texto}`.slice(0, 200_000)] as const), (x) => x[2].length, (json) => db.prepare("INSERT INTO rmf_criterios_fts (texto, ejercicio, clave, estado) SELECT json_extract(value, '$[2]'), ?, json_extract(value, '$[0]'), json_extract(value, '$[1]') FROM json_each(?)").bind(ejercicio, json));
