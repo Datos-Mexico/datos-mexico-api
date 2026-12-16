@@ -21,17 +21,16 @@ const esEncabezadoDof = (l: string) => /DIARIO OFICIAL/.test(l) && /\b(lunes|mar
 /** El texto de un PDF en párrafos. pdf.js da cada trozo de texto con su posición; se arman los renglones (misma altura) y se
  *  juntan en párrafos: dentro de un párrafo los renglones van a la distancia de su letra (unos 11 puntos con letra de 9) y
  *  entre párrafos, títulos y encabezados hay más espacio. Entre páginas, un párrafo sigue si su último renglón no cerraba en
- *  punto, dos puntos o punto y coma. Sin el encabezado del DOF de cada página. */
+ *  punto, dos puntos o punto y coma. Sin el encabezado del DOF de cada página, sin los encabezados y pies que se repiten en
+ *  muchas páginas (el nombre de la ley y del instituto en los PDF de los congresos) y sin los números de página. */
 export async function textoDePdf(bytes: Uint8Array, o: { hastaTransitorios?: boolean } = {}): Promise<{ paginas: number; parrafos: string[]; leidas: number }> {
   // pdf.js se queda con el búfer que recibe (lo transfiere): se le da una copia, para que quien llama conserve el suyo.
   const pdf = await getDocumentProxy(bytes.slice());
-  const out: string[] = [];
-  let abierto = false, leidas = 0, vistaRegla = false, fin = false;
-  for (let n = 1; n <= pdf.numPages; n++) {
-    // Con `hastaTransitorios`, se deja de leer en la página donde terminan las reglas (las resoluciones de algunos años traen sus
-    // anexos en el mismo PDF, de cientos de páginas más).
-    if (o.hastaTransitorios && fin) break;
-    leidas = n;
+  const paginas: Renglon[][] = [];
+  let vistaRegla = false, fin = false;
+  // Primera pasada: los renglones de cada página. Con `hastaTransitorios`, se deja de leer en la página donde terminan las reglas
+  // (las resoluciones de algunos años traen sus anexos en el mismo PDF, de cientos de páginas más).
+  for (let n = 1; n <= pdf.numPages && !(o.hastaTransitorios && fin); n++) {
     const pagina = await pdf.getPage(n);
     const contenido = await pagina.getTextContent();
     const renglones: Renglon[] = [];
@@ -45,29 +44,39 @@ export async function textoDePdf(bytes: Uint8Array, o: { hastaTransitorios?: boo
       } else renglones.push({ y, fin: x + it.width, t: it.str, tam });
     }
     pagina.cleanup();
+    for (const r of renglones) { r.t = r.t.replace(/\s+/g, " ").trim(); if (!vistaRegla && INICIO_DE_REGLA.test(r.t)) vistaRegla = true; else if (vistaRegla && /^(?:Transitorios?|TRANSITORIOS?)$/.test(r.t)) fin = true; }
+    paginas.push(renglones.filter((r) => r.t));
+  }
+  // Lo que se repite arriba o abajo de muchas páginas (con los números cambiados por #) es encabezado o pie.
+  const forma = (t: string) => t.replace(/\d+/g, "#").toLowerCase();
+  const veces = new Map<string, number>();
+  for (const rs of paginas) for (const f of new Set([...rs.slice(0, 2), ...rs.slice(-2)].map((r) => forma(r.t)))) veces.set(f, (veces.get(f) ?? 0) + 1);
+  // Solo cuenta lo que está en la mitad de las páginas o más y no parece texto: no cierra en punto ni empieza un artículo o regla.
+  const minimo = Math.max(3, Math.ceil(paginas.length * 0.5));
+  const repetido = new Set([...veces.entries()].filter(([f, v]) => v >= minimo && !/[.;:]$/.test(f) && !/^art[íi]culo\s/.test(f) && !INICIO_DE_REGLA.test(f.replace(/#/g, "1"))).map(([f]) => f));
+  const out: string[] = [];
+  let abierto = false;
+  for (const renglones of paginas) {
+    const orilla = new Set([...renglones.slice(0, 2), ...renglones.slice(-2)]);
+    const rs = renglones.filter((r) => !(orilla.has(r) && (repetido.has(forma(r.t)) || /^(?:p[áa]gina\s+)?\d{1,4}(?:\s*(?:de|\/)\s*\d{1,4})?$/i.test(r.t))));
     let previo: Renglon | null = null;
     const hueco = (a: Renglon, b: Renglon) => a.y - b.y > a.tam * 1.42 || a.y < b.y;
-    for (let k = 0; k < renglones.length; k++) {
-      const r = renglones[k];
-      const t = r.t.replace(/\s+/g, " ").trim();
-      if (!t || (!previo && esEncabezadoDof(t))) continue;
+    for (let k = 0; k < rs.length; k++) {
+      const r = rs[k], t = r.t;
+      if (!previo && esEncabezadoDof(t)) continue;
       // Al empezar la página, el párrafo de la anterior sigue salvo que haya cerrado (punto, fundamento) o que este renglón sea
       // el título de una regla (lo que sigue, separado, empieza con su número).
-      const sig = renglones[k + 1];
-      const esTitulo = !previo && !!sig && hueco(r, sig) && INICIO_DE_REGLA.test(sig.t.trim());
+      const sig = rs[k + 1];
+      const esTitulo = !previo && !!sig && hueco(r, sig) && INICIO_DE_REGLA.test(sig.t);
       const nuevo = previo ? hueco(previo, r) : !abierto || esTitulo;
-      if (nuevo || !out.length) {
-        out.push(t);
-        if (!vistaRegla && INICIO_DE_REGLA.test(t)) vistaRegla = true;
-        else if (vistaRegla && /^(?:Transitorios?|TRANSITORIOS?)$/.test(t)) fin = true; // el «Transitorios» del índice va antes de la primera regla
-      } else out[out.length - 1] += ` ${t}`;
+      if (nuevo || !out.length) out.push(t); else out[out.length - 1] += ` ${t}`;
       previo = r;
     }
     abierto = !!out.length && !/[.:;]$/.test(out[out.length - 1]) && !esFundamento(out[out.length - 1]);
   }
-  const paginas = pdf.numPages;
+  const total = pdf.numPages;
   await (pdf as unknown as { cleanup?: () => Promise<void> }).cleanup?.();
-  return { paginas, parrafos: out, leidas };
+  return { paginas: total, parrafos: out, leidas: paginas.length };
 }
 
 /** El párrafo de fundamento con que cierra cada regla: «CFF 28, 30, RMF 2.8.1.4.», «LISR 27, RLISR 3, Decreto 30/09/2026». */
