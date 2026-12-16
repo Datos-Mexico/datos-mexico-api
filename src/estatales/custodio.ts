@@ -9,7 +9,7 @@ import { dividirEnArticulos } from "../leyes/articulos";
 import { textoDePdf } from "../rmf/textos";
 import { ESTADOS, claveDeLey, estadoPorClave, type FilaDeLista } from "./estados";
 
-const LISTA_CADA_MS = 6 * 3_600_000, REINTENTO_LISTA_MS = 3_600_000, REVISAR_CADA_MS = 30 * 86_400_000, POR_TURNO = 8, LEER_HASTA_MS = 45_000, TURNO_MS = 200_000, PRESTAMO_MS = 300_000, INTENTOS = 6;
+const LISTA_CADA_MS = 6 * 3_600_000, REINTENTO_LISTA_MS = 3_600_000, REVISAR_CADA_MS = 30 * 86_400_000, POR_TURNO = 16, A_LA_VEZ = 4, LEER_HASTA_MS = 45_000, TURNO_MS = 200_000, PRESTAMO_MS = 300_000, INTENTOS = 6;
 const MAXIMO = 80 * 1024 * 1024, MAXIMO_TEXTO = 800_000, LOTE_JSON = 900_000;
 const CABECERAS = { "user-agent": "observatorio datosmexico.org (leyes estatales vigentes)" };
 const hex = (b: ArrayBuffer) => Array.from(new Uint8Array(b), (x) => x.toString(16).padStart(2, "0")).join("");
@@ -94,7 +94,7 @@ export async function leerLey(env: Env, l: Pendiente, f: typeof fetch, signal: A
 }
 
 /** Un turno. Nunca lanza. */
-export async function custodiarEstatales(env: Env, ahora: Date, o: { fetchImpl?: typeof fetch; porTurno?: number } = {}): Promise<string> {
+export async function custodiarEstatales(env: Env, ahora: Date, o: { fetchImpl?: typeof fetch; porTurno?: number; aLaVez?: number } = {}): Promise<string> {
   const db = env.DB_PLATAFORMA, T = ahora.toISOString();
   try {
     await db.prepare("INSERT OR IGNORE INTO est_turno (id, hasta) VALUES (1, NULL)").run();
@@ -119,22 +119,25 @@ export async function custodiarEstatales(env: Env, ahora: Date, o: { fetchImpl?:
     // Por turnos entre estados: primero la ley más reciente de cada estado, en un orden al azar; así ningún estado espera a
     // que otro termine y ningún sitio recibe dos descargas seguidas.
     const pendientes = await filas<Pendiente>(db, "SELECT estado, clave, nombre, url_doc, url_pdf, archivo_sha, intentos FROM (SELECT estado, clave, nombre, url_doc, url_pdf, archivo_sha, intentos, ROW_NUMBER() OVER (PARTITION BY estado ORDER BY cambiada_en DESC, clave) AS n FROM est_leyes WHERE pendiente = 1 AND retirada_en IS NULL AND intentos < ? AND (reintentar_en IS NULL OR reintentar_en <= ?)) ORDER BY n, random() LIMIT ?", [INTENTOS, T, o.porTurno ?? POR_TURNO]);
+    // Hasta 16 leyes de estados distintos por turno, cuatro a la vez (casi todo el tiempo es esperar la descarga), sin empezar
+    // una nueva pasados 45 segundos: el turno de cada minuto no se encima con el siguiente.
     const inicio = Date.now();
-    for (const l of pendientes) {
-      // Hasta ocho leyes de estados distintos por turno, sin empezar una nueva pasados 45 segundos (el turno de cada minuto no se
-      // encima con el siguiente y ningún sitio recibe dos descargas seguidas).
-      if (Date.now() - inicio > LEER_HASTA_MS) break;
-      // Se anota el intento antes de leer: si el turno se corta a la mitad (un archivo que tarda o pesa demasiado), esta ley
-      // espera su turno de reintento y las demás siguen.
-      await db.prepare("UPDATE est_leyes SET intentos = intentos + 1, reintentar_en = ?, error = 'el turno se cortó leyendo esta ley' WHERE estado = ? AND clave = ?").bind(new Date(Date.now() + Math.min(60, 2 ** (l.intentos + 1)) * 60_000).toISOString(), l.estado, l.clave).run();
-      try { hechas.push(await leerLey(env, l, f, signal)); }
-      catch (x) {
-        const msg = String(x instanceof Error ? x.message : x).slice(0, 300);
-        await db.prepare("UPDATE est_leyes SET error = ? WHERE estado = ? AND clave = ?").bind(msg, l.estado, l.clave).run();
-        hechas.push(`${l.estado}/${l.clave}: ${msg}`);
-        if (signal.aborted) break;
+    let siguiente = 0;
+    const lector = async () => {
+      while (siguiente < pendientes.length && Date.now() - inicio <= LEER_HASTA_MS && !signal.aborted) {
+        const l = pendientes[siguiente++];
+        // Se anota el intento antes de leer: si el turno se corta a la mitad (un archivo que tarda o pesa demasiado), esta ley
+        // espera su turno de reintento y las demás siguen.
+        await db.prepare("UPDATE est_leyes SET intentos = intentos + 1, reintentar_en = ?, error = 'el turno se cortó leyendo esta ley' WHERE estado = ? AND clave = ?").bind(new Date(Date.now() + Math.min(60, 2 ** (l.intentos + 1)) * 60_000).toISOString(), l.estado, l.clave).run();
+        try { hechas.push(await leerLey(env, l, f, signal)); }
+        catch (x) {
+          const msg = String(x instanceof Error ? x.message : x).slice(0, 300);
+          await db.prepare("UPDATE est_leyes SET error = ? WHERE estado = ? AND clave = ?").bind(msg, l.estado, l.clave).run();
+          hechas.push(`${l.estado}/${l.clave}: ${msg}`);
+        }
       }
-    }
+    };
+    await Promise.all(Array.from({ length: Math.max(1, o.aLaVez ?? A_LA_VEZ) }, lector));
     return hechas.length ? hechas.join("; ") : "nada";
   } finally {
     await db.prepare("UPDATE est_turno SET hasta = NULL WHERE id = 1").run().catch(() => {});

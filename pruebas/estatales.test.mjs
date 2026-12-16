@@ -92,7 +92,7 @@ describe("las leyes estatales en el observatorio", () => {
       if (url.endsWith(".docx")) return new Response(docxDeMentira(["LEY", "Artículo 1.- Texto de la ley."]));
       return new Response("no", { status: 404 });
     });
-    const turno = () => custodiarEstatales(mundo.env, new Date(mundo.ahora()), { fetchImpl: mundo.interno, porTurno: 2 });
+    const turno = () => custodiarEstatales(mundo.env, new Date(mundo.ahora()), { fetchImpl: mundo.interno, porTurno: 2, aLaVez: 1 });
     assert.match(await turno(), /^lista nl: 7 leyes, 7 nuevas, 0 cambiadas, 0 retiradas; nl\/\w+: docx, 1 artículos; nl\/\w+: docx, \d+ artículos$/);
     for (let k = 0; k < 4; k++) await turno();
     const e = await mundo.api("/api/v1/estados");
