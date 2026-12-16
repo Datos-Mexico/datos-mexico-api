@@ -83,6 +83,15 @@ describe("el lector común de las listas de los congresos", () => {
     assert.deepEqual(constitucion.map((x) => [x.fecha, x.pdf]), [["2025-12-17", `${B}/sites/legislacion.edomex.gob.mx/files/files/pdf/ley/vig/leyvig001.pdf`]]);
   });
 
+  test("Guanajuato: el nombre de su liga (sin «En actualización»), el primer PDF (no el del periódico) y la Constitución más reciente", () => {
+    const S3 = "https://congreso-gto.s3.amazonaws.com/uploads/reforma";
+    const [c, l] = congreso("gto").paginas();
+    const fila = `<tr><td>1</td><td width="400"><a href="/leyes/ley-x">Ley del Servicio Profesional de Carrera Policial del Estado y Municipios de Guanajuato</a><span><strong style="color: orange">En actualización</strong></span></td><td> Reforma </td><td><a href="${S3}/pdf/3512/L_15Nov2023.pdf">x</a></td><td><a href="${S3}/word/3512/L_15Nov2023.doc">x</a></td><td> 15/11/2023 </td><td><a href="${S3}/periodico_pdf/3512/PO_L.pdf">x</a></td><td><a href="/leyes/ley-x">(ver más)</a></td></tr>`;
+    assert.deepEqual(l.leer(`<table>${fila}</table>`, l.url), [{ nombre: "Ley del Servicio Profesional de Carrera Policial del Estado y Municipios de Guanajuato", doc: `${S3}/word/3512/L_15Nov2023.doc`, pdf: `${S3}/pdf/3512/L_15Nov2023.pdf`, fecha: "2023-11-15" }]);
+    const historial = [["145", "06/11/2026", "3744"], ["144", "04/08/2026", "3731"]].map(([n, f, id]) => `<tr><td>${n}</td><td>215</td><td>${f}</td><td>Reformado</td><td>Legislatura LXVI</td><td><a href="${S3}/pdf/${id}/C.pdf">PDF</a> <a href="${S3}/word/${id}/C.doc">Word</a></td></tr>`).join("");
+    assert.deepEqual(c.leer(`<!-- <a href="${S3}/word/3595/viejo.doc">WORD</a> --><table class="table-data-constitucion"><tr><th>No.</th></tr>${historial}</table>`, c.url).map((x) => [x.nombre, x.fecha, x.doc]), [["Constitución Política para el Estado de Guanajuato", "2026-11-06", `${S3}/word/3744/C.doc`]]);
+  });
+
   test("los nombres al derecho: Nayarit y Tamaulipas", () => {
     assert.equal(limpiarNayarit("9. Asentamientos Humanos, Ordenamiento Territorial y Desarrollo Urbano para el Estado de Nayarit (Ley de). Vigente"), "Ley de Asentamientos Humanos, Ordenamiento Territorial y Desarrollo Urbano para el Estado de Nayarit");
     assert.equal(limpiarNayarit("Vigente. Código Penal para el Estado de Nayarit"), "Código Penal para el Estado de Nayarit");
@@ -117,8 +126,8 @@ describe("el lector común de las listas de los congresos", () => {
   test("una página que falla tumba la lista completa (no se lee a medias)", async () => {
     const c = congreso("gro");
     await assert.rejects(listarCongreso(c, async (url) => { if (url.includes("codigos")) throw new Error("congresogro.gob.mx respondió 500"); return "<table></table>"; }), /respondió 500/);
-    assert.equal(ESTADOS.length, 28);
-    assert.equal(new Set(ESTADOS.map((e) => e.clave)).size, 28);
+    assert.equal(ESTADOS.length, 29);
+    assert.equal(new Set(ESTADOS.map((e) => e.clave)).size, 29);
   });
 });
 
