@@ -179,4 +179,20 @@ describe("un congreso con el lector común en el observatorio", () => {
     assert.match(await turno(), /^lista dgo: 25 leyes, 0 nuevas, 1 cambiadas, 0 retiradas/);
     assert.equal((await mundo.api("/api/v1/estados")).estados.find((x) => x.estado === "dgo").lista_error, null);
   });
+
+  test("dos minutos que se enciman leen leyes distintas (cada una se reserva al elegirla)", async () => {
+    mundo = await montar("2026-12-16T00:00:00.000Z");
+    const DGO = "https://congresodurango.gob.mx/trabajo-legislativo/legislacion-estatal/";
+    const fila = (n, arch) => `<tr><td>${n}</td><td>2026-01-01</td><td><a href="/Archivos/legislacion/${arch}.docx">Word</a></td></tr>`;
+    const pagina = `<table>${Array.from({ length: 12 }, (_, i) => fila(`Ley número ${i + 1} del Estado de Durango`, `L${i + 1}`)).join("")}</table>`;
+    mundo.externo("https://congresodurango.gob.mx/", async (url) => url === DGO ? new Response(pagina) : new Response(docxDeMentira(["LEY", "Artículo 1.- Texto."])));
+    const db = mundo.env.DB_PLATAFORMA;
+    for (const e of ESTADOS.filter((x) => x.clave !== "dgo")) await db.prepare("INSERT INTO est_listas (estado, leida_en, leyes, error) VALUES (?, ?, 0, NULL)").bind(e.clave, "2026-12-16T00:00:00.000Z").run();
+    const turno = () => custodiarEstatales(mundo.env, new Date(mundo.ahora()), { fetchImpl: mundo.interno, porTurno: 3, aLaVez: 1 });
+    assert.match(await turno(), /^lista dgo: 12 leyes/);
+    const [a, b] = await Promise.all([turno(), turno()]);
+    const leidas = [a, b].flatMap((r) => r.split("; ").map((x) => x.split(":")[0]));
+    assert.equal(new Set(leidas).size, leidas.length, "ninguna ley se lee dos veces");
+    assert.equal((await db.prepare("SELECT COUNT(*) AS n FROM est_leyes WHERE estado = 'dgo' AND leido_en IS NOT NULL").first()).n, 9);
+  });
 });

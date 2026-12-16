@@ -3915,3 +3915,10 @@ Anexo 3, 75; más la modificación de enero de 2023.
 Las notas de 2021 ligan su PDF con dirección relativa («/2021/SHCP/SHCP_ANEXOSRM_110120.pdf»): ahora se reconocen como de
 dof.gob.mx, con lo que se leen la Resolución de 2021 y sus anexos que estaban «sin texto». Y una nota sin PDF ni texto que el
 SIDOF marca con Word (`existeDoc`) se lee de su Word.
+
+## 2026-12-16 — Leyes estatales: cada minuto las suyas
+
+Con las leyes pesadas (PDF grandes de servidores lentos) un turno retenía el turno único varios minutos y los minutos siguientes
+se saltaban: de 16 por minuto bajó a unas 2. Ahora el turno único es solo para leer listas; las leyes se reservan al elegirlas
+(intento anotado y su reintento en el futuro, en un solo lote), así cada minuto lee las suyas aunque el anterior siga; cada
+descarga tiene a lo más dos minutos, y las que no alcanzaron a empezar se liberan para el minuto siguiente.
