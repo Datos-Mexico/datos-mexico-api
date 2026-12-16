@@ -684,7 +684,50 @@ Windows-1252), por secciones: Constitución, 10 códigos, 179 leyes, 133 leyes d
 cada uno con Word, PDF y fecha de última modificación (dd/mm/aaaa). La Constitución: 125 artículos. Las claves de nombres de
 más de 90 letras llevan una huella del nombre completo (las leyes de ingresos de un municipio solo difieren en el año).
 
-**Lo que falta.** Estado de México: su sitio de legislación no responde desde aquí; por buscar otra fuente oficial.
+**Otros 22 estados con un lector común** (`src/estatales/tablas.ts`, `src/estatales/congresos.ts`): la mayoría de los congresos
+publica sus leyes en una tabla (una fila por ley con sus archivos y fechas) o en bloques (un título y debajo sus archivos). El
+lector toma de cada fila o bloque el nombre, el primer Word y el primer PDF (nunca el historial de reformas; también ligas en
+`javascript:PDF('…')`, `goToUrl('…')` o dentro del visor de Office) y la fecha más reciente (la última reforma va después de la
+publicación; formas `aaaa-mm-dd`, `dd/mm/aaaa`, `04/Septiembre/2018`, `6 de marzo de 2026`, `12 Oct 2026`). Donde la fecha
+de la lista es solo la de publicación no se toma (Baja California Sur, Chihuahua, Guerrero, Nayarit, Querétaro, Zacatecas).
+Revisados el 16 de diciembre de 2026, con su robots.txt:
+
+| Estado | Fuente oficial | Leyes en la lista | Archivo |
+|---|---|---|---|
+| Aguascalientes | H. Congreso, «Leyes» | 179 | Word y PDF |
+| Baja California | H. Congreso, «Leyes vigentes» | 166 | Word y PDF |
+| Baja California Sur | H. Congreso, «Leyes» (la tabla viene dos veces) | 167 | Word |
+| Campeche | Legislación del H. Congreso (`legislacion.`; el sitio principal cierra todo a los robots y no se usa) | 179 | PDF |
+| Chiapas | H. Congreso, «Legislación vigente» | 147 | PDF |
+| Chihuahua | H. Congreso, Biblioteca: Constitución, 8 códigos y 178 leyes en 36 páginas | 187 | Word y PDF |
+| Durango | H. Congreso, «Legislación estatal» | 154 | Word y PDF |
+| Guerrero | H. Congreso: leyes orgánicas, ordinarias y códigos | 157 | PDF |
+| Hidalgo | H. Congreso, acervo de leyes | 156 | Word y PDF |
+| Michoacán | H. Congreso, «Leyes» (3 páginas) | 157 | PDF |
+| Nayarit | H. Congreso, «Legislación estatal» (sin las abrogadas; nombres al derecho: «Archivos… (Ley de)» → «Ley de Archivos…») | 162 | Word y PDF |
+| Oaxaca | H. Congreso, «Legislación estatal» | 223 | PDF |
+| Puebla | Orden Jurídico Poblano (Gobierno del Estado); el sitio del Congreso cierra el paso a los robots | 157 | PDF |
+| Querétaro | Legislatura: Constitución, leyes y códigos | 118 | PDF |
+| Quintana Roo | H. Congreso, su lista en CSV (solo las vigentes) | 283 | PDF |
+| Sonora | H. Congreso, el servicio público de su página (JSON; robots.txt «Disallow:» vacío) | 264 | Word y PDF |
+| Tabasco | H. Congreso, «Leyes» | 194 | PDF |
+| Tamaulipas | H. Congreso: Constitución, leyes, códigos y reglamentos (nombres al derecho: «…, Ley para la» → «Ley para la …») | 298 | Word |
+| Tlaxcala | H. Congreso, «Legislación» | 202 | Word y PDF |
+| Veracruz | H. Congreso: Constitución, leyes y códigos | 237 | PDF |
+| Yucatán | H. Congreso: Constitución, códigos y leyes (solo las vigentes) | 383 | Word y PDF |
+| Zacatecas | H. Congreso: Constitución, códigos y leyes (ISO-8859-1) | 153 | Word y PDF |
+
+Cuidados del lector: si una página de la lista falla, falla toda la lectura (una lista a medias haría parecer retiradas las leyes
+que faltan); si una lista llega con más de la cuarta parte de las leyes guardadas de menos, no se retira ninguna y queda el error a
+la vista; una ley que la lista trae dos veces se queda con su reforma más reciente; cada 30 días se vuelve a bajar cada ley (si el
+archivo es el mismo solo se anota), para ver una reforma aunque el congreso cambie el archivo sin cambiar su liga ni su fecha; y
+las leyes pendientes se leen por turnos entre estados, la más reciente de cada uno primero.
+
+**Lo que falta (7).** San Luis Potosí: su sitio pone una protección contra robots (no se rodea). Colima: su sitio no responde.
+Coahuila: su lista se arma con formularios en una aplicación Java (solo da 5 de 480 sin ellos). Guanajuato: sus archivos están en
+una carpeta que su robots.txt cierra. Morelos: su lista paginada cambia de orden entre páginas. Sinaloa: su lista llega solo por
+un servicio POST. Estado de México: su sitio de legislación no responde desde aquí. En Baja California, la Constitución y los
+códigos solo aparecen tras elegir otra opción de un formulario: por ahora están sus 166 leyes.
 
 Rutas: `/api/v1/estados`, `/api/v1/estados/{estado}`, `/api/v1/estados/{estado}/leyes/{clave}`, `…/archivo`,
 `…/articulos/{articulo}` y `/api/v1/estados/buscar`.
