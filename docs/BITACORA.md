@@ -3932,3 +3932,10 @@ en la base aparte del boletín (`datosmexico-newsletter`, enlace `DB_CORREOS`; `
 como SHA-256; envío por el correo de Cloudflare (enlace `CORREO`) desde avisos@datosmexico.org. A lo más 3 correos de
 confirmación al día por correo y ley; alta limitada a 5 por minuto por dirección IP; la respuesta del alta es la misma esté o no
 suscrito el correo. Rutas: POST `/api/v1/avisos/correo`, `/confirmar`, `/baja`.
+
+## 2026-12-16 — Las tesis del TFJA
+
+Con el sí de David («Sobre la jurisprudencia, OK»): solo las tesis de la Revista del TFJA (jurisprudencias, precedentes y
+criterios aislados), ligando al PDF oficial y sin guardarlo ni servirlo. Una lista por época al día y un número por minuto;
+cada número cotejado con su índice. Detalle en `docs/FUENTES-EN-VIVO.md`. Para publicar: `src/tfja/schema.sql` en remoto y
+después el Worker.

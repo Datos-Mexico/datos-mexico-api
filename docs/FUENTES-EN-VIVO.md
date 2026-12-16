@@ -671,6 +671,25 @@ sus jurisprudencias en el DOF.
 Rutas: `/api/v1/sentencias` (`q`, `tipo`, `ley`, `invalida`, `desde`, `hasta`), `/api/v1/sentencias/{nota}` y
 `/api/v1/sentencias/{nota}/texto`.
 
+## Las tesis del Tribunal Federal de Justicia Administrativa
+
+`src/tfja/`. De la Revista mensual del TFJA (tfja.gob.mx, páginas de la IX y la VIII época; robots.txt no las cierra), solo
+las tesis: jurisprudencias («JURISPRUDENCIA NÚM. IX-J-2aS-84», con su materia después de la clave), precedentes de la Sala
+Superior («IX-P-SS-486») y criterios aislados de las salas regionales y especializadas («IX-CASR-11ME-3», «VIII-CASE-3CE-44»),
+con su materia y su sala antes de la clave. De cada una: órgano, materia, rubro (lo que va antes del primer «.-»), texto y datos
+(la aprobación, el juicio, la votación y sus precedentes, tal cual). Una clave sola también aparece en las listas de
+precedentes: solo es tesis si la sigue un rubro en mayúsculas. Se quitan las cabezas y pies de página («Revista Núm. 46,
+Noviembre 2025 33», «32Tribunal Federal…», «PLENO Precedente»), se unen los párrafos que la página partió y los guiones de fin
+de renglón; se deja de leer en los acuerdos, las tesis del Poder Judicial Federal o los índices. Cada número se coteja con su
+propio índice (Sexta Parte): noviembre de 2025, 27 de 27; marzo de 2022, 73 de 73; diciembre de 2018, 50 de 50.
+
+**Lo que no se hace.** La Revista lleva el aviso «Se prohíbe la reproducción parcial o total»: las tesis son texto judicial
+(LFDA art. 14, fr. VIII) y se publican; la Revista y su PDF, no (de cada número solo su huella SHA-256 y la liga oficial).
+Decisión de David, 16 de diciembre de 2026.
+
+Rutas: `/api/v1/tfja`, `/api/v1/tfja/tesis` (filtros `tipo`, `epoca`, `organo`, `materia`, `q`), `/api/v1/tfja/tesis/{clave}`
+y `/api/v1/tfja/revistas`.
+
 ## Las leyes de los estados
 
 `src/estatales/`, `src/leyes/docx.ts`. De cada congreso estatal, su lista de leyes vigentes, el archivo de cada ley tal como lo
