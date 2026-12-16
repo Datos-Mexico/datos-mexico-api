@@ -111,5 +111,12 @@ describe("un congreso con el lector común en el observatorio", () => {
     await db.prepare("UPDATE est_listas SET leida_en = '2026-12-15T00:00:00Z' WHERE estado = 'dgo'").run();
     assert.match(await turno(), /^lista dgo: la lista de Durango trae 10 leyes y faltan 15 de las 25 guardadas/);
     assert.equal((await db.prepare("SELECT COUNT(*) AS n FROM est_leyes WHERE estado = 'dgo' AND retirada_en IS NOT NULL").first()).n, 0);
+    const e = (await mundo.api("/api/v1/estados")).estados.find((x) => x.estado === "dgo");
+    assert.match(e.lista_error, /faltan 15 de las 25/);
+    // Una hora después se reintenta (no seis): la página ya llega completa y el error se borra.
+    pagina = `<table>${fila("Constitución Política del Estado Libre y Soberano de Durango", "2026-06-07", "CONSTITUCION")}${leyes.join("")}</table>`;
+    await db.prepare("UPDATE est_listas SET leida_en = ? WHERE estado = 'dgo'").bind(new Date(new Date(mundo.ahora()).getTime() - 3_600_001).toISOString()).run();
+    assert.match(await turno(), /^lista dgo: 25 leyes, 0 nuevas, 1 cambiadas, 0 retiradas/);
+    assert.equal((await mundo.api("/api/v1/estados")).estados.find((x) => x.estado === "dgo").lista_error, null);
   });
 });
