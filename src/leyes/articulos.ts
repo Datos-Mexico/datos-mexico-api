@@ -23,9 +23,12 @@ const SUFIJO = "[Bb]is|BIS|[Tt]er|TER|[Qq]u[áa]ter|QU[ÁA]TER|[Qq]uintus|QUINTU
  *  un renglón como «Artículo 39.BIS I N S T I T U T O…» hacía probar millones de combinaciones. Leyes estatales: «ART. 12.-»
  *  (Chiapas), «ARTICULO 1 al 72. Derogados.» (Chihuahua) y «Artículo 1» solo en su renglón, con el texto en el siguiente
  *  (Puebla). */
-const ARTICULO = new RegExp(`^(?:Art[íi]culo|ART[ÍI]CULO|Art\\.|ART\\.)\\s*((?:\\d{1,3}(?:,\\d{3})+|\\d+)(?:\\s*[oºª°])?(?:\\s+(?:al|AL|Al)\\s+\\d+(?:\\s*[oºª°])?)?(?:\\s*[-–]\\s*\\d+(?=\\s*(?:\\.|[-–]|:|[Bb]is|BIS)))?(?:\\s*\\.)?(?:(?:\\s*[-–]\\s*|\\s+)?(?:${SUFIJO})(?:(?:\\s*[-–]\\s*|\\s+)?\\d+)?(?![A-Za-zÁÉÍÓÚÑáéíóúñ])\\.?){0,3})(?:\\s*(?:\\.\\s*[-–]|[-–]|\\.|:)\\s*(.*)|\\s*)$`);
+const ARTICULO = new RegExp(`^(?:Art[íi]culo|ART[ÍI]CULO|Art\\.|ART\\.)\\s*\\*?\\s*((?:\\d{1,3}(?:,\\d{3})+|\\d+)(?:\\s*[oºª°])?(?:\\s+(?:al|AL|Al)\\s+\\d+(?:\\s*[oºª°])?)?(?:\\s*[-–]\\s*\\d+(?=\\s*(?:\\.|[-–]|:|[Bb]is|BIS)))?(?:\\s*\\.)?(?:(?:\\s*[-–]\\s*|\\s+)?(?:${SUFIJO})(?:(?:\\s*[-–]\\s*|\\s+)?\\d+)?(?![A-Za-zÁÉÍÓÚÑáéíóúñ])\\.?){0,3})(?:(?:\\s*(?:\\.\\s*[-–]|[-–]|\\.|:)|(?<=[ºª°](?:\\s+(?:Bis|BIS|Ter|TER)(?:\\s+[A-Z])?)?)(?=\\s+[A-ZÁÉÍÓÚÑ¿"“(]))\\s*(.*)|\\s*)$`);
+/** La Constitución de Baja California Sur numera sin la palabra «Artículo»: «1o.- El Estado…», «22 Bis.- …». Solo si la ley no
+ *  tiene ningún «Artículo 1» y sí una serie 1, 2, 3… de al menos diez así. */
+const NUMERAL = /^(\d{1,4}(?:\s*[oºª°])?(?:\s+(?:Bis|BIS|Ter|TER|Qu[áa]ter|QU[ÁA]TER))?)\s*\.\s*[-–]\s*(.*)$/;
 /** Un encabezado de artículo con «.-» después de un punto o un paréntesis, a media línea. */
-const PEGADO = /(?<=[.)])[ \t]+(?=(?:ART\.|ART[ÍI]CULO|Art[íi]culo)\s*\d+[^\s]{0,4}(?:\s+(?:BIS|TER|Bis|Ter))?\s*\.\s*[-–])/;
+const PEGADO = /(?<=[.)])[ \t]+(?=(?:ART\.|ART[ÍI]CULO|Art[íi]culo)\s*\*?\s*\d+[^\s]{0,4}(?:\s+(?:BIS|TER|Bis|Ter))?\s*\.\s*[-–])|(?<=\))[ \t]+(?=(?:ART\.|ART[ÍI]CULO|Art[íi]culo)\s*\*?\s*\d+[oºª°]?\.?\s+[A-ZÁÉÍÓÚÑ])/;
 /** Las notas de la Cámara: «Artículo reformado DOF …», «Párrafo adicionado DOF …», «Reforma DOF 31-12-1974: …». */
 /** Las leyes viejas que numeran con palabras: «ARTICULO NOVENO.- …». Solo si la ley no tiene ningún artículo con número. */
 const ORDINAL = /^(?:ART[ÍI]CULOS?|Art[íi]culos?)\s+((?:(?:D[ÉE]CIMO|VIG[ÉE]SIMO|TRIG[ÉE]SIMO|CUADRAG[ÉE]SIMO)\s*)?(?:PRIMERO|SEGUNDO|TERCERO|CUARTO|QUINTO|SEXTO|S[ÉE]PTIMO|OCTAVO|NOVENO|D[ÉE]CIMO|UND[ÉE]CIMO|DUOD[ÉE]CIMO|VIG[ÉE]SIMO|TRIG[ÉE]SIMO|[ÚU]NICO)(?:\s+(?:A|Y)\s+[A-ZÉÚ ]+?)?)\s*(?:\.\s*[-–]|[-–]|\.|:)\s*(.*)$/i;
@@ -71,10 +74,15 @@ export function dividirEnArticulos(texto: string): TextoLey {
   const celda = crudos.map((p) => p.endsWith(FIN_DE_CELDA));
   const parrafos = crudos.map((p) => p.split(FIN_DE_CELDA).join("").trim());
   // Con números («Artículo 1o.»), o con palabras si la ley no tiene ni uno con número.
-  const conNumero = parrafos.some((p, i) => !celda[i] && /^1(?!\d)/.test(ARTICULO.exec(p)?.[1] ?? ""));
+  const conArticulo = parrafos.some((p, i) => !celda[i] && /^1(?!\d)/.test(ARTICULO.exec(p)?.[1] ?? ""));
+  // Sin la palabra «Artículo» en su cuerpo, aunque la traigan los transitorios de sus decretos (Baja California Sur).
+  const serieNumeral = serieMasLarga(parrafos.map((p, i) => (celda[i] ? null : NUMERAL.exec(p)?.[1] ?? null)));
+  const numeral = serieNumeral >= 10 && (!conArticulo || serieNumeral > 2 * serieMasLarga(parrafos.map((p, i) => (celda[i] ? null : ARTICULO.exec(p)?.[1] ?? null))));
+  const conNumero = conArticulo || numeral;
+  const CABEZA = numeral ? NUMERAL : conArticulo ? ARTICULO : ORDINAL;
   const encabezadoDe = (p: string, i: number): RegExpExecArray | null => {
     if (celda[i]) return null;
-    const m = conNumero ? ARTICULO.exec(p) : ORDINAL.exec(p);
+    const m = CABEZA.exec(p);
     // «Artículo 2o., fracción I» cita un artículo, no lo empieza.
     return m && !/^[,;)]/.test(m[2]) ? m : null;
   };
@@ -126,6 +134,12 @@ export function dividirEnArticulos(texto: string): TextoLey {
         continue;
       }
       if (modo === "cuerpo" && TRANSITORIOS.test(p)) { entre = []; cerrarArticulo(); modo = "transitorios"; bloque = { tipo: "transitorios", titulo: p, fecha: null, texto: "", partes: [] }; continue; }
+      // Una nota al pie pegada al número en el PDF («Artículo 3532»: el 35 y su nota 32): si el número salta muy lejos y un
+      // principio suyo es el que sigue, se toma ese.
+      if (art && actual && conNumero && /^\d+$/.test(art[1]) && base(art[1]) > base(actual.numero) + 50) {
+        const prev = base(actual.numero);
+        for (let k = art[1].length - 1; k >= 1; k--) { const c = Number(art[1].slice(0, k)); if (c >= prev && c <= prev + 3) { art[1] = art[1].slice(0, k); break; } }
+      }
       // Un artículo que va hacia atrás (el 54 después del 1777) es una cita: la Cámara copia en sus notas el texto de otra ley.
       // Sigue a la nota que lo cita, o al artículo en curso.
       if (art && actual && conNumero && base(art[1]) < base(actual.numero) - 1) {
@@ -138,7 +152,7 @@ export function dividirEnArticulos(texto: string): TextoLey {
         let clave = claveDeArticulo(numero);
         const n = (claves.get(clave) ?? 0) + 1; claves.set(clave, n);
         if (n > 1) clave = `${clave}-${n}`; // el mismo número otra vez (otro libro, otra parte): no se pisa
-        actual = { orden: articulos.length + 1, clave, numero, etiqueta: `${p.startsWith("ART") ? "Artículo" : p.slice(0, p.indexOf(" ")).replace(/^Art\.$/, "Artículo")} ${numero}`, ubicacion: ubicacion.filter(Boolean), texto: "", notas: [], eventos: [], partes: art[2] ? [art[2]] : [] };
+        actual = { orden: articulos.length + 1, clave, numero, etiqueta: `${numeral || p.startsWith("ART") ? "Artículo" : p.slice(0, p.indexOf(" ")).replace(/^Art\.$/, "Artículo")} ${numero}`, ubicacion: ubicacion.filter(Boolean), texto: "", notas: [], eventos: [], partes: art[2] ? [art[2]] : [] };
         continue;
       }
       if (NOTA.test(p) && p.length < 600) { if (actual) { actual.notas.push(p); actual.eventos.push(...leerNota(p)); ultimoFueNota = true; } continue; }
@@ -175,3 +189,19 @@ function ponerUbicacion(ubicacion: string[], tipo: string, p: string, siguiente:
   ubicacion[nivel] = esNombre(siguiente) ? `${p} ${siguiente}` : p;
 }
 const esNombre = (p: string | undefined) => !!p && p.length < 200 && !ARTICULO.test(p) && !NOTA.test(p) && !ESTRUCTURA.test(p) && !TRANSITORIOS.test(p) && !/[.;:]$/.test(p);
+
+/** La serie 1, 2, 3… más larga entre los números de encabezado (`null` donde no hay), con huecos cortos. */
+function serieMasLarga(numeros: (string | null)[]): number {
+  let mejor = 0;
+  for (let i = 0; i < numeros.length; i++) {
+    if (!numeros[i] || !/^1(?!\d)/.test(numeros[i]!)) continue;
+    let serie = 1, ultimo = 1;
+    for (let k = i + 1; k < numeros.length && serie < 200; k++) {
+      if (!numeros[k]) continue;
+      const b = parseInt(numeros[k]!, 10);
+      if (b >= ultimo && b <= ultimo + 5) { serie++; ultimo = b; } else break;
+    }
+    mejor = Math.max(mejor, serie);
+  }
+  return mejor;
+}
