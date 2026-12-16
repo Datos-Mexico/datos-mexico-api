@@ -637,6 +637,18 @@ y la Sexta de 2025: cada regla listada trae su texto y no sobra ninguno. El obse
 muestra el texto de la resolución y debajo cada modificación como la publicó el DOF. Una regla adicionada con texto completo
 entra a la lista del año.
 
+**Los criterios del SAT** (`src/rmf/criterios.ts`, `src/rmf/schema_criterios.sql`). El Anexo 7 (criterios normativos,
+«1/CFF/N») y el Anexo 3 (criterios no vinculativos sobre prácticas fiscales indebidas, «1/CFF/PI»; derogados «/NV») se leen
+del texto que el custodio ya guardó de cada publicación. En enero sale la compilación completa (contenido y cuerpo: el cuerpo
+empieza en el segundo «A. Vigentes»; los derogados, en «B. Derogados»); después, cada «Modificación al Anexo 7» publica solo los
+criterios que adiciona, cambia o deroga, con «…» en lo demás. Cada año se arma con sus publicaciones en orden y se vuelve a armar
+si cambian. Un número derogado se vuelve a usar («7/CFF/N» vigente y otro derogado): la llave es clave y estado. El PDF a veces
+pega un criterio al origen del anterior («IV/95 Boletín de Normatividad 1 22/IVA/N …»): va aparte, salvo que lo cite el texto
+(«el criterio normativo 7/CFF/N …»). 2026, contra el contenido de cada anexo: Anexo 7, 151 vigentes y 23 derogados (174 de 174);
+Anexo 3, 74 y 7 (81 de 81); con las modificaciones de octubre y noviembre, 60/ISR/N y 29/CFF/N adicionados y 59/ISR/IVA/N
+modificado. Rutas: `/api/v1/rmf/{anio}/criterios` (filtros `anexo`, `ley`, `estado`, `q`) y `/api/v1/rmf/{anio}/criterios/{clave}`
+(«1-cff-n»; `estado=derogado` para el derogado).
+
 Rutas: `/api/v1/rmf`, `/api/v1/rmf/{anio}`, `/api/v1/rmf/{anio}/reglas`, `/api/v1/rmf/{anio}/reglas/{regla}`,
 `/api/v1/rmf/buscar` y `/api/v1/rmf/archivos/{nota}/{n}`. El custodio lee una publicación por minuto, de la más reciente a la
 más antigua.

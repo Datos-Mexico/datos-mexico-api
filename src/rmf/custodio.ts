@@ -12,6 +12,7 @@ import { plano } from "../lib/plano";
 import { pedirNota, textoDeNota } from "../indicadores/notas";
 import { clasificar } from "./documentos";
 import { dividirEnReglas, esCompleto, leerModificacion, textoDePdf, type Regla } from "./textos";
+import { armarCriterios, traeCriterios } from "./criterios";
 
 const TURNO_MS = 240_000, PRESTAMO_MS = 300_000, INTENTOS = 6;
 const MAXIMO_PDF = 80 * 1024 * 1024;     // los anexos más grandes pesan decenas de MB
@@ -112,6 +113,36 @@ export async function leerDocumento(env: Env, d: Doc, f: typeof fetch, signal: A
   return `${d.nota} (${d.tipo}${d.numero ? ` ${d.numero}` : ""} ${d.ejercicio ?? ""}): ${fuente ?? "sin texto"}${archivos.length ? `, ${archivos.length} PDF` : ""}${reglas ? `, ${reglas} reglas` : ""}`;
 }
 
+/** Arma los criterios del SAT (anexos 3 y 7) de un año cuyas publicaciones cambiaron desde la última vez; uno por turno.
+ *  `null` si no hay nada que armar. */
+export async function armarCriteriosPendientes(env: Env): Promise<string | null> {
+  const db = env.DB_PLATAFORMA;
+  const docs = (await filas<{ nota: number; ejercicio: number; fecha: string; titulo: string; texto_r2: string; leido_en: string | null }>(db, "SELECT nota, ejercicio, fecha, titulo, texto_r2, leido_en FROM rmf_documentos WHERE estado = 'listo' AND texto_r2 IS NOT NULL AND ejercicio IS NOT NULL ORDER BY ejercicio DESC, fecha, nota")).filter((d) => traeCriterios(d.titulo));
+  if (!docs.length) return null;
+  const armados = new Map((await filas<{ ejercicio: number; notas: string }>(db, "SELECT ejercicio, notas FROM rmf_criterios_armado")).map((x) => [x.ejercicio, x.notas]));
+  for (const ejercicio of [...new Set(docs.map((d) => d.ejercicio))]) {
+    const suyos = docs.filter((d) => d.ejercicio === ejercicio), firma = suyos.map((d) => `${d.nota}@${d.leido_en ?? ""}`).join(",");
+    if (armados.get(ejercicio) === firma) continue;
+    const publicaciones = [];
+    for (const d of suyos) {
+      const o = await env.DATOS.get(d.texto_r2);
+      if (!o) continue;
+      const j = JSON.parse(await o.text()) as { parrafos?: string[] };
+      publicaciones.push({ nota: d.nota, fecha: d.fecha, ejercicio, parrafos: j.parrafos ?? [] });
+    }
+    const { criterios, cambios } = armarCriterios(publicaciones);
+    const s: D1PreparedStatement[] = ["rmf_criterios", "rmf_criterios_cambios", "rmf_criterios_fts"].map((t) => db.prepare(`DELETE FROM ${t} WHERE ejercicio = ?`).bind(ejercicio));
+    const filasC = criterios.map((c) => [c.clave, c.estado, c.anexo, c.orden, c.numero, JSON.stringify(c.leyes), c.tipo, c.titulo, c.texto.slice(0, 200_000), c.origen, c.nota, c.fecha] as const);
+    enLotes(s, filasC, (x) => x[8].length + x[7].length + (x[9]?.length ?? 0), (json) => db.prepare("INSERT OR REPLACE INTO rmf_criterios (ejercicio, clave, estado, anexo, orden, numero, leyes, tipo, titulo, texto, origen, nota, fecha) SELECT ?, json_extract(value, '$[0]'), json_extract(value, '$[1]'), json_extract(value, '$[2]'), json_extract(value, '$[3]'), json_extract(value, '$[4]'), json_extract(value, '$[5]'), json_extract(value, '$[6]'), json_extract(value, '$[7]'), json_extract(value, '$[8]'), json_extract(value, '$[9]'), json_extract(value, '$[10]'), json_extract(value, '$[11]') FROM json_each(?)").bind(ejercicio, json));
+    enLotes(s, criterios.map((c) => [c.clave, c.estado, `${c.clave}\n${c.titulo}\n${c.texto}`.slice(0, 200_000)] as const), (x) => x[2].length, (json) => db.prepare("INSERT INTO rmf_criterios_fts (texto, ejercicio, clave, estado) SELECT json_extract(value, '$[2]'), ?, json_extract(value, '$[0]'), json_extract(value, '$[1]') FROM json_each(?)").bind(ejercicio, json));
+    for (const c of cambios) s.push(db.prepare("INSERT OR REPLACE INTO rmf_criterios_cambios (ejercicio, clave, nota, fecha, accion, titulo, texto) VALUES (?, ?, ?, ?, ?, ?, ?)").bind(ejercicio, c.clave, c.nota, c.fecha, c.accion, c.titulo, c.texto.slice(0, 200_000)));
+    s.push(db.prepare("INSERT INTO rmf_criterios_armado (ejercicio, notas, criterios, armado_en) VALUES (?, ?, ?, ?) ON CONFLICT (ejercicio) DO UPDATE SET notas = excluded.notas, criterios = excluded.criterios, armado_en = excluded.armado_en").bind(ejercicio, firma, criterios.length, new Date(Date.now()).toISOString()));
+    for (let k = 0; k < s.length; k += 50) await db.batch(s.slice(k, k + 50));
+    return `criterios ${ejercicio}: ${criterios.length} (${cambios.length} cambios) de ${publicaciones.length} publicaciones`;
+  }
+  return null;
+}
+
 /** Un turno: anota las publicaciones nuevas y lee la pendiente más reciente. Nunca lanza. */
 export async function custodiarRmf(env: Env, ahora: Date, o: { fetchImpl?: typeof fetch } = {}): Promise<string> {
   const db = env.DB_PLATAFORMA, T = ahora.toISOString();
@@ -122,6 +153,10 @@ export async function custodiarRmf(env: Env, ahora: Date, o: { fetchImpl?: typeo
   } catch { return "nada"; } // sin las tablas
   try {
     const nuevas = await descubrir(db);
+    // Los criterios del SAT de un año cuyas publicaciones cambiaron: se arman antes de leer otra (es rápido y no baja nada).
+    // Si falla (por ejemplo, sin sus tablas), se anota y se sigue con las publicaciones: nunca detiene al custodio.
+    const armado = await armarCriteriosPendientes(env).catch((x) => { console.error("rmf criterios", x); return null; });
+    if (armado) return armado;
     const d = await fila<Doc>(db, "SELECT nota, ejercicio, tipo, numero, fecha, titulo, intentos FROM rmf_documentos WHERE estado = 'pendiente' OR (estado = 'error' AND intentos < ? AND reintentar_en <= ?) ORDER BY fecha DESC, nota DESC LIMIT 1", [INTENTOS, T]);
     if (!d) return nuevas ? `${nuevas} publicaciones nuevas anotadas` : "nada";
     // Se anota el intento antes de leer: si el turno se corta a la mitad, esta publicación espera su reintento y las demás siguen.
