@@ -9,7 +9,10 @@ import type { FilaDeLista } from "./estados";
 type Tipo = FilaDeLista["tipo"];
 /** `cuerpo`: la página es un servicio que se consulta con POST y ese JSON (el mismo que manda la página del congreso). */
 export type Pagina = { url: string; tipo?: Tipo; latin1?: boolean; cuerpo?: string; leer: (html: string, url: string) => Fila[] };
-export type Congreso = { clave: string; nombre: string; congreso: string; fuente_url: string; paginas: () => Pagina[]; limpiar?: (nombre: string) => string; json?: (texto: string) => FilaDeLista[] };
+/** Lee una página: GET, o POST con `cuerpo` (texto JSON o campos de formulario). */
+export type Leer = (url: string, latin1?: boolean, cuerpo?: string | URLSearchParams) => Promise<string>;
+/** `listar`: para el congreso cuya lista no son páginas sueltas (Baja California: su selector manda el estado de la página). */
+export type Congreso = { clave: string; nombre: string; congreso: string; fuente_url: string; paginas: () => Pagina[]; limpiar?: (nombre: string) => string; json?: (texto: string) => FilaDeLista[]; listar?: (leer: Leer) => Promise<FilaDeLista[]> };
 
 const tipoDe = (nombre: string, porPagina?: Tipo): Tipo => /^constituci[oó]n/i.test(nombre) ? "constitucion" : /^c[oó]digo/i.test(nombre) ? "codigo" : /^reglamento/i.test(nombre) ? "reglamento" : porPagina === "constitucion" ? "ley" : porPagina ?? "ley";
 export const aLista = (filas: Fila[], tipo?: Tipo, url?: string, limpiar?: (n: string) => string): FilaDeLista[] =>
@@ -17,7 +20,8 @@ export const aLista = (filas: Fila[], tipo?: Tipo, url?: string, limpiar?: (n: s
 
 /** Lee todas las páginas de la lista de un congreso, una tras otra (sin cargar su sitio). Si una página falla, falla toda la
  *  lectura: una lista a medias haría parecer retiradas las leyes que faltan. */
-export async function listarCongreso(c: Congreso, leer: (url: string, latin1?: boolean, cuerpo?: string) => Promise<string>): Promise<FilaDeLista[]> {
+export async function listarCongreso(c: Congreso, leer: Leer): Promise<FilaDeLista[]> {
+  if (c.listar) return c.listar(leer);
   const out: FilaDeLista[] = [];
   for (const p of c.paginas()) {
     const t = await leer(p.url, p.latin1, p.cuerpo);
@@ -37,6 +41,22 @@ const tabla = (o: Opciones = {}) => (html: string, url: string) => leerTabla(htm
 const bloques = (re: RegExp, o: Omit<Opciones, "nombre"> = {}) => (html: string, url: string) => leerBloques(html, url, re, o);
 /** Una liga suelta en la página (fuera de la tabla), para la constitución. */
 const unaLiga = (re: RegExp, nombre: string) => (html: string, url: string): Fila[] => { const h = re.exec(html)?.[1]; if (!h) return []; const u = new URL(h.replace(/&amp;/g, "&"), url).toString(); return [{ nombre, doc: /\.docx?$/i.test(u) ? u : null, pdf: /\.pdf$/i.test(u) ? u : null, fecha: null }]; };
+const BC = "https://www.congresobc.gob.mx/TrabajoLegislativo/Leyes";
+async function listarBajaCalifornia(leer: Leer): Promise<FilaDeLista[]> {
+  const o: Opciones = { descartar: (c, f) => /diputados\.gob\.mx/i.test(f) };
+  const html = await leer(BC);
+  const campos = new URLSearchParams();
+  for (const m of html.matchAll(/<input type="hidden"[^>]*>/g)) { const n = /name="([^"]+)"/.exec(m[0])?.[1], v = /value="([^"]*)"/.exec(m[0])?.[1]; if (n?.startsWith("__")) campos.set(n, (v ?? "").replace(/&amp;/g, "&").replace(/&#43;/g, "+").replace(/&#47;/g, "/").replace(/&#61;/g, "=")); }
+  if (!campos.get("__VIEWSTATE")) throw new Error("la página del Congreso de Baja California no trae su estado (__VIEWSTATE)");
+  const opcion = async (valor: string, tipo: Tipo) => {
+    const c = new URLSearchParams(campos);
+    c.set("__EVENTTARGET", "ctl00$MainContent$ddl_legislatura"); c.set("__EVENTARGUMENT", ""); c.set("ctl00$MainContent$ddl_legislatura", valor);
+    return aLista(leerTabla(await leer(BC, false, c), BC, o), tipo, BC);
+  };
+  const constitucion = await opcion("4", "constitucion"), codigos = await opcion("2", "codigo");
+  if (!constitucion.length || !codigos.length) throw new Error("el selector del Congreso de Baja California no dio la Constitución o los códigos");
+  return [...constitucion, ...codigos, ...aLista(leerTabla(html, BC, o), undefined, BC)];
+}
 /** El nombre de la ley es el texto de la primera liga de la fila. */
 const primeraLiga = (c: string[], fila: string) => { const m = /<a [^>]*>([\s\S]*?)<\/a>/i.exec(fila); return m ? textoVisible(m[1]) : null; };
 /** Veracruz: «<li class="collection-item"><a href="javascript:PDF('leyes/LeyesPDF/….pdf');">Nombre</a>» (la versión de pantalla
@@ -60,8 +80,10 @@ const rango = (n: number) => Array.from({ length: n }, (_, i) => i);
 export const CONGRESOS: Congreso[] = [
   { clave: "ags", nombre: "Aguascalientes", congreso: "H. Congreso del Estado de Aguascalientes", fuente_url: "https://congresoags.gob.mx/agenda_legislativa/leyes",
     paginas: () => [{ url: "https://congresoags.gob.mx/agenda_legislativa/leyes", leer: tabla({ enlace: /descargar(?:Pdf|Doc)\/\d+/ }) }] },
-  { clave: "bc", nombre: "Baja California", congreso: "H. Congreso del Estado de Baja California", fuente_url: "https://www.congresobc.gob.mx/TrabajoLegislativo/Leyes",
-    paginas: () => [{ url: "https://www.congresobc.gob.mx/TrabajoLegislativo/Leyes", leer: tabla({ descartar: (c, f) => /diputados\.gob\.mx/i.test(f) }) }] },
+  // Baja California: la página abre en «Leyes vigentes»; la Constitución y los códigos salen al elegirlos en su selector, que
+  // vuelve a mandar la página con su estado (ASP.NET: __VIEWSTATE y __EVENTVALIDATION). Sin galleta de sesión.
+  { clave: "bc", nombre: "Baja California", congreso: "H. Congreso del Estado de Baja California", fuente_url: BC,
+    paginas: () => [], listar: listarBajaCalifornia },
   { clave: "bcs", nombre: "Baja California Sur", congreso: "H. Congreso del Estado de Baja California Sur", fuente_url: "https://www.cbcs.gob.mx/index.php/trabajos-legislativos/leyes",
     paginas: () => [{ url: "https://www.cbcs.gob.mx/index.php/trabajos-legislativos/leyes", leer: tabla({ sinFecha: true }) }] },
   { clave: "camp", nombre: "Campeche", congreso: "H. Congreso del Estado de Campeche", fuente_url: "https://legislacion.congresocam.gob.mx/leyes-estatales/por-materia/",

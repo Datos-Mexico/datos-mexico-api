@@ -696,7 +696,7 @@ Revisados el 16 de diciembre de 2026, con su robots.txt:
 | Estado | Fuente oficial | Leyes en la lista | Archivo |
 |---|---|---|---|
 | Aguascalientes | H. Congreso, «Leyes» | 179 | Word y PDF |
-| Baja California | H. Congreso, «Leyes vigentes» | 166 | Word y PDF |
+| Baja California | H. Congreso: «Leyes vigentes» y, con el selector de la misma página (que la vuelve a mandar con su estado), la Constitución y los códigos | 171 | Word y PDF |
 | Baja California Sur | H. Congreso, «Leyes» (la tabla viene dos veces) | 167 | Word |
 | Campeche | Legislación del H. Congreso (`legislacion.`; el sitio principal cierra todo a los robots y no se usa) | 179 | PDF |
 | Chiapas | H. Congreso, «Legislación vigente» | 147 | PDF |
@@ -730,8 +730,7 @@ las leyes pendientes se leen por turnos entre estados, la más reciente de cada 
 
 **Lo que falta (3).** San Luis Potosí: su sitio pone una protección contra robots (no se rodea). Colima: su página de leyes no
 trae la lista. Coahuila: su lista se arma con formularios en una aplicación Java (solo da 5 de 480 sin ellos) y su servidor
-rechaza (403) esa paginación fuera del navegador: no se rodea. En Baja California, la Constitución y los códigos solo aparecen tras
-elegir otra opción de un formulario: por ahora están sus 166 leyes. El Orden Jurídico Nacional (Secretaría de Gobernación) tiene
+rechaza (403) esa paginación fuera del navegador: no se rodea. El Orden Jurídico Nacional (Secretaría de Gobernación) tiene
 las leyes de todos los estados, pero sus reformas más recientes son de 2024: no se usa como fuente de leyes vigentes.
 
 Rutas: `/api/v1/estados`, `/api/v1/estados/{estado}`, `/api/v1/estados/{estado}/leyes/{clave}`, `…/archivo`,

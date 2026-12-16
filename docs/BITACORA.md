@@ -3850,3 +3850,8 @@ paginación de su lista fuera del navegador, y no se rodea. Faltan San Luis Poto
 Con 29 estados y 4,903 leyes en lista, dos leyes por minuto tardaban casi dos días. Ahora hasta ocho por turno, de estados
 distintos, sin empezar una nueva pasados 45 segundos; y el Worker tiene hasta 120 s de CPU por invocación (`limits.cpu_ms`),
 porque el minuto reparte su CPU entre todos los custodios y leer PDF pesa.
+
+## 2026-12-16 — Baja California completa
+
+Su Constitución (reforma del 27 de noviembre de 2026) y sus 4 códigos salen al elegirlos en el selector de su página de leyes
+(ASP.NET; se manda la página con su estado, sin galleta de sesión). Ya están con sus 166 leyes.
