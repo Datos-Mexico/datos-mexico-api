@@ -92,6 +92,23 @@ describe("el lector común de las listas de los congresos", () => {
     assert.deepEqual(c.leer(`<!-- <a href="${S3}/word/3595/viejo.doc">WORD</a> --><table class="table-data-constitucion"><tr><th>No.</th></tr>${historial}</table>`, c.url).map((x) => [x.nombre, x.fecha, x.doc]), [["Constitución Política para el Estado de Guanajuato", "2026-11-06", `${S3}/word/3744/C.doc`]]);
   });
 
+  test("Baja California: las leyes de la página y, con su selector, la Constitución y los códigos", async () => {
+    const fila = (n, arch, f) => `<tr valign="middle"><td>${n}</td><td><a href="../Documentos/ProcesoParlamentario/Leyes/TOMO_I/${arch}.PDF">p</a></td><td><a href="../Documentos/ProcesoParlamentario/Leyes/TOMO_I/${arch}.DOC">w</a></td><td>${f}</td><td>VIGENTE</td></tr>`;
+    const pagina = (filas) => `<form method="post" action="./Leyes"><input type="hidden" name="__VIEWSTATE" id="__VIEWSTATE" value="/wE&#43;x=" /><input type="hidden" name="__EVENTVALIDATION" id="__EVENTVALIDATION" value="abc" /><table>${filas}</table></form>`;
+    const pedidos = [];
+    const l = await listarCongreso(congreso("bc"), async (url, latin1, cuerpo) => {
+      pedidos.push(cuerpo ? Object.fromEntries(cuerpo) : null);
+      const v = cuerpo?.get("ctl00$MainContent$ddl_legislatura");
+      return pagina(v === "4" ? fila("CONSTITUCION POLITICA DEL ESTADO LIBRE Y SOBERANO DE BAJA CALIFORNIA", "20261127_CONSTBC", "2026/11/27") : v === "2" ? fila("CODIGO CIVIL PARA EL ESTADO DE BAJA CALIFORNIA", "20261113_CODCIVIL", "2026/11/13") : fila("LEY DE ADOPCIONES DEL ESTADO DE BAJA CALIFORNIA", "LEYADOPCIONES", "2024/01/05"));
+    });
+    assert.deepEqual(pedidos[1], { __VIEWSTATE: "/wE+x=", __EVENTVALIDATION: "abc", __EVENTTARGET: "ctl00$MainContent$ddl_legislatura", __EVENTARGUMENT: "", "ctl00$MainContent$ddl_legislatura": "4" });
+    assert.deepEqual(l.map((x) => [x.tipo, x.ultima_reforma, x.url_doc]), [
+      ["constitucion", "2026-11-27", "https://www.congresobc.gob.mx/Documentos/ProcesoParlamentario/Leyes/TOMO_I/20261127_CONSTBC.DOC"],
+      ["codigo", "2026-11-13", "https://www.congresobc.gob.mx/Documentos/ProcesoParlamentario/Leyes/TOMO_I/20261113_CODCIVIL.DOC"],
+      ["ley", "2024-01-05", "https://www.congresobc.gob.mx/Documentos/ProcesoParlamentario/Leyes/TOMO_I/LEYADOPCIONES.DOC"],
+    ]);
+  });
+
   test("los nombres al derecho: Nayarit y Tamaulipas", () => {
     assert.equal(limpiarNayarit("9. Asentamientos Humanos, Ordenamiento Territorial y Desarrollo Urbano para el Estado de Nayarit (Ley de). Vigente"), "Ley de Asentamientos Humanos, Ordenamiento Territorial y Desarrollo Urbano para el Estado de Nayarit");
     assert.equal(limpiarNayarit("Vigente. Código Penal para el Estado de Nayarit"), "Código Penal para el Estado de Nayarit");

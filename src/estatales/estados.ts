@@ -20,8 +20,8 @@ export const claveDeLey = (nombre: string) => {
 };
 const tipoDe = (nombre: string): FilaDeLista["tipo"] => /^constituci[oó]n/i.test(nombre) ? "constitucion" : /^c[oó]digo/i.test(nombre) ? "codigo" : /^reglamento/i.test(nombre) ? "reglamento" : "ley";
 
-async function pagina(f: typeof fetch, url: string, signal: AbortSignal, latin1 = false, cuerpo?: string): Promise<string> {
-  const r = await f(url, cuerpo === undefined ? { signal, headers: CABECERAS, cache: "no-store" } : { method: "POST", body: cuerpo, signal, headers: { ...CABECERAS, "content-type": "application/json" }, cache: "no-store" });
+async function pagina(f: typeof fetch, url: string, signal: AbortSignal, latin1 = false, cuerpo?: string | URLSearchParams): Promise<string> {
+  const r = await f(url, cuerpo === undefined ? { signal, headers: CABECERAS, cache: "no-store" } : { method: "POST", body: cuerpo, signal, headers: typeof cuerpo === "string" ? { ...CABECERAS, "content-type": "application/json" } : CABECERAS, cache: "no-store" });
   if (!r.ok) { await r.body?.cancel(); throw new Error(`${new URL(url).host} respondió ${r.status}`); }
   // Las páginas que se declaran ISO-8859-1 se leen como Windows-1252 (lo que hacen los navegadores).
   return latin1 ? cp1252.decode(new Uint8Array(await r.arrayBuffer())) : r.text();
