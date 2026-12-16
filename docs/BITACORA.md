@@ -3897,3 +3897,10 @@ de diez o más y más del doble que la de «Artículo», que aquí solo traen lo
 185, Código Familiar de Morelos 2 → 917, Constitución de Sinaloa 7 → 176, Constitución de Baja California Sur 14 → 181, Código
 Penal de Puebla 36 → 629, Código Fiscal de Michoacán 22 → 179. Las 10 leyes federales de control, idénticas. Las estatales ya
 leídas se vuelven a dividir.
+Segundo barrido (mismo día): en muchos PDF el «Artículo 1» queda pegado al encabezado anterior («Objeto de la Ley Artículo 1.
+…», «Capítulo I Principios del Procedimiento Artículo 1. …», «REFORMADA P.O. 7648 SPTO. I 23-DICIEMBRE-2015 Artículo 1. …») y
+la ley entera caía en el encabezado. Se separa si lo de antes tiene a lo más 160 letras, no cierra una oración (palabra de cuatro
+o más minúsculas y su punto) y no termina en una palabra que cite («al», «del», «conforme»…); y «Artículo l°» (ele por uno) se
+lee como 1. Código de Procedimientos Penales de Chiapas 14 → 567, Código de Procedimientos Civiles de Oaxaca 7 → 1,000, Ley de
+Educación de Quintana Roo 0 → 164, Código Fiscal de Tabasco 3 → 217, Código Penal de Tabasco 2 → 414. Federales de control,
+idénticas. Quedan sin texto los PDF escaneados (Código de Procedimientos Civiles de Yucatán, 30 MB de imágenes): sin OCR.

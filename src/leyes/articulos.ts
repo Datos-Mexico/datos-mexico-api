@@ -29,6 +29,19 @@ const ARTICULO = new RegExp(`^(?:Art[íi]culo|ART[ÍI]CULO|Art\\.|ART\\.)\\s*\\*
 const NUMERAL = /^(\d{1,4}(?:\s*[oºª°])?(?:\s+(?:Bis|BIS|Ter|TER|Qu[áa]ter|QU[ÁA]TER))?)\s*\.\s*[-–]\s*(.*)$/;
 /** Un encabezado de artículo con «.-» después de un punto o un paréntesis, a media línea. */
 const PEGADO = /(?<=[.)])[ \t]+(?=(?:ART\.|ART[ÍI]CULO|Art[íi]culo)\s*\*?\s*\d+[^\s]{0,4}(?:\s+(?:BIS|TER|Bis|Ter))?\s*\.\s*[-–])|(?<=\))[ \t]+(?=(?:ART\.|ART[ÍI]CULO|Art[íi]culo)\s*\*?\s*\d+[oºª°]?\.?\s+[A-ZÁÉÍÓÚÑ])/;
+/** «Artículo l°.-» (una ele por el uno, Oaxaca). */
+const ELE_POR_UNO = /^(Art[íi]culo|ART[ÍI]CULO)\s+l([°º]|o\.)/;
+/** Un encabezado corto pegado al artículo que sigue en el PDF: «Objeto de la Ley Artículo 1. La presente…», «Capítulo I
+ *  Principios del Procedimiento Artículo 1. …», «REFORMADO P.O. 7544 C 24 DE DICIEMBRE DE 2014 Artículo 1.- …». Se separa
+ *  si lo de antes tiene a lo más 160 letras, no cierra una oración y no termina en una palabra que cite («al», «del», «el»…). */
+const PEGADO_A_ENCABEZADO = /^(.{3,160}?)\s+((?:Art[íi]culo|ART[ÍI]CULO)\s+\*?\d+[oºª°]?(?:\s+(?:Bis|BIS|bis|Ter|TER|ter))?\s*(?:\.\s*[-–]?|[-–])\s+[A-ZÁÉÍÓÚÑ¿"“(][\s\S]*)$/;
+function separarEncabezado(p: string): string[] {
+  const m = PEGADO_A_ENCABEZADO.exec(p);
+  // Una oración cerrada: una palabra de cuatro o más minúsculas y su punto («…de su impugnación. Las…»); «Spto. E», «P.O.» o
+  // «SPTO. I» son abreviaturas de la nota de reforma, no fin de oración.
+  if (!m || /[a-záéíóúñ]{4,}[.;:]\s+[A-ZÁÉÍÓÚÑ]/.test(m[1]) || /\b(?:al|del|el|la|los|las|en|de|y|o|e|conforme|según|segun|términos|terminos|citado|dicho|presente|mismo)$/i.test(m[1].trim())) return [p];
+  return [m[1], m[2]];
+}
 /** Las notas de la Cámara: «Artículo reformado DOF …», «Párrafo adicionado DOF …», «Reforma DOF 31-12-1974: …». */
 /** Las leyes viejas que numeran con palabras: «ARTICULO NOVENO.- …». Solo si la ley no tiene ningún artículo con número. */
 const ORDINAL = /^(?:ART[ÍI]CULOS?|Art[íi]culos?)\s+((?:(?:D[ÉE]CIMO|VIG[ÉE]SIMO|TRIG[ÉE]SIMO|CUADRAG[ÉE]SIMO)\s*)?(?:PRIMERO|SEGUNDO|TERCERO|CUARTO|QUINTO|SEXTO|S[ÉE]PTIMO|OCTAVO|NOVENO|D[ÉE]CIMO|UND[ÉE]CIMO|DUOD[ÉE]CIMO|VIG[ÉE]SIMO|TRIG[ÉE]SIMO|[ÚU]NICO)(?:\s+(?:A|Y)\s+[A-ZÉÚ ]+?)?)\s*(?:\.\s*[-–]|[-–]|\.|:)\s*(.*)$/i;
@@ -70,7 +83,7 @@ function fechaPublicado(p: string): string | null {
 export function dividirEnArticulos(texto: string): TextoLey {
   // Los renglones que terminan una celda de tabla vienen marcados (src/leyes/word.ts): nunca son encabezado de un artículo.
   // Un artículo que el PDF pegó a la nota de reforma anterior («(F. DE E., P.O. 20 DE ABRIL DE 1938) ART. 29.- …») va aparte.
-  const crudos = texto.split("\n").flatMap((p) => (p.includes(FIN_DE_CELDA) ? [p] : p.split(PEGADO))).map((p) => p.trim()).filter((p) => p && p !== FIN_DE_CELDA);
+  const crudos = texto.split("\n").flatMap((p) => (p.includes(FIN_DE_CELDA) ? [p] : separarEncabezado(p.replace(ELE_POR_UNO, "$1 1$2")).flatMap((x) => x.split(PEGADO)))).map((p) => p.trim()).filter((p) => p && p !== FIN_DE_CELDA);
   const celda = crudos.map((p) => p.endsWith(FIN_DE_CELDA));
   const parrafos = crudos.map((p) => p.split(FIN_DE_CELDA).join("").trim());
   // Con números («Artículo 1o.»), o con palabras si la ley no tiene ni uno con número.
