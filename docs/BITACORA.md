@@ -3844,3 +3844,9 @@ Del H. Congreso: Constitución (la fila más reciente de su historial, reforma d
 Su robots.txt cierra `/uploads` de su propio servidor; los archivos que liga para descargar están en otro servidor
 (`congreso-gto.s3.amazonaws.com`) que no pone restricción: se leen. Coahuila se revisó otra vez: su servidor rechaza (403) la
 paginación de su lista fuera del navegador, y no se rodea. Faltan San Luis Potosí, Colima y Coahuila.
+
+## 2026-12-16 — Leyes estatales más rápido
+
+Con 29 estados y 4,903 leyes en lista, dos leyes por minuto tardaban casi dos días. Ahora hasta ocho por turno, de estados
+distintos, sin empezar una nueva pasados 45 segundos; y el Worker tiene hasta 120 s de CPU por invocación (`limits.cpu_ms`),
+porque el minuto reparte su CPU entre todos los custodios y leer PDF pesa.
