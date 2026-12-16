@@ -3904,3 +3904,11 @@ o más minúsculas y su punto) y no termina en una palabra que cite («al», «d
 lee como 1. Código de Procedimientos Penales de Chiapas 14 → 567, Código de Procedimientos Civiles de Oaxaca 7 → 1,000, Ley de
 Educación de Quintana Roo 0 → 164, Código Fiscal de Tabasco 3 → 217, Código Penal de Tabasco 2 → 414. Federales de control,
 idénticas. Quedan sin texto los PDF escaneados (Código de Procedimientos Civiles de Yucatán, 30 MB de imágenes): sin OCR.
+
+## 2026-12-16 — Criterios del SAT de años anteriores
+
+Hasta 2022 los anexos 3 y 7 no separan vigentes y derogados: sus apartados van por letra («A. Criterios del CFF») y el cuerpo
+empieza en el segundo apartado A. En enero de 2023 se publicó la «Modificación al Anexo 7 de la RMF para 2022» (sin ordinal): cada
+año se arma con sus publicaciones y las del año siguiente, y de cada anexo se toma el año que dice su encabezado. Las notas del
+SIDOF vacías que sí tienen Word (`existeDoc`), como los anexos de enero de 2021, se leen de su Word. 2022: Anexo 7, 165 criterios;
+Anexo 3, 75; más la modificación de enero de 2023.

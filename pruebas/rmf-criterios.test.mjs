@@ -86,6 +86,17 @@ describe("los criterios del SAT en los anexos de la Miscelánea", () => {
     assert.deepEqual(cambios.map((c) => [c.clave, c.accion]), [["60/ISR/N", "adicionado"], ["1/CFF/N", "modificado"]]);
   });
 
+  test("el formato hasta 2022: apartados por letra («A. Criterios del CFF») y «Modificación al Anexo 7» sin ordinal", () => {
+    const viejo = ["Anexo 7 de la Resolución Miscelánea Fiscal para 2022", "CRITERIOS NORMATIVOS", "Contenido", "APARTADOS:", "A. Criterios del CFF", "1/CFF/N Crédito fiscal.", "B. Criterios de la Ley del ISR", "1/ISR/N Ingresos por mantenimiento.",
+      "A. Criterios del CFF", "1/CFF/N Crédito fiscal. Es firme.", "Un crédito fiscal es firme cuando ha sido consentido.", "Origen", "Primer antecedente", "2008",
+      "B. Criterios de la Ley del ISR", "1/ISR/N Ingresos por mantenimiento.", "Texto del ISR.", "Atentamente."];
+    const [a] = leerCriterios(viejo);
+    assert.deepEqual([a.anexo, a.ejercicio, a.modificacion], [7, 2022, false]);
+    assert.deepEqual(a.criterios.map((c) => [c.clave, c.texto, c.origen]), [["1/CFF/N", "Un crédito fiscal es firme cuando ha sido consentido.", "Origen\nPrimer antecedente\n2008"], ["1/ISR/N", "Texto del ISR.", null]]);
+    const [m] = leerCriterios(["Modificación al Anexo 7 de la Resolución Miscelánea Fiscal para 2022", "A. Criterios del CFF", "...", "B. Criterios de la Ley del ISR", "...", "A. Criterios del CFF", "...", "B. Criterios de la Ley del ISR", "68/ISR/N Donativos a organizaciones extranjeras.", "Texto nuevo.", "Atentamente."]);
+    assert.deepEqual([m.ejercicio, m.modificacion, m.criterios.map((c) => c.clave)], [2022, true, ["68/ISR/N"]]);
+  });
+
   test("qué títulos traen los anexos 3 o 7", () => {
     assert.ok(traeCriterios("Anexos 3, 7, 10, 11, 12, 13, 14, 16 y 29 de la Resolución Miscelánea Fiscal para 2026"));
     assert.ok(traeCriterios("Tercera Resolución de Modificaciones a la Resolución Miscelánea Fiscal para 2026 y Anexo 7."));
