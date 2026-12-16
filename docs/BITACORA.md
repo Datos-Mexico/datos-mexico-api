@@ -4040,3 +4040,18 @@ sentencia en trozos chicos y rehacer su buscador. TFJA, reglas y criterios no se
 
 Pruebas: 508 de 508; la de sentencias cuenta de cuántas se arma fragmento (130 y 5, las entregadas). Para publicar: solo el
 Worker.
+
+## 2026-12-16 — Búsquedas ligeras: lo que se vio en producción
+
+Publicado #129 (versión `6cd60300-02a1-499c-9785-4339290a2d28`). Con el registro abierto, la misma secuencia que saturaba la
+base (tres búsquedas de sentencias en tres segundos, con lecturas ligeras entre ellas): todo 200, ningún «overloaded», 40
+eventos sin un 500.
+
+El tiempo completo de la ruta en el servidor, que es más que la suma de las consultas medidas por separado (0.33 s):
+
+| Búsqueda de sentencias | Antes | Ahora |
+|---|---|---|
+| 50 resultados («amparo», «controversia», «inconstitucionalidad») | 1.6 a 2.9 s | 0.47 a 0.73 s |
+| 200 resultados («ley») | 2.9 s | 2.0 s |
+
+No se probó una ráfaga mayor que tres búsquedas seguidas.
