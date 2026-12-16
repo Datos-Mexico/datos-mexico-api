@@ -24,14 +24,14 @@ type FilaDoc = { nota: number; ejercicio: number | null; tipo: string; numero: n
 const Documento = z.object({
   nota: z.number().int(), tipo: z.string(), numero: z.number().int().nullable(), fecha: z.string(), titulo: z.string(), estado: z.string().describe("listo, pendiente, sin_texto (solo el ejemplar firmado) o error."),
   fuente: z.string().nullable(), reglas: z.number().int().nullable(), url_oficial: z.string(), url_ejemplar: z.string().nullable(),
-  archivos: z.array(z.object({ url: z.string().describe("La copia del observatorio."), url_oficial: z.string(), sha256: z.string(), bytes: z.number().int(), paginas: z.number().int().nullable() })),
+  archivos: z.array(z.object({ url: z.string().describe("La copia del observatorio."), url_oficial: z.string(), sha256: z.string(), bytes: z.number().int(), paginas: z.number().int().nullable(), formato: z.string().describe("pdf (de dof.gob.mx) o doc/docx (el Word del SIDOF, cuando la nota es muy grande para traer su texto).") })),
 });
 function documento(b: string, d: FilaDoc) {
-  const archivos = JSON.parse(d.archivos ?? "[]") as { url: string; sha256: string; bytes: number; paginas: number | null }[];
+  const archivos = JSON.parse(d.archivos ?? "[]") as { url: string; sha256: string; bytes: number; paginas: number | null; formato?: string }[];
   return {
     nota: d.nota, tipo: d.tipo, numero: d.numero, fecha: d.fecha, titulo: d.titulo, estado: d.estado, fuente: d.fuente, reglas: d.reglas,
     url_oficial: urlNota(d.nota, d.fecha), url_ejemplar: d.ejemplar && d.edicion ? `${b}/api/v1/dof/ejemplar/${d.fecha}/${d.edicion}${d.pagina ? `#page=${d.pagina}` : ""}` : null,
-    archivos: archivos.map((a, i) => ({ url: `${b}/api/v1/rmf/archivos/${d.nota}/${i + 1}`, url_oficial: a.url, sha256: a.sha256, bytes: a.bytes, paginas: a.paginas })),
+    archivos: archivos.map((a, i) => ({ url: `${b}/api/v1/rmf/archivos/${d.nota}/${i + 1}`, url_oficial: a.url, sha256: a.sha256, bytes: a.bytes, paginas: a.paginas, formato: a.formato ?? "pdf" })),
   };
 }
 const CONSULTA_DOCS = "SELECT r.*, n.edicion, n.pagina, (SELECT 1 FROM dof_ejemplares e WHERE e.fecha = r.fecha AND e.edicion = n.edicion) AS ejemplar FROM rmf_documentos r LEFT JOIN dof_notas n ON n.codigo = r.nota";
@@ -154,11 +154,13 @@ export class RmfArchivo extends OpenAPIRoute {
   };
   async handle(c: AppContext) {
     const d = await fila<{ archivos: string | null }>(c.env.DB_PLATAFORMA, "SELECT archivos FROM rmf_documentos WHERE nota = ?", [Number(c.req.param("nota"))]);
-    const a = (JSON.parse(d?.archivos ?? "[]") as { r2: string; sha256: string; url: string }[])[Number(c.req.param("n")) - 1];
+    const a = (JSON.parse(d?.archivos ?? "[]") as { r2: string; sha256: string; url: string; formato?: string }[])[Number(c.req.param("n")) - 1];
     if (!a) throw new ErrorHttp(404, "no existe ese archivo");
     const o = await c.env.DATOS.get(a.r2);
     if (!o) throw new ErrorHttp(404, "el archivo no está en custodia");
-    return new Response(o.body, { headers: { "content-type": "application/pdf", "content-disposition": `inline; filename="${a.url.slice(a.url.lastIndexOf("/") + 1)}"`, "x-sha256": a.sha256, "cache-control": "public, max-age=86400, immutable" } });
+    const formato = a.formato ?? "pdf", nombre = formato === "pdf" ? a.url.slice(a.url.lastIndexOf("/") + 1) : `${c.req.param("nota")}.${formato}`;
+    const tipo = formato === "doc" ? "application/msword" : formato === "docx" ? "application/vnd.openxmlformats-officedocument.wordprocessingml.document" : "application/pdf";
+    return new Response(o.body, { headers: { "content-type": tipo, "content-disposition": `${formato === "pdf" ? "inline" : "attachment"}; filename="${nombre}"`, "x-sha256": a.sha256, "cache-control": "public, max-age=86400, immutable" } });
   }
 }
 

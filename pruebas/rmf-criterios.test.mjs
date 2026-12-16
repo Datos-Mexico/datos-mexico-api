@@ -5,7 +5,10 @@ import assert from "node:assert/strict";
 import { afterEach, describe, test } from "node:test";
 import { montar } from "./pulso.mjs";
 import { armarCriterios, leerCriterios, traeCriterios } from "../src/rmf/criterios.ts";
-import { armarCriteriosPendientes } from "../src/rmf/custodio.ts";
+import { armarCriteriosPendientes, custodiarRmf } from "../src/rmf/custodio.ts";
+import { NOTA_BASE } from "../src/indicadores/notas.ts";
+import { wordDeMentira } from "./word.mjs";
+import { plano } from "../src/lib/plano.ts";
 
 const COMPILACION = [
   "ANEXOS 3 y 7 de la Resolución Miscelánea Fiscal para 2026, publicada el 28 de diciembre de 2025.",
@@ -95,6 +98,22 @@ describe("los criterios del SAT en los anexos de la Miscelánea", () => {
 describe("los criterios en el observatorio", () => {
   let mundo;
   afterEach(() => mundo?.desmontar());
+  test("una nota demasiado grande para el SIDOF («tamanioExcesivo»): se lee su Word y de ahí salen los criterios", async () => {
+    mundo = await montar("2026-12-16T00:00:00.000Z");
+    const db = mundo.env.DB_PLATAFORMA, titulo = "Anexos 3, 7, 14, 22 y 29 de la Resolución Miscelánea Fiscal para 2025, publicada el 30 de diciembre de 2024.";
+    await db.prepare("INSERT INTO dof_notas (codigo, fecha, edicion, seccion, poder, organo, titulo, titulo_plano, pagina, visto_en) VALUES (5746628, '2025-01-03', 'MAT', 'UNICA', 'PODER EJECUTIVO', 'SECRETARIA DE HACIENDA Y CREDITO PUBLICO', ?, ?, 4, '2026-12-16T00:00:00Z')").bind(titulo, plano(titulo)).run();
+    const WORD = wordDeMentira(COMPILACION.map((p) => p.replace(/2026/g, "2025")));
+    mundo.externo(NOTA_BASE, async () => Response.json({ messageCode: 200, response: "OK", Nota: { codNota: 5746628, titulo, existeDoc: "S" }, tamanioExcesivo: true }));
+    mundo.externo("https://sidof.segob.gob.mx/dof/sidof/documentos/doc/", async () => new Response(WORD, { headers: { "content-type": "application/msword" } }));
+    const turno = () => custodiarRmf(mundo.env, new Date(mundo.ahora()), { fetchImpl: mundo.interno });
+    assert.equal(await turno(), "5746628 (anexo 2025): doc, 1 Word");
+    assert.equal(await turno(), "criterios 2025: 6 (0 cambios) de 1 publicaciones");
+    const a = await mundo.api("/api/v1/rmf/2025");
+    assert.deepEqual(a.documentos[0].archivos.map((x) => [x.formato, x.url_oficial]), [["doc", "https://sidof.segob.gob.mx/dof/sidof/documentos/doc/5746628"]]);
+    const w = await mundo.interno(a.documentos[0].archivos[0].url);
+    assert.deepEqual([w.headers.get("content-type"), new Uint8Array(await w.arrayBuffer()).length], ["application/msword", WORD.length]);
+    assert.equal((await mundo.api("/api/v1/rmf/2025/criterios?anexo=3")).total, 2);
+  });
   test("se arman del texto guardado, una vez por cambio de publicaciones, y se consultan con filtros y buscador", async () => {
     mundo = await montar("2026-12-16T00:00:00.000Z");
     const db = mundo.env.DB_PLATAFORMA;

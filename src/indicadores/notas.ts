@@ -93,16 +93,25 @@ export function leerValores(clase: Clase, parrafos: string[], titulo: string): V
 }
 
 /** El HTML de una nota, del servicio SIDOF. */
-export async function pedirNota(f: typeof fetch, codigo: number, signal: AbortSignal): Promise<{ titulo: string; html: string; bytes: number }> {
+export async function pedirNota(f: typeof fetch, codigo: number, signal: AbortSignal): Promise<{ titulo: string; html: string; bytes: number; excesivo: boolean }> {
   const r = await f(`${NOTA_BASE}${codigo}`, { signal, headers: CABECERAS, cache: "no-store" });
   if (!r.ok) { await r.body?.cancel(); throw new Error(`SIDOF respondió ${r.status} al pedir la nota ${codigo}`); }
   const t = await r.text();
-  let j: { messageCode?: number; Nota?: { titulo?: string; cadenaContenido?: string } };
+  let j: { messageCode?: number; Nota?: { titulo?: string; cadenaContenido?: string }; tamanioExcesivo?: boolean };
   try { j = JSON.parse(t); } catch { j = JSON.parse(t.replace(/[\u0000-\u001f]+/g, " ")); }
   if (j?.messageCode !== 200 || !j.Nota) throw new Error(`SIDOF no trajo la nota ${codigo}`);
   // Hay notas que el DOF publica solo como imagen (las del INPC del día 20, con sus tablas): no traen texto. Se anotan sin
   // valores, no se reintentan.
-  return { titulo: j.Nota.titulo ?? "", html: typeof j.Nota.cadenaContenido === "string" ? j.Nota.cadenaContenido : "", bytes: t.length };
+  // Una nota muy grande no trae su texto («tamanioExcesivo»): su Word está en /dof/sidof/documentos/doc/<código> (pedirDocDeNota).
+  return { titulo: j.Nota.titulo ?? "", html: typeof j.Nota.cadenaContenido === "string" ? j.Nota.cadenaContenido : "", bytes: t.length, excesivo: j.tamanioExcesivo === true };
+}
+
+/** El Word de una nota del SIDOF (el que ofrece su página para descargar; robots.txt no lo cierra). */
+export const urlDocDeNota = (codigo: number) => `https://sidof.segob.gob.mx/dof/sidof/documentos/doc/${codigo}`;
+export async function pedirDocDeNota(f: typeof fetch, codigo: number, signal: AbortSignal): Promise<ArrayBuffer> {
+  const r = await f(urlDocDeNota(codigo), { signal, headers: CABECERAS, cache: "no-store" });
+  if (!r.ok) { await r.body?.cancel(); throw new Error(`SIDOF respondió ${r.status} al pedir el Word de la nota ${codigo}`); }
+  return r.arrayBuffer();
 }
 
 /** Un turno: hasta tres notas pendientes, de la más reciente a la más antigua. Nunca lanza. */
