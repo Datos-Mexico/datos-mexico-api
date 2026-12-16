@@ -684,7 +684,7 @@ Windows-1252), por secciones: Constitución, 10 códigos, 179 leyes, 133 leyes d
 cada uno con Word, PDF y fecha de última modificación (dd/mm/aaaa). La Constitución: 125 artículos. Las claves de nombres de
 más de 90 letras llevan una huella del nombre completo (las leyes de ingresos de un municipio solo difieren en el año).
 
-**Otros 22 estados con un lector común** (`src/estatales/tablas.ts`, `src/estatales/congresos.ts`): la mayoría de los congresos
+**Otros 23 estados con un lector común** (`src/estatales/tablas.ts`, `src/estatales/congresos.ts`): la mayoría de los congresos
 publica sus leyes en una tabla (una fila por ley con sus archivos y fechas) o en bloques (un título y debajo sus archivos). El
 lector toma de cada fila o bloque el nombre, el primer Word y el primer PDF (nunca el historial de reformas; también ligas en
 `javascript:PDF('…')`, `goToUrl('…')` o dentro del visor de Office) y la fecha más reciente (la última reforma va después de la
@@ -704,6 +704,7 @@ Revisados el 16 de diciembre de 2026, con su robots.txt:
 | Guerrero | H. Congreso: leyes orgánicas, ordinarias y códigos | 157 | PDF |
 | Hidalgo | H. Congreso, acervo de leyes | 156 | Word y PDF |
 | Michoacán | H. Congreso, «Leyes» (3 páginas) | 157 | PDF |
+| Morelos | Marco Jurídico de la Consejería Jurídica del Gobierno del Estado (el sitio del Congreso no liga sus leyes); su lista pagina en desorden y muestra 136 de sus 142 leyes | 147 | Word y PDF |
 | Nayarit | H. Congreso, «Legislación estatal» (sin las abrogadas; nombres al derecho: «Archivos… (Ley de)» → «Ley de Archivos…») | 162 | Word y PDF |
 | Oaxaca | H. Congreso, «Legislación estatal» | 223 | PDF |
 | Puebla | Orden Jurídico Poblano (Gobierno del Estado); el sitio del Congreso cierra el paso a los robots | 157 | PDF |
@@ -723,9 +724,9 @@ la vista; una ley que la lista trae dos veces se queda con su reforma más recie
 archivo es el mismo solo se anota), para ver una reforma aunque el congreso cambie el archivo sin cambiar su liga ni su fecha; y
 las leyes pendientes se leen por turnos entre estados, la más reciente de cada uno primero.
 
-**Lo que falta (7).** San Luis Potosí: su sitio pone una protección contra robots (no se rodea). Colima: su sitio no responde.
+**Lo que falta (6).** San Luis Potosí: su sitio pone una protección contra robots (no se rodea). Colima: su sitio no responde.
 Coahuila: su lista se arma con formularios en una aplicación Java (solo da 5 de 480 sin ellos). Guanajuato: sus archivos están en
-una carpeta que su robots.txt cierra. Morelos: su lista paginada cambia de orden entre páginas. Sinaloa: su lista llega solo por
+una carpeta que su robots.txt cierra. Sinaloa: su lista llega solo por
 un servicio POST. Estado de México: su sitio de legislación no responde desde aquí. En Baja California, la Constitución y los
 códigos solo aparecen tras elegir otra opción de un formulario: por ahora están sus 166 leyes.
 

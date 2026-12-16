@@ -62,6 +62,14 @@ describe("el lector común de las listas de los congresos", () => {
     assert.deepEqual(y.leer(yuc, y.url).map((x) => x.nombre), ["LEY DE PESCA DE YUCATÁN"]);
   });
 
+  test("Morelos: la constitución sin el decreto de erección y los códigos sin los de conducta o ética", () => {
+    const tarjeta = (id, n, f) => `<h3 class="x" data-flux-heading>${n}</h3><h3 class="x" data-flux-heading>${n}</h3><p>Última reforma: ${f}</p><a href="https://marcojuridico.morelos.gob.mx/documentos/${id}/download">Descargar PDF</a><a href="https://marcojuridico.morelos.gob.mx/documentos/${id}/download-word">Word</a>`;
+    const [c4, , , c3] = [0, 1, 2, 21].map((i) => congreso("mor").paginas()[i]);
+    const constitucion = aLista(c4.leer(tarjeta(3, "CONSTITUCIÓN POLÍTICA DEL ESTADO LIBRE Y SOBERANO DE MORELOS", "27/01/2026") + tarjeta(2, "Decreto Erección", "29/04/1869"), c4.url), c4.tipo, c4.url);
+    assert.deepEqual(constitucion.map((x) => [x.tipo, x.ultima_reforma, x.url_pdf, x.url_doc]), [["constitucion", "2026-01-27", "https://marcojuridico.morelos.gob.mx/documentos/3/download", "https://marcojuridico.morelos.gob.mx/documentos/3/download-word"]]);
+    assert.deepEqual(c3.leer(tarjeta(9, "CÓDIGO DE CONDUCTA DEL FIDEICOMISO TURISMO MORELOS.", "01/01/2024") + tarjeta(8, "CÓDIGO PENAL PARA EL ESTADO DE MORELOS", "09/12/2026") + tarjeta(7, "CÓDIGO DE ÉTICA DEL INSTITUTO MORELENSE", "01/01/2024"), c3.url).map((x) => x.nombre), ["CÓDIGO PENAL PARA EL ESTADO DE MORELOS"]);
+  });
+
   test("los nombres al derecho: Nayarit y Tamaulipas", () => {
     assert.equal(limpiarNayarit("9. Asentamientos Humanos, Ordenamiento Territorial y Desarrollo Urbano para el Estado de Nayarit (Ley de). Vigente"), "Ley de Asentamientos Humanos, Ordenamiento Territorial y Desarrollo Urbano para el Estado de Nayarit");
     assert.equal(limpiarNayarit("Vigente. Código Penal para el Estado de Nayarit"), "Código Penal para el Estado de Nayarit");
@@ -85,8 +93,8 @@ describe("el lector común de las listas de los congresos", () => {
   test("una página que falla tumba la lista completa (no se lee a medias)", async () => {
     const c = congreso("gro");
     await assert.rejects(listarCongreso(c, async (url) => { if (url.includes("codigos")) throw new Error("congresogro.gob.mx respondió 500"); return "<table></table>"; }), /respondió 500/);
-    assert.equal(ESTADOS.length, 25);
-    assert.equal(new Set(ESTADOS.map((e) => e.clave)).size, 25);
+    assert.equal(ESTADOS.length, 26);
+    assert.equal(new Set(ESTADOS.map((e) => e.clave)).size, 26);
   });
 });
 
