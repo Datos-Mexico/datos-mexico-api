@@ -126,4 +126,19 @@ describe("las leyes estatales en el observatorio", () => {
     assert.deepEqual((await mundo.api("/api/v1/estados/buscar?q=nominas&estado=nl")).resultados.map((r) => [r.ley, r.articulo]), [["ley_de_hacienda_del_estado_de_nuevo_leon", "3"]], "sin duplicados en el buscador tras el cambio");
     assert.equal((await mundo.interno("https://api.prueba/api/v1/estados/zz")).status, 404);
   });
+
+  test("más de cincuenta resultados de leyes distintas: salen todos, cada uno con el nombre de su ley (la base admite a lo más 100 variables por consulta)", async () => {
+    mundo = await montar("2026-12-16T00:00:00.000Z");
+    const db = mundo.env.DB_PLATAFORMA, n = 70, s = [];
+    for (let i = 1; i <= n; i++) {
+      const estado = i % 2 ? "jal" : "nl", clave = `ley_de_prueba_${i}`;
+      s.push(db.prepare("INSERT INTO est_leyes (estado, clave, nombre, tipo, vista_en, cambiada_en, pendiente) VALUES (?, ?, ?, 'ley', '2026-12-16T00:00:00Z', '2026-12-16T00:00:00Z', 0)").bind(estado, clave, `Ley de Prueba número ${i}`));
+      s.push(db.prepare("INSERT INTO est_fts (texto, estado, clave, articulo) VALUES (?, ?, ?, '1')").bind(`La presente ley regula el aprovechamiento del agua pluvial. Caso ${i}.`, estado, clave));
+    }
+    await db.batch(s);
+    const b = await mundo.api("/api/v1/estados/buscar?q=agua%20pluvial&limite=100");
+    assert.equal(b.resultados.length, n);
+    assert.ok(b.resultados.every((r) => r.nombre === `Ley de Prueba número ${r.ley.split("_").pop()}`), "cada resultado, con el nombre de su ley");
+    assert.equal((await mundo.api("/api/v1/estados/buscar?q=agua%20pluvial&estado=jal&limite=100")).resultados.length, n / 2);
+  });
 });

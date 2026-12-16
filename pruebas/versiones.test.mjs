@@ -65,3 +65,20 @@ describe("las versiones de cada artículo, al dividir una ley otra vez", () => {
     assert.deepEqual([r.cambios[0].ley.clave, r.cambios[0].ley.url_sitio], ["lft", "https://datosmexico.org/leyes?ley=lft"]);
   });
 });
+
+describe("un artículo reformado más de cien veces", () => {
+  let mundo;
+  afterEach(() => mundo?.desmontar());
+  test("su ficha sale con todas sus reformas (la base admite a lo más 100 variables por consulta)", async () => {
+    mundo = await montar("2026-12-15T15:00:00.000Z");
+    const db = mundo.env.DB_PLATAFORMA, n = 120, dia = (i) => new Date(Date.UTC(1950, 0, 1 + i * 200)).toISOString().slice(0, 10), s = [];
+    s.push(db.prepare("INSERT INTO leyes (clave, nombre, archivo, vista_en, cambiada_en) VALUES ('cpeum', 'CONSTITUCIÓN Política de los Estados Unidos Mexicanos', 'CPEUM.pdf', '2026-12-15T00:00:00Z', '2026-12-15T00:00:00Z')"));
+    const eventos = Array.from({ length: n }, (_, i) => ({ que: "Fracción", accion: "reformada", fecha: dia(i) }));
+    s.push(db.prepare("INSERT INTO leyes_articulos (clave, articulo, orden, numero, etiqueta, ubicacion, texto, truncado, notas, eventos, doc_sha) VALUES ('cpeum', '73', 73, '73', 'Artículo 73', '[]', 'El Congreso tiene facultad:', 0, '[]', ?, ?)").bind(JSON.stringify(eventos), "a".repeat(64)));
+    for (let i = 0; i < n; i++) s.push(db.prepare("INSERT INTO leyes_reformas (clave, archivo, numero, tipo, titulo, fecha, documentos, vista_en, actualizada_en) VALUES ('cpeum', ?, ?, 'reforma', ?, ?, '[]', '2026-12-15T00:00:00Z', '2026-12-15T00:00:00Z')").bind(`cpeum/CPEUM_ref${i + 1}.pdf`, String(i + 1), `DECRETO por el que se reforma el artículo 73 (${i + 1}).`, dia(i)));
+    await db.batch(s);
+    const a = await mundo.api("/api/v1/leyes/cpeum/articulos/73");
+    assert.equal(a.reformas.length, n);
+    assert.ok(a.reformas.every((r) => r.entrada?.fecha === r.fecha && r.entrada.tipo === "reforma"), "cada reforma, con la publicación de su fecha");
+  });
+});

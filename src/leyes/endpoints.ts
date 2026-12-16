@@ -7,7 +7,7 @@
 import { OpenAPIRoute, contentJson } from "chanfana";
 import { z } from "zod";
 import type { AppContext } from "../index";
-import { fila, filas } from "../lib/db";
+import { EN_LISTA, fila, filas, listaJson } from "../lib/db";
 import { RESP_429 } from "../lib/comun";
 import { ErrorHttp } from "../lib/errores";
 import { ESCALONES, PULSO, SISTEMA } from "../fuentes/molde";
@@ -362,7 +362,7 @@ export class LeyArticulo extends OpenAPIRoute {
     const fechas = [...new Set(eventos.map((e) => e.fecha))].sort().reverse();
     const [vecinos, entradas, versiones] = await Promise.all([
       filas<{ articulo: string; orden: number }>(db, "SELECT articulo, orden FROM leyes_articulos WHERE clave = ? AND orden IN (?, ?)", [clave, a.orden - 1, a.orden + 1]),
-      fechas.length ? filas<FilaEntrada>(db, `SELECT clave, archivo, numero, tipo, titulo, fecha, documentos, proceso_legislativo FROM leyes_reformas WHERE clave = ? AND fecha IN (${fechas.map(() => "?").join(", ")}) ORDER BY fecha DESC, archivo DESC`, [clave, ...fechas]) : Promise.resolve([] as FilaEntrada[]),
+      fechas.length ? filas<FilaEntrada>(db, `SELECT clave, archivo, numero, tipo, titulo, fecha, documentos, proceso_legislativo FROM leyes_reformas WHERE clave = ? AND fecha IN ${EN_LISTA} ORDER BY fecha DESC, archivo DESC`, [clave, listaJson(fechas)]) : Promise.resolve([] as FilaEntrada[]),
       fila<{ n: number }>(db, "SELECT COUNT(*) AS n FROM leyes_articulos_versiones WHERE clave = ? AND articulo = ?", [clave, articulo]).catch(() => null),
     ]);
     const conDof = await entradasConDof(c, entradas);

@@ -3,7 +3,7 @@
 import { OpenAPIRoute, contentJson } from "chanfana";
 import { z } from "zod";
 import type { AppContext } from "../index";
-import { fila, filas } from "../lib/db";
+import { EN_PARES, fila, filas, listaJson } from "../lib/db";
 import { RESP_429 } from "../lib/comun";
 import { ErrorHttp } from "../lib/errores";
 import { consultaFts } from "../leyes/endpoints";
@@ -120,7 +120,7 @@ export class EstadosBuscar extends OpenAPIRoute {
     const estado = c.req.query("estado");
     const limite = Math.min(100, Math.max(1, Math.trunc(Number(c.req.query("limite") ?? 20)) || 20));
     const rs = await filas<{ estado: string; clave: string; articulo: string; fragmento: string }>(db, `SELECT estado, clave, articulo, snippet(est_fts, 0, '«', '»', '…', 24) AS fragmento FROM est_fts WHERE est_fts MATCH ? ${estado ? "AND estado = ?" : ""} ORDER BY bm25(est_fts) LIMIT ${limite}`, estado ? [consulta, estado] : [consulta]);
-    const nombres = rs.length ? await filas<{ estado: string; clave: string; nombre: string }>(db, `SELECT estado, clave, nombre FROM est_leyes WHERE (estado, clave) IN (${rs.map(() => "(?, ?)").join(", ")})`, rs.flatMap((r) => [r.estado, r.clave])) : [];
+    const nombres = rs.length ? await filas<{ estado: string; clave: string; nombre: string }>(db, `SELECT estado, clave, nombre FROM est_leyes WHERE (estado, clave) IN ${EN_PARES}`, [listaJson(rs.map((r) => [r.estado, r.clave]))]) : [];   // hasta 100 pares (ver `EN_LISTA` en lib/db.ts)
     return { consulta, resultados: rs.map((r) => ({ estado: r.estado, ley: r.clave, nombre: nombres.find((x) => x.estado === r.estado && x.clave === r.clave)?.nombre ?? r.clave, articulo: r.articulo, fragmento: r.fragmento, url: `${b}/api/v1/estados/${r.estado}/leyes/${r.clave}/articulos/${r.articulo}` })) };
   }
 }

@@ -3,7 +3,7 @@
 import { OpenAPIRoute, contentJson } from "chanfana";
 import { z } from "zod";
 import type { AppContext } from "../index";
-import { fila, filas } from "../lib/db";
+import { EN_LISTA, fila, filas, listaJson } from "../lib/db";
 import { RESP_429 } from "../lib/comun";
 import { ErrorHttp } from "../lib/errores";
 import { palabras } from "../lib/plano";
@@ -147,7 +147,7 @@ export async function buscarNotasDof(db: D1Database, base: string, query: (k: st
     filas<FilaNota>(db, `SELECT codigo, fecha, edicion, seccion, poder, organo, titulo, tipo, pagina FROM dof_notas ${donde} ORDER BY fecha DESC, ${ORDEN_EDICION}, orden, codigo LIMIT ${limite}`, args),
   ]);
   const fechas = [...new Set(lista.map((n) => n.fecha))];
-  const custodia = fechas.length ? await filas<{ fecha: string; edicion: string }>(db, `SELECT fecha, edicion FROM dof_ejemplares WHERE fecha IN (${fechas.map(() => "?").join(", ")})`, fechas) : [];
+  const custodia = fechas.length ? await filas<{ fecha: string; edicion: string }>(db, `SELECT fecha, edicion FROM dof_ejemplares WHERE fecha IN ${EN_LISTA}`, [listaJson(fechas)]) : [];   // hasta 200 días distintos (ver `EN_LISTA` en lib/db.ts)
   const enCustodia = new Set(custodia.map((e) => `${e.fecha}|${e.edicion}`));
   return { total: total?.n ?? 0, notas: lista.map((n) => nota(base, n, enCustodia)) };
 }

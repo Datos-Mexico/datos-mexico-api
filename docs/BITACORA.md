@@ -3983,3 +3983,30 @@ una vez.
 
 Pruebas: 502 de 502; las de cada custodio cuentan los borrados (0 en la primera lectura, 1 al releer) y que no queden
 repetidos en el buscador. Para publicar: solo el Worker.
+
+## 2026-12-16 — Búsquedas que fallaban con más de cien resultados
+
+Al comprobar en producción lo publicado en #127 salió un error que no era de ese cambio: `/api/v1/sentencias?q=…` respondía
+500 con cualquier palabra común. En el registro: `D1_ERROR: too many SQL variables`. D1 admite a lo más 100 variables por
+consulta, y esas rutas mandaban una por cada resultado hallado. Buscando el mismo patrón salieron cinco rutas:
+
+| Ruta | Qué pasaba |
+|---|---|
+| `/api/v1/sentencias?q=` | 500 con más de 100 sentencias halladas (cualquier palabra común) |
+| `/api/v1/rmf/{año}/criterios?q=` | lista vacía, sin error: «ley» o «impuesto» decían 0 de 257 |
+| `/api/v1/dof/notas?limite=` | 500 con notas de más de 100 días distintos |
+| `/api/v1/estados/buscar?limite=` | 500 con `limite` de 51 a 100 |
+| `/api/v1/rmf/buscar?limite=` | 500 con `limite` de 51 a 100 |
+
+Y una que iba a fallar: la ficha de un artículo con más de 98 reformas (el 73 constitucional lleva 83).
+
+Arreglo: la lista va en una sola variable, como JSON (`EN_LISTA`, `EN_PARES` y `listaJson` en `src/lib/db.ts`). Comprobado
+en la base real, solo con lecturas: con 150 a 257 valores cada consulta devuelve todo y busca por su llave o su índice.
+
+Por qué no lo vieron las pruebas: el SQLite de casa admite miles de variables. La base de mentira (`pruebas/d1.mjs`) tiene
+ahora el mismo tope de 100, y cada ruta su prueba con más de cien resultados; las seis fallaban antes del arreglo.
+
+Lo que queda: los cubos dicen aceptar 500 valores por filtro y con más de cien responden 504 (con su explicación); y en
+criterios un fallo de la consulta se sigue leyendo como «no hay» (por eso este salió callado).
+
+Pruebas: 508 de 508. Para publicar: solo el Worker.

@@ -162,4 +162,18 @@ describe("la Miscelánea en el observatorio: custodio y rutas", () => {
     const b2 = await mundo.api("/api/v1/rmf/buscar?q=almacenarlos%20xml&anio=2026");
     assert.deepEqual(b2.resultados.map((x) => [x.regla, x.de_modificacion, x.titulo]), [["2.7.1.1", false, "Almacenamiento de CFDI"]]);
   });
+
+  test("más de cincuenta reglas halladas: salen todas, cada una con su título (la base admite a lo más 100 variables por consulta)", async () => {
+    mundo = await montar("2026-12-16T00:00:00.000Z");
+    const db = mundo.env.DB_PLATAFORMA, n = 70, s = [];
+    for (let i = 1; i <= n; i++) {
+      const regla = `2.7.1.${i}`, texto = `Para los efectos del artículo 29 del CFF, los contribuyentes podrán expedir comprobantes por la venta de aguacate. Caso ${i}.`;
+      s.push(db.prepare("INSERT INTO rmf_reglas (ejercicio, regla, orden, numero, titulo, ubicacion, texto, origen, nota) VALUES (2031, ?, ?, ?, ?, '[]', ?, 'resolucion', 6300000)").bind(regla, i, `${regla}.`, `Comprobantes, caso ${i}`, texto));
+      s.push(db.prepare("INSERT INTO rmf_fts (texto, ejercicio, regla, nota) VALUES (?, 2031, ?, 6300000)").bind(texto, regla));
+    }
+    await db.batch(s);
+    const b = await mundo.api("/api/v1/rmf/buscar?q=aguacate&anio=2031&limite=100");
+    assert.equal(b.resultados.length, n);
+    assert.ok(b.resultados.every((r) => r.ejercicio === 2031 && r.titulo === `Comprobantes, caso ${r.regla.split(".").pop()}` && r.de_modificacion === false), "cada regla, con su título");
+  });
 });

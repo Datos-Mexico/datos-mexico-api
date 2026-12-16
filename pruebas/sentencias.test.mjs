@@ -91,4 +91,19 @@ describe("las sentencias en el observatorio", () => {
     assert.equal(t.parrafos.length, AI.length);
     assert.equal((await mundo.interno("https://api.prueba/api/v1/sentencias/1")).status, 404);
   });
+
+  test("una palabra que está en más de cien sentencias: el buscador las da todas (la base admite a lo más 100 variables por consulta)", async () => {
+    mundo = await montar("2026-12-15T15:00:00.000Z");
+    const db = mundo.env.DB_PLATAFORMA, n = 130, s = [];
+    for (let i = 0; i < n; i++) {
+      const nota = 6000000 + i, fecha = new Date(Date.UTC(2026, 0, 1 + i)).toISOString().slice(0, 10);
+      s.push(db.prepare("INSERT INTO scjn_sentencias (nota, fecha, titulo, tipo, expediente, estado) VALUES (?, ?, ?, 'controversia constitucional', ?, 'listo')").bind(nota, fecha, `SENTENCIA dictada en la Controversia Constitucional ${i + 1}/2026.`, `${i + 1}/2026`));
+      s.push(db.prepare("INSERT INTO scjn_fts (texto, nota) VALUES (?, ?)").bind(`El municipio actor reclama la invasión de su hacienda municipal. Asunto ${i + 1}.`, nota));
+    }
+    await db.batch(s);
+    const b = await mundo.api("/api/v1/sentencias?q=hacienda%20municipal&limite=200");
+    assert.equal(b.total, n); assert.equal(b.sentencias.length, n);
+    assert.ok(b.sentencias.every((x) => /«hacienda»/i.test(x.fragmento)));
+    assert.equal((await mundo.api("/api/v1/sentencias?q=hacienda&tipo=controversia%20constitucional&limite=5")).total, n, "con otro filtro a la vez");
+  });
 });
