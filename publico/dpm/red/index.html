@@ -19,10 +19,17 @@
     --serif: "Source Serif 4", Georgia, serif; --sans: "Inter", system-ui, -apple-system, sans-serif; --mono: "JetBrains Mono", ui-monospace, monospace; --hoja: 1240px; }
   * { box-sizing: border-box; }
   html, body { margin: 0; background: var(--background); color: var(--text); font-family: var(--sans); -webkit-font-smoothing: antialiased; }
-  .cabeza { max-width: var(--hoja); margin: 0 auto; padding: 20px 32px; display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+  /* La barra del protocolo: la misma, con los mismos cinco enlaces, que en datosmexico.org/dpm y en las vistas en vivo. */
+  .cabeza { max-width: var(--hoja); margin: 0 auto; padding: 20px 32px 0; }
+  .barra { display: flex; align-items: center; justify-content: space-between; gap: 12px 32px; padding-bottom: 20px; border-bottom: 1px solid var(--border); }
+  .partes { display: flex; gap: 24px; overflow-x: auto; white-space: nowrap; padding: 4px 0; scrollbar-width: none; }
+  .partes::-webkit-scrollbar { display: none; }
+  .partes a { font-size: 13.5px; color: var(--muted); text-decoration: none; padding-bottom: 4px; border-bottom: 1.5px solid transparent; }
+  .partes a:hover { color: var(--foreground); }
+  .partes a[aria-current] { color: var(--foreground); font-weight: 600; border-bottom-color: var(--foreground); }
   .marca { font-family: var(--mono); font-size: 12.5px; letter-spacing: .2em; text-transform: uppercase; color: var(--foreground); display: flex; align-items: center; gap: 10px; text-decoration: none; }
   .marca i { width: 8px; height: 8px; border-radius: 50%; background: #16a34a; box-shadow: 0 0 0 4px rgba(22,163,74,.14); }
-  .otros { display: flex; flex-wrap: wrap; gap: 6px 18px; justify-content: flex-end; }
+  .otros { display: flex; flex-wrap: wrap; gap: 6px 18px; justify-content: flex-end; padding-top: 14px; }
   .otros a { font-size: 13.5px; color: var(--muted); text-decoration: none; display: inline-flex; align-items: center; gap: 7px; }
   .otros a i { width: 7px; height: 7px; border-radius: 50%; background: var(--c); }
   .otros a:hover { color: var(--foreground); }
@@ -90,13 +97,22 @@
   .camino a:hover b { color: var(--tinta); }
   .rutas a { display: block; font-size: 14.5px; color: var(--foreground); text-decoration: none; padding: 7px 0; border-bottom: 1px solid var(--border); }
   .rutas a:hover { color: var(--tinta); }
-  @media (max-width: 860px) { .texto, .abajo { grid-template-columns: 1fr; row-gap: 18px; padding-left: 20px; padding-right: 20px; } .cabeza { padding: 16px 20px; } .leyenda { display: none; } .panel { height: clamp(520px, 82vh, 760px); } .dato dl { grid-template-columns: repeat(2, minmax(0, 1fr)); } .abajo > div { display: contents; } .b-lee { order: 1; } .b-datos { order: 2; } .b-resto { order: 3; } }
+  @media (max-width: 860px) { .texto, .abajo { grid-template-columns: 1fr; row-gap: 18px; padding-left: 20px; padding-right: 20px; } .cabeza { padding: 16px 20px 0; } .barra { flex-direction: column; align-items: flex-start; padding-bottom: 12px; } .partes { max-width: 100%; } .otros { justify-content: flex-start; } .leyenda { display: none; } .panel { height: clamp(520px, 82vh, 760px); } .dato dl { grid-template-columns: repeat(2, minmax(0, 1fr)); } .abajo > div { display: contents; } .b-lee { order: 1; } .b-datos { order: 2; } .b-resto { order: 3; } }
 </style>
 </head>
 <body>
   <header class="cabeza">
-    <a class="marca" href="https://datosmexico.org/dpm"><i></i>Protocolo DPM</a>
-    <nav class="otros" id="otros"></nav>
+    <div class="barra">
+      <a class="marca" href="https://datosmexico.org/dpm"><i></i>Protocolo DPM</a>
+      <nav class="partes" aria-label="Protocolo DPM">
+        <a href="https://datosmexico.org/dpm">Portada</a>
+        <a href="https://datosmexico.org/dpm#sistemas" aria-current="page">Sistemas</a>
+        <a href="https://dpm-en-vivo.davidfernando.workers.dev">En vivo</a>
+        <a href="https://datosmexico.org/dpm/reglas">Reglas</a>
+        <a href="https://datosmexico.org/dpm#compruebalo">Compruébalo</a>
+      </nav>
+    </div>
+    <nav class="otros" id="otros" aria-label="Los otros sistemas"></nav>
   </header>
   <section class="texto">
     <p class="eyebrow">La red de un sistema · <b id="estado">adhesión</b></p>
