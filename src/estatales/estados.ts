@@ -34,6 +34,27 @@ export function leerListaNuevoLeon(html: string, tipoPagina: "ley" | "codigo" | 
   return out;
 }
 
+const MESES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
+/** «02 de septiembre de 2026» → 2026-09-02. */
+const fechaLarga = (t: string) => { const m = /(\d{1,2})\s+de\s+([a-záéíóú]+)\s+de(?:l)?\s+(\d{4})/i.exec(t); const mes = m ? MESES.indexOf(m[2].toLowerCase().replace("setiembre", "septiembre")) + 1 : 0; return m && mes ? `${m[3]}-${String(mes).padStart(2, "0")}-${m[1].padStart(2, "0")}` : null; };
+
+/** Ciudad de México: el Congreso publica su «Marco Legal de la CDMX» en una página, cada ley como PDF («archivo-<huella>.pdf»,
+ *  que lleva a /media/documentos/) con su título y su última reforma: «LEY DE CULTURA CÍVICA DE LA CIUDAD DE MÉXICO - Última
+ *  reforma publicada en la GOCDMX el 01 de marzo de 2023». La Consejería Jurídica guarda sus leyes en /images/, que su
+ *  robots.txt cierra; por eso se usa el Congreso. */
+export function leerListaCdmx(html: string, base: string): FilaDeLista[] {
+  const out: FilaDeLista[] = [];
+  for (const m of html.matchAll(/<a href="(archivo-[0-9a-f]+\.(?:pdf|docx?))"[^>]*>[\s\S]*?<strong>([\s\S]*?)<\/strong>/g)) {
+    const titulo = textoVisible(m[2]);
+    const [nombre, ...resto] = titulo.split(/\s+-\s+(?=(?:[ÚU]ltima reforma|Publicad[ao]|Reforma|Texto))/i);
+    if (!nombre) continue;
+    const url = new URL(m[1], base).toString();
+    out.push({ nombre: nombre.trim(), tipo: tipoDe(nombre), ultima_reforma: fechaLarga(resto.join(" ")), url_doc: /\.docx?$/i.test(url) ? url : null, url_pdf: /\.pdf$/i.test(url) ? url : null, url_detalle: base });
+  }
+  return out;
+}
+
+const CDMX = "https://www.congresocdmx.gob.mx/marco-legal-cdmx-107-2.html";
 const NL = "https://www.hcnl.gob.mx/trabajo_legislativo/leyes/";
 export const ESTADOS: Estado[] = [
   {
@@ -42,6 +63,10 @@ export const ESTADOS: Estado[] = [
       const [leyes, codigos, reglamentos] = await Promise.all([pagina(f, NL, signal), pagina(f, `${NL}codigos.php`, signal), pagina(f, `${NL}reglamentos.php`, signal)]);
       return [...leerListaNuevoLeon(leyes, "ley"), ...leerListaNuevoLeon(codigos, "codigo"), ...leerListaNuevoLeon(reglamentos, "reglamento")];
     },
+  },
+  {
+    clave: "cdmx", nombre: "Ciudad de México", congreso: "Congreso de la Ciudad de México", fuente_url: CDMX,
+    listar: async (f, signal) => leerListaCdmx(await pagina(f, CDMX, signal), CDMX),
   },
 ];
 export const estadoPorClave = (c: string) => ESTADOS.find((e) => e.clave === c);

@@ -672,8 +672,14 @@ sin el código de los campos ni el texto borrado.
 la Constitución (215 artículos), la Ley de Educación (215) y el Código Civil (3,087). Las notas de reforma de Nuevo León
 («REFORMADO, P.O. …») quedan en el texto, como las publica el Congreso.
 
-**Lo que falta.** La Ciudad de México guarda sus leyes en `/images/`, que su robots.txt cierra: se buscará en el Congreso de la
-Ciudad. Estado de México y Jalisco: por revisar su lista.
+**Ciudad de México** (Congreso de la Ciudad, «Marco Legal de la CDMX»; su robots.txt lleva a un dominio con certificado
+inválido y no se puede leer, así que no cierra nada): 178 leyes y códigos, solo en PDF, cada una con la fecha de su última
+reforma en la Gaceta Oficial. La Consejería Jurídica guarda sus leyes en `/images/`, que su robots.txt cierra: no se usa. La
+Constitución de la Ciudad no está en esa lista. Los PDF del Congreso repiten en cada página el nombre de la ley y del Instituto
+de Investigaciones Legislativas: el lector de PDF quita lo que se repite arriba o abajo en la mitad de las páginas o más (sin
+punto final y sin ser un artículo) y los números de página. Ley de Cultura Cívica: 138 artículos, sin encabezados.
+
+**Lo que falta.** Estado de México y Jalisco: por revisar su lista.
 
 Rutas: `/api/v1/estados`, `/api/v1/estados/{estado}`, `/api/v1/estados/{estado}/leyes/{clave}`, `…/archivo`,
 `…/articulos/{articulo}` y `/api/v1/estados/buscar`.

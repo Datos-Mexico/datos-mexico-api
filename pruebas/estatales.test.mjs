@@ -6,7 +6,10 @@ import { montar } from "./pulso.mjs";
 import { docxDeMentira } from "./docx.mjs";
 import { textoDeDocx, textoDeDocumentXml } from "../src/leyes/docx.ts";
 import { FIN_DE_CELDA } from "../src/leyes/word.ts";
-import { claveDeLey, leerListaNuevoLeon } from "../src/estatales/estados.ts";
+import { claveDeLey, leerListaCdmx, leerListaNuevoLeon } from "../src/estatales/estados.ts";
+import { textoDePdf } from "../src/rmf/textos.ts";
+import { pdfDeMentira, pagina } from "./pdf.mjs";
+import { dividirEnArticulos } from "../src/leyes/articulos.ts";
 import { custodiarEstatales, textoDeArchivo } from "../src/estatales/custodio.ts";
 
 const NL = "https://www.hcnl.gob.mx/trabajo_legislativo/leyes/";
@@ -38,6 +41,25 @@ describe("el texto de un .docx y las listas de los congresos", () => {
   });
 });
 
+describe("la Ciudad de México: lista del Congreso y PDF con encabezados repetidos", () => {
+  test("la lista: nombre sin la nota de reforma, su fecha y la dirección del PDF", () => {
+    const html = `<div class="media"><a href="archivo-e793ac29adb26ebcde17cd1aeab3faf4150fd489.pdf" target="_blank"><img src="media/icons/pdf.svg"></a></div><div class="media-body"><p class="m-0"><strong>CÓDIGO CIVIL PARA EL DISTRITO FEDEAL - Última reforma publicada en la GOCDMX el 02 de septiembre de 2026</strong></p></div>
+      <a href="archivo-0a1b.pdf"><img></a><strong>LEY DE INGRESOS DE LA CIUDAD DE MÉXICO PARA EL EJERCICIO FISCAL 2024 - Publicado en la GOCDMX el 26 de diciembre de 2023</strong>`;
+    const l = leerListaCdmx(html, "https://www.congresocdmx.gob.mx/marco-legal-cdmx-107-2.html");
+    assert.deepEqual(l.map((x) => [x.nombre, x.tipo, x.ultima_reforma, x.url_pdf]), [
+      ["CÓDIGO CIVIL PARA EL DISTRITO FEDEAL", "codigo", "2026-09-02", "https://www.congresocdmx.gob.mx/archivo-e793ac29adb26ebcde17cd1aeab3faf4150fd489.pdf"],
+      ["LEY DE INGRESOS DE LA CIUDAD DE MÉXICO PARA EL EJERCICIO FISCAL 2024", "ley", "2023-12-26", "https://www.congresocdmx.gob.mx/archivo-0a1b.pdf"],
+    ]);
+  });
+  test("el PDF: sin el encabezado y el número de página que se repiten en cada página", async () => {
+    const paginas = [1, 2, 3, 4].map((n) => pagina([["L E Y D E C U L T U R A C Í V I C A D E L A C I U D A D D E M É X I C O"], ["I N S T I T U T O D E I N V E S T I G A C I O N E S L E G I S L A T I V A S"], [`Artículo ${n}.- Texto del artículo ${n}, que sigue en el`, "renglón de abajo hasta cerrar."], [String(n)]]));
+    const { parrafos } = await textoDePdf(pdfDeMentira(paginas));
+    assert.deepEqual(parrafos, [1, 2, 3, 4].map((n) => `Artículo ${n}.- Texto del artículo ${n}, que sigue en el renglón de abajo hasta cerrar.`));
+    assert.ok(!parrafos.some((p) => /I N S T I T U T O|L E Y D E C U L|^\d$/.test(p)));
+    assert.deepEqual(dividirEnArticulos(parrafos.join("\n")).articulos.map((a) => a.clave), ["1", "2", "3", "4"]);
+  });
+});
+
 describe("las leyes estatales en el observatorio", () => {
   let mundo;
   afterEach(() => mundo?.desmontar());
@@ -55,7 +77,7 @@ describe("las leyes estatales en el observatorio", () => {
     assert.match(await turno(), /^lista nl: 7 leyes, 7 nuevas, 0 cambiadas, 0 retiradas; nl\/\w+: docx, 1 artículos; nl\/\w+: docx, \d+ artículos$/);
     for (let k = 0; k < 4; k++) await turno();
     const e = await mundo.api("/api/v1/estados");
-    assert.deepEqual(e.estados.map((x) => [x.estado, x.leyes, x.con_articulos]), [["nl", 7, 7]]);
+    assert.deepEqual(e.estados.filter((x) => x.estado === "nl").map((x) => [x.estado, x.leyes, x.con_articulos]), [["nl", 7, 7]]);
     const l = await mundo.api("/api/v1/estados/nl");
     assert.deepEqual(l.leyes.map((x) => x.tipo).slice(0, 2), ["constitucion", "codigo"]);
     const h = await mundo.api("/api/v1/estados/nl/leyes/ley_de_hacienda_del_estado_de_nuevo_leon");
